@@ -379,6 +379,59 @@ function mount() {
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
 else mount();
 
+// 평일 영업시간(09:30~19:00, 한국 시간) 밖이면 머리글 칩을 '영업 종료'로
+{
+  const k = new Date(Date.now() + 9 * 3600e3);
+  const d = k.getUTCDay();
+  const m = k.getUTCHours() * 60 + k.getUTCMinutes();
+  if (d >= 1 && d <= 5 && (m < 9 * 60 + 30 || m >= 19 * 60)) document.documentElement.dataset.off = "1";
+}
+
+// 주말 휴무 안내창 (오늘 하루 보지 않기)
+{
+  const k = new Date(Date.now() + 9 * 3600e3);
+  const d = k.getUTCDay();
+  const day = k.toISOString().slice(0, 10);
+  const KEYP = "dc-wk-hide";
+  let hidden = false;
+  try { hidden = localStorage.getItem(KEYP) === day; } catch { /* 저장 불가면 그냥 보여줌 */ }
+  if ((d === 0 || d === 6) && !hidden) {
+    const show = () => {
+      if (document.getElementById("wk-pop")) return;
+      const el = document.createElement("div");
+      el.className = "wk-pop";
+      el.id = "wk-pop";
+      el.setAttribute("role", "dialog");
+      el.setAttribute("aria-modal", "true");
+      el.setAttribute("aria-labelledby", "wk-t");
+      el.innerHTML = `<div class="wk-box"><button class="wk-x" type="button" aria-label="닫기">×</button>
+<img class="wk-img" src="/assets/closed-bow-a.webp" alt="다인이와 준이가 꾸벅 인사하는 그림" width="640" height="480">
+<div class="wk-body"><span class="wk-tag">주말 휴무 안내</span><h2 id="wk-t">오늘은 다인인쇄소 휴무일입니다</h2>
+<ul><li>전화 연결에 어려움이 있을 수 있습니다.</li><li>주말에는 보내 주신 데이터(파일) 확인이 어렵습니다.</li><li>월요일 오전까지 받아야 하는 인쇄물은 어렵습니다.</li><li>주말 출근 시 주말 출근비가 추가됩니다.</li><li>주말 작업은 미리 연락 주세요.</li></ul>
+<p>주문과 파일은 지금 남겨 두셔도 괜찮습니다. 다만 확인과 작업은 평일 영업시간(09:30~19:00)에 순서대로 진행됩니다. 꼭 주말에 필요한 작업이라면 카카오톡으로 먼저 말씀해 주세요. 가능 여부와 주말 출근비를 확인해 안내해 드립니다.</p>
+<div class="wk-act"><a href="${CONTACT.kakao}" target="_blank" rel="noopener">카톡으로 미리 연락</a><button class="ok" type="button">확인했습니다</button></div>
+<button class="wk-skip" type="button">오늘 하루 보지 않기</button></div></div>`;
+      document.body.appendChild(el);
+      const close = (skip: boolean) => {
+        if (skip) try { localStorage.setItem(KEYP, day); } catch { /* 무시 */ }
+        el.remove();
+        document.removeEventListener("keydown", esc);
+      };
+      const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(false); };
+      document.addEventListener("keydown", esc);
+      el.addEventListener("click", (e) => {
+        const t = e.target as HTMLElement;
+        if (t === el || t.closest(".wk-x") || t.closest(".ok")) close(false);
+        else if (t.closest(".wk-skip")) close(true);
+      });
+      el.classList.add("on");
+      (el.querySelector(".ok") as HTMLElement).focus();
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(show, 600));
+    else setTimeout(show, 600);
+  }
+}
+
 // 주말(한국 시간)에는 화면의 전화번호를 유선(02-2271-0496)으로 바꿔 보여줌
 {
   const wk = new Date(Date.now() + 9 * 3600e3).getUTCDay();

@@ -184,13 +184,14 @@ export function Mark({ white, href = "#top" }: { white?: boolean; href?: string 
   );
 }
 
-// 머리글 로고 옆 휴무 표시 — 평일엔 "주말 · 공휴일 휴무", 주말엔 "오늘은 휴무일"(chat.ts가 <html data-wk>를 켜면 CSS로 바뀜)
+// 머리글 로고 옆 휴무 표시 — 평일엔 파란 "영업 중", 주말엔 "오늘은 휴무일"(chat.ts가 <html data-wk>를 켜면 CSS로 바뀜)
 export function HdrClosed() {
   return (
     <span className="hdr-closed" role="note">
       <i aria-hidden="true" />
-      <span className="wd-l">주말 · 공휴일 휴무</span>
-      <span className="wd-s">주말 휴무</span>
+      <span className="wd-l">평일 영업 중 · 주말 · 공휴일 휴무</span>
+      <span className="wd-s">영업 중</span>
+      <span className="off">영업 종료 · 평일 09:30 시작</span>
       <span className="wk">오늘은 휴무일</span>
     </span>
   );
