@@ -1,11 +1,10 @@
 // 주문서 도우미 (/order/) — 손님이 사양을 고르면 주문 글이 자동으로 완성됩니다. 가격은 보여주지 않습니다.
-import { orderNo } from "./order-no";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Arrow, Ico } from "./App";
 import { Shell } from "./ServicePage";
 import { CONTACT, PAPER_GUIDE, FOLD_NOTE, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
-import { PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, sizeMM, type Field, type Product, type Vals } from "./order-options";
+import { PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
 
 type Item = { key: number; pid: string; vals: Vals };
 
@@ -27,6 +26,7 @@ const paperOf = (v: Vals) => {
 };
 const coatOf = (v: Vals) => (v.coat === OTHER ? String(v.coat_txt || "").trim() || "그 외 (요청사항 참고)" : String(v.coat));
 const sizeOf = (v: Vals, k = "size") => {
+  if (k === "size" && v.size === STAR) return `★별사이즈 ${starLabel(v)} (가로×세로)`;
   const mm = sizeMM(v[k]);
   return mm ? `${v[k]} (${mm})` : String(v[k] ?? "");
 };
@@ -93,6 +93,7 @@ function describe(it: Item) {
 function flags(it: Item): string[] {
   const v = it.vals;
   const f: string[] = [];
+  if (v.size === STAR) f.push(`★별사이즈 ${starLabel(v)} (가로×세로)`);
   if (v.paper === OTHER) f.push(`종이 직접 지정: ${paperOf(v)}`);
   if (v.fold === FOLD_OTHER) f.push(`접지 직접 지정: ${String(v.fold_txt || "").trim() || "요청사항 확인"}`);
   if (v.coat === OTHER) f.push(`코팅 직접 지정: ${coatOf(v)}`);
@@ -230,7 +231,14 @@ function PicRow({ items, value, label, onPick, big }: { items: PicItem[]; value:
   );
 }
 
+const starArt = (
+  <>
+    <path {...W} d="M12 6h40v44H12z" style={{ strokeDasharray: "3 2.5" }} />
+    <path {...Bl} d="M32 14l3.9 8 8.8 1.2-6.4 6.1 1.6 8.7L32 33.8l-7.9 4.2 1.6-8.7-6.4-6.1 8.8-1.2z" />
+  </>
+);
 const artOf = (k: string, o: string, all: string[] = []): ReactNode => {
+  if (k === "size" && o === STAR) return starArt;
   if (k === "size") return sizePic(o, all);
   if ((k === "csize" || k === "csize2") && o !== OTHER) return sizePic(o, all.filter((x) => x !== OTHER));
   if (k === "coat") return PICS[o === "없음" ? "없음_코팅" : o === OTHER ? "그외" : o] ?? PICS["없음_코팅"];
@@ -357,7 +365,33 @@ function FoldGuide({ v }: { v: Vals }) {
   );
 }
 
-function Ctl({ f, v, set }: { f: Field; v: Vals; set: (k: string, x: string | number | boolean) => void }) {
+// 별사이즈 — 가로 × 세로(mm) 직접 입력, 한도를 넘으면 안내
+function StarInput({ pid, v, set }: { pid: string; v: Vals; set: (k: string, x: string | number | boolean) => void }) {
+  const chk = starCheck(pid, v);
+  const empty = !Number(v.size_w) || !Number(v.size_h);
+  const num = (k: string) => (e: ChangeEvent<HTMLInputElement>) => set(k, e.target.value.replace(/\D/g, "").slice(0, 4));
+  return (
+    <div className="od-star">
+      <div className="od-star-row">
+        <label>
+          가로
+          <input inputMode="numeric" value={String(v.size_w ?? "")} onChange={num("size_w")} placeholder="예: 200" aria-label="가로 mm" />
+          mm
+        </label>
+        <b>×</b>
+        <label>
+          세로
+          <input inputMode="numeric" value={String(v.size_h ?? "")} onChange={num("size_h")} placeholder="예: 280" aria-label="세로 mm" />
+          mm
+        </label>
+      </div>
+      {!chk.ok && !empty && <small className="od-warn od-warn-box">{chk.msg}</small>}
+      {empty && <small className="od-hint">가로 × 세로를 mm 숫자로 적어 주세요. 별사이즈는 주문 글에 ★로 표시돼요.</small>}
+    </div>
+  );
+}
+
+function Ctl({ f, v, set, pid }: { f: Field; v: Vals; pid: string; set: (k: string, x: string | number | boolean) => void }) {
   if (f.type === "pick") {
     if (f.showIf && !f.showIf(v)) return null;
     if (f.k === "paper") return <PaperPick f={f} v={v} set={set} />;
@@ -376,7 +410,7 @@ function Ctl({ f, v, set }: { f: Field; v: Vals; set: (k: string, x: string | nu
             label={f.label}
             value={String(v[f.k])}
             onPick={(o) => set(f.k, o)}
-            items={opts.map((o) => ({ key: o, label: f.k === "fold" && o === "없음" ? "접지 안 함" : (PIC_LABEL[o] ?? o), sub: f.k === "size" ? sizeMM(o) : undefined, art: artOf(f.k, o, opts), off: off.includes(o) }))}
+            items={opts.map((o) => ({ key: o, label: f.k === "fold" && o === "없음" ? "접지 안 함" : (PIC_LABEL[o] ?? o), sub: f.k === "size" ? (o === STAR ? "직접 입력" : sizeMM(o)) : undefined, art: artOf(f.k, o, opts), off: off.includes(o) }))}
           />
         ) : (
           <div className="od-chips" role="radiogroup" aria-label={f.label}>
@@ -388,6 +422,7 @@ function Ctl({ f, v, set }: { f: Field; v: Vals; set: (k: string, x: string | nu
           </div>
         )}
         {mm && <small className="od-size">{mm}</small>}
+        {f.k === "size" && v.size === STAR && <StarInput pid={pid} v={v} set={set} />}
         {f.custom && v[f.k] === f.custom && (
           <input className="od-in" value={String(v[f.k + "_txt"] ?? "")} onChange={(e) => set(f.k + "_txt", e.target.value)} placeholder={f.k === "coat" ? "원하시는 코팅을 적어 주세요" : f.k === "fold" ? "원하시는 접지를 적어 주세요" : "원하시는 종이를 적어 주세요 (예: 랑데뷰 130g)"} />
         )}
@@ -535,6 +570,7 @@ export default function OrderView() {
     }
   }
 
+  const starBad = items.map((it) => starCheck(it.pid, it.vals)).find((c) => !c.ok);
   const text = useMemo(() => {
     const L: string[] = [];
     const dd = sameDay ? today : due;
@@ -559,7 +595,6 @@ export default function OrderView() {
       L.push("", "━━━━━━━━━━", `${items.length > 1 ? (NUM[i] ?? i + 1) + " " : ""}${d.name}`);
       d.rows.forEach(([k, v]) => L.push(`${k} : ${v}`));
     });
-    L.push("", `주문번호 : ${orderNo(L.join("\n"), today)}`);
     return L.join("\n");
   }, [items, name, phone, due, sameDay, today, dueTime, recv, addr, memo]);
 
@@ -754,7 +789,7 @@ export default function OrderView() {
                     </div>
                   )}
                   {p.fields.map((f) => (
-                    <Ctl key={f.k} f={f} v={it.vals} set={(k, x) => upd(it.key, (o) => ({ ...o, vals: settle(p, { ...o.vals, [k]: x }) }))} />
+                    <Ctl key={f.k} f={f} pid={it.pid} v={it.vals} set={(k, x) => upd(it.key, (o) => ({ ...o, vals: settle(p, { ...o.vals, [k]: x }) }))} />
                   ))}
                   {p.slug && (
                     <a className="od-more" href={`/${p.slug}/`} target="_blank" rel="noreferrer">
@@ -856,10 +891,12 @@ export default function OrderView() {
               <h2>주문 내용</h2>
               <pre>{text}</pre>
               {missing && <p className="od-warn">성함과 연락처를 적어 주세요.</p>}
+              {starBad && <p className="od-warn od-warn-box">별사이즈 확인이 필요해요. {starBad.msg}</p>}
               <div className="od-send">
                 <button
                   type="button"
                   className="btn btn-kakao"
+                  disabled={!!starBad}
                   onClick={() => setAsk("kakao")}
                 >
                   <Ico k="talk" /> {copied === "kakao" ? "복사됨 · 채팅창에 붙여넣기" : "카톡으로 보내기"}
@@ -867,11 +904,12 @@ export default function OrderView() {
                 <button
                   type="button"
                   className="btn btn-naver"
+                  disabled={!!starBad}
                   onClick={() => setAsk("mail")}
                 >
                   <Ico k="mail" /> {copied === "mail" ? "복사됨 · 메일 본문에 붙여넣기" : "네이버 메일로 보내기"}
                 </button>
-                <button type="button" className="btn od-copy" onClick={() => copy("copy")}>
+                <button type="button" className="btn od-copy" disabled={!!starBad} onClick={() => copy("copy")}>
                   {copied === "copy" ? "복사됐어요" : "내용만 복사"}
                 </button>
               </div>

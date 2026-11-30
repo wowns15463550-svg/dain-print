@@ -1263,3 +1263,12 @@ html[data-wk] .hdr-closed .wk{display:inline}
 @keyframes wkfade{from{opacity:0}}
 @media (max-width:480px){.wk-body{padding:16px 18px 18px}.wk-body h2{font-size:20px}.wk-body li{font-size:14px}}
 @media (prefers-reduced-motion:reduce){.wk-pop.on{animation:none}}
+
+/* 별사이즈 입력 */
+.od-star{margin-top:12px;display:grid;gap:8px}
+.od-star-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.od-star-row label{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:15px}
+.od-star-row input{width:96px;height:46px;padding:0 12px;border:1.5px solid #C9D3EA;border-radius:10px;font:inherit;font-size:17px;font-weight:700;text-align:center;color:#0E1830;background:#fff}
+.od-star-row input:focus{outline:none;border-color:#1E4BD2;box-shadow:0 0 0 3px rgba(30,75,210,.15)}
+.od-star-row b{font-size:18px;color:#6B7487}
+.od-send .btn:disabled{opacity:.45;cursor:not-allowed}

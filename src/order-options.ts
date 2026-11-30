@@ -40,6 +40,45 @@ export const SIZE_MM: Record<string, [number, number]> = {
   B2: [510, 740], B3: [360, 500], B4: [257, 364], B5: [182, 257], B6: [128, 182],
   "90×50 (기본)": [90, 50], "90×45": [90, 45], "90×54": [90, 54], "90×90 (정사각)": [90, 90], "90×127": [90, 127], "90×136": [90, 136],
 };
+// ── 별사이즈 (가로 × 세로 직접 입력) ──
+export const STAR = "별사이즈";
+const dims = (v: Vals): [number, number] | null => {
+  const w = Number(v.size_w), h = Number(v.size_h);
+  return w > 0 && h > 0 ? [Math.min(w, h), Math.max(w, h)] : null; // [짧은 변, 긴 변]
+};
+// 별사이즈 한도 (짧은 변 · 긴 변, mm). 가로·세로 어느 쪽에 적어도 같게 봄
+const STAR_RULE: Record<string, { max: [number, number]; min?: [number, number]; text: string }> = {
+  perfect: { max: [210, 297], text: "무선제본은 최대 210×297mm(A4)까지 가능해요." },
+  spring: { max: [210, 297], text: "스프링제본은 최대 210×297mm(A4)까지 가능해요." },
+  saddle: { max: [210, 297], text: "중철제본은 최대 210×297mm(A4)까지 가능해요." },
+  flyer: { max: [220, 310], text: "전단지는 최대 220×310mm까지 가능해요." },
+  sheet: { max: [305, 455], text: "낱장 인쇄는 최대 305×455mm까지 가능해요." },
+  poster: { max: [510, 740], min: [257, 364], text: "포스터는 최소 257×364mm(B4), 최대 510×740mm(B2)까지 가능해요." },
+};
+export const starCheck = (pid: string, v: Vals): { ok: boolean; msg: string } => {
+  if (v.size !== STAR) return { ok: true, msg: "" };
+  const d = dims(v);
+  const r = STAR_RULE[pid];
+  if (!d) return { ok: false, msg: "가로와 세로를 mm로 적어 주세요." };
+  if (!r) return { ok: true, msg: "" };
+  if (d[0] > r.max[0] || d[1] > r.max[1]) return { ok: false, msg: `${r.text} 이 크기(${v.size_w}×${v.size_h}mm)는 제작이 어려워요.` };
+  if (r.min && (d[0] < r.min[0] || d[1] < r.min[1])) return { ok: false, msg: `${r.text} 이 크기(${v.size_w}×${v.size_h}mm)는 너무 작아요.` };
+  return { ok: true, msg: "" };
+};
+export const starLabel = (v: Vals) => `${v.size_w}×${v.size_h}mm`;
+// 가로형 좌철: 무선 · 중철은 A5(148×210) 이하만
+const fitsA5 = (v: Vals) => {
+  const d = dims(v);
+  return !!d && d[0] <= 148 && d[1] <= 210;
+};
+// 포스터에서 B3(360×500) 이상인지 (종이 · 코팅 제한 기준)
+const bigPoster = (v: Vals) => {
+  if (v.size === STAR) {
+    const d = dims(v);
+    return !!d && d[0] >= 360 && d[1] >= 500;
+  }
+  return ["B3", "A2", "B2"].includes(String(v.size));
+};
 export const sizeMM = (s: unknown) => {
   const m = SIZE_MM[String(s)];
   return m ? `${m[0]}×${m[1]}` : "";
@@ -63,7 +102,7 @@ const bindField = (leftOk: boolean, all = false): Field => ({
   def: TOP_BIND,
   showIf: (v) => v.orient === "가로형",
   // 좌철이 안 되는 크기도 그림은 보여 주되 X 표시로 막아 둔다
-  offOf: (v) => (all || (leftOk && ["A5", "B6"].includes(String(v.size))) ? [] : [SIDE_BIND]),
+  offOf: (v) => (all || (leftOk && (["A5", "B6"].includes(String(v.size)) || (v.size === STAR && fitsA5(v)))) ? [] : [SIDE_BIND]),
 });
 export const COATS = ["없음", "무광코팅", OTHER];
 const SHEET_PAPERS = ["스노우지 150g", "스노우지 200g", "스노우지 250g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"];
@@ -96,7 +135,7 @@ const BIG = ["B3", "A2", "B2"];
 const posterCoat = (v: Vals) => {
   const g = gsm(v.weight);
   if (!g || g < 190) return "코팅은 190g 이상 종이만 가능해요.";
-  if (BIG.includes(String(v.size))) return null;
+  if (bigPoster(v)) return null;
   return rvCoat(v.paper, String(v.size), Number(v.kinds) * Number(v.qty));
 };
 
@@ -109,7 +148,7 @@ const POSTER_PAPERS: Record<string, string[]> = {
 const BIG_ONLY: Record<string, string[]> = { 스노우: ["120g"], "랑데뷰 울트라": ["105g", "130g"] };
 const posterWeights = (v: Vals) => {
   const all = POSTER_PAPERS[String(v.paper)] ?? POSTER_PAPERS["스노우"];
-  if (BIG.includes(String(v.size))) return all;
+  if (bigPoster(v)) return all;
   const no = BIG_ONLY[String(v.paper)] ?? [];
   return all.filter((w) => !no.includes(w));
 };
@@ -121,7 +160,7 @@ export const PRODUCTS: Product[] = [
     slug: "perfect-binding",
     note: "표지는 스노우지 250g 무광코팅으로 고정이고, 기본은 단면(양면도 선택 가능)이에요. 내지 1쪽은 항상 오른쪽부터 시작해요. 가로형은 위로 넘기는 상철이 가능하고, A5 · B6은 좌철도 가능해요.",
     fields: [
-      { k: "size", label: "크기", type: "pick", opts: ["A4", "A5", "B5", "B6"], def: "A4" },
+      { k: "size", label: "크기", type: "pick", opts: ["A4", "A5", "B5", "B6", STAR], def: "A4" },
       orientField(true),
       bindField(true),
       { k: "cover", label: "표지 면", type: "pick", opts: ["단면", "양면"], def: "단면", hint: "표지는 스노우지 250g 무광코팅이에요. 내지 1쪽은 표지 면과 상관없이 오른쪽부터 시작해요." },
@@ -138,7 +177,7 @@ export const PRODUCTS: Product[] = [
     slug: "spring-binding",
     note: "검정 트윈링, 앞뒤 무광 반투명 PVC로 마감합니다. 표지도 양면으로 시작하고, 표지와 내지는 같은 용지예요. 한 권은 최대 50장(양면 100쪽)까지 가능해요.",
     fields: [
-      { k: "size", label: "크기", type: "pick", opts: ["A4", "A5", "B5", "B6"], def: "A4" },
+      { k: "size", label: "크기", type: "pick", opts: ["A4", "A5", "B5", "B6", STAR], def: "A4" },
       orientField(false),
       bindField(true, true),
       { k: "color", label: "인쇄", type: "pick", opts: ["칼라", "흑백"], def: "칼라" },
@@ -154,7 +193,7 @@ export const PRODUCTS: Product[] = [
     slug: "saddle-stitch",
     note: "쪽수는 표지 포함 8쪽부터 4의 배수예요. 표지도 양면으로 인쇄합니다.",
     fields: [
-      { k: "size", label: "접었을 때 크기", type: "pick", opts: ["A4", "A5", "B5", "B6"], def: "A4" },
+      { k: "size", label: "접었을 때 크기", type: "pick", opts: ["A4", "A5", "B5", "B6", STAR], def: "A4" },
       orientField(true),
       bindField(true),
       { k: "pages", label: "쪽수 (표지 포함)", type: "num", def: 8, min: 8, step: 4, unit: "쪽", mult4: true, noSpine: true },
@@ -168,7 +207,7 @@ export const PRODUCTS: Product[] = [
     name: "전단지",
     slug: "flyer-leaflet",
     fields: [
-      { k: "size", label: "크기", type: "pick", opts: ["A4", "A5", "B5"], def: "A4" },
+      { k: "size", label: "크기", type: "pick", opts: ["A4", "A5", "B5", STAR], def: "A4" },
       { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "단면" },
       { k: "paper", label: "용지", type: "pick", opts: ["스노우지 100g", "스노우지 120g"], def: "스노우지 100g" },
       { k: "qty", label: "수량", type: "num", def: 100, min: 100, step: 100, unit: "장", hint: "100장 단위" },
@@ -180,7 +219,7 @@ export const PRODUCTS: Product[] = [
     slug: "postcard-invitation",
     note: "박(금박 등)은 하지 않아요. 랑데뷰 코팅은 A3 50부 · A4 100부 · A5 200부 이상부터 가능하고, 미싱 · 귀도리 같은 극소량 후가공은 하지 않아요.",
     fields: [
-      { k: "size", label: "펼쳤을 때 크기", type: "pick", opts: ["A3", "A4", "A5", "A6", "B4", "B5", "B6"], def: "A4" },
+      { k: "size", label: "펼쳤을 때 크기", type: "pick", opts: ["A3", "A4", "A5", "A6", "B4", "B5", "B6", STAR], def: "A4" },
       { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "양면" },
       { k: "paper", label: "용지", type: "pick", opts: SHEET_PAPERS, def: "스노우지 200g" },
       { k: "coat", label: "코팅", type: "pick", opts: COATS, def: COATS[1], block: sheetCoat, custom: OTHER, hint: "랑데뷰 코팅은 A3 50부 · A4 100부 · A5 200부 이상부터 가능해요." },
@@ -207,7 +246,7 @@ export const PRODUCTS: Product[] = [
     slug: "poster",
     note: "포스터는 B2 · A2 · B3 크기로 제작해요. B2보다 큰 크기(A1 · A0 · B1 · B0)는 제작하지 않아요.",
     fields: [
-      { k: "size", label: "크기", type: "pick", opts: ["B2", "A2", "B3"], def: "A2" },
+      { k: "size", label: "크기", type: "pick", opts: ["B2", "A2", "B3", STAR], def: "A2" },
       { k: "paper", label: "종이", type: "pick", opts: Object.keys(POSTER_PAPERS), def: "스노우" },
       { k: "weight", label: "두께 (평량)", type: "pick", opts: POSTER_PAPERS["스노우"], def: "150g", optsOf: posterWeights },
       { k: "coat", label: "코팅", type: "pick", opts: COATS, def: COATS[1], block: posterCoat, custom: OTHER, hint: "코팅은 190g 이상만 가능해요. (B3 이상은 랑데뷰 수량 제한 없음)" },
