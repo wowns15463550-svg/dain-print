@@ -1355,3 +1355,7 @@ body:has(.hero) .hdr:not(.solid) .menu-btn i{background:#fff}
 .hero::after{background:radial-gradient(130% 100% at 70% 45%,transparent 55%,rgba(3,7,18,.45) 100%),linear-gradient(180deg,rgba(7,13,30,0) 75%,rgba(7,13,30,.6) 100%)}
 @media (min-width:901px){body:has(.hero) .hdr:not(.solid) .btn-accent{background:linear-gradient(135deg,#FF5B48 0%,#E0352A 50%,#B01E15 100%);border-color:transparent;box-shadow:0 6px 18px rgba(217,43,32,.4)}}
 .hero-sub2{margin-top:28px}
+/* 굵기 되돌림 (2026-12-04): 너무 굵다는 의견 → 800, 테두리 없음 */
+.hero h1.hero-big{font-weight:800;letter-spacing:-.06em;-webkit-text-stroke:0}
+.hero-kicker{font-weight:600}
+.hero-sub2 strong{font-weight:800}
