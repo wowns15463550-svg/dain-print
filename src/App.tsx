@@ -256,10 +256,12 @@ const HERO_PHOTO = { src: "/assets/h-output.webp", label: "다인인쇄소의 Ac
 // 슬라이드 0~(영상 수-1) = 영상, 마지막 = 사진
 function HeroVideo() {
   const [cur, setCur] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [prog, setProg] = useState(0);
   const refs = useRef<(HTMLVideoElement | null)[]>([]);
   const still = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   useEffect(() => {
-    if (still) return;
+    if (still || paused) return;
     if (cur === HERO_CLIPS.length) {
       const stop = window.setTimeout(() => refs.current.forEach((v) => v?.pause()), 900);
       const t = window.setTimeout(() => setCur(0), 4500);
@@ -275,7 +277,15 @@ function HeroVideo() {
         v.play().catch(() => {});
       } else window.setTimeout(() => v.pause(), 900);
     });
-  }, [cur, still]);
+  }, [cur, still, paused]);
+  const toggle = () => {
+    setPaused((p) => {
+      const v = refs.current[cur];
+      if (p) v?.play().catch(() => {});
+      else v?.pause();
+      return !p;
+    });
+  };
   return (
     <div className="hero-img">
       <img className={"hero-vid" + (cur === HERO_CLIPS.length ? " on" : "")} src={HERO_PHOTO.src} alt={HERO_PHOTO.label} width={1344} height={752} aria-hidden={cur !== HERO_CLIPS.length} />
@@ -297,11 +307,21 @@ function HeroVideo() {
           aria-label={c.label}
           aria-hidden={i !== cur}
           onEnded={() => setCur((n) => (n === i ? n + 1 : n))}
+          onTimeUpdate={(e) => i === cur && setProg(e.currentTarget.duration ? e.currentTarget.currentTime / e.currentTarget.duration : 0)}
         >
           <source src={c.m} type="video/mp4" media="(max-width: 900px)" />
           <source src={c.d} type="video/mp4" />
         </video>
       ))}
+      <div className="hero-ctrl">
+        <button type="button" onClick={toggle} aria-label={paused ? "영상 재생" : "영상 일시정지"} aria-pressed={paused}>
+          {paused ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5v11l9-5.5z" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h3v12H8zM13 6h3v12h-3z" /></svg>}
+        </button>
+        <div>
+          <span>AccurioPress C14000 · varioPRINT 115</span>
+          <i aria-hidden="true"><b style={{ width: `${Math.round((cur === HERO_CLIPS.length ? 1 : prog) * 100)}%` }} /></i>
+        </div>
+      </div>
     </div>
   );
 }
@@ -510,6 +530,11 @@ export default function App() {
       <header className={solid || menu ? "hdr solid" : "hdr"}>
         <div className="wrap hdr-in">
           <Mark />
+          <a className="wm" href="#top" aria-label="다인인쇄소 처음으로">
+            <b>DAIN PRINTING</b>
+            <i aria-hidden="true" />
+            <span>다인인쇄소</span>
+          </a>
           <HdrClosed />
           <nav className="nav" aria-label="주요 메뉴">
             {NAV.map(([h, l]) => (
@@ -565,35 +590,11 @@ export default function App() {
           <div className="hero-body">
             <div className="wrap hero-grid">
               <div className="hero-copy">
-              <h1 className="serif hero-alt">
-                <span className="ln l1">
-                  <span>
-                    <span className="sk">서울 충무로</span>
-                    <span className="cmyk" aria-hidden="true">
-                      <i />
-                      <i />
-                      <i />
-                      <i />
-                    </span>
-                    <span className="rule" aria-hidden="true" />
-                  </span>
-                </span>
-                <span className="ln l2">
-                  <span>
-                    <span className="sk">
-                      <em className="rush-word">당일인쇄</em> 전문 업체
-                    </span>
-                  </span>
-                </span>
-              </h1>
-              <p className="hero-sub hero-sub-alt">
-                <span className="bar" aria-hidden="true" />
-                <span>
-                  <span className="sub-ln">출력부터 제본까지</span>
-                  <span className="sub-ln">
-                    빠르고 정확한 <strong className="onestop">원스톱 인쇄소</strong>입니다.
-                  </span>
-                </span>
+              <p className="hero-badge">다인인쇄소</p>
+              <p className="hero-kicker">서울 충무로, 출력부터 제본까지</p>
+              <h1 className="hero-big">당일 인쇄 전문</h1>
+              <p className="hero-sub2">
+                <strong>빠르고 정확한 원스톱 인쇄소</strong>
               </p>
               <div className="hero-cta">
                 <a className="btn btn-order" href="/order/">
@@ -601,16 +602,6 @@ export default function App() {
                   주문하기 <Arrow />
                 </a>
               </div>
-              <dl className="hero-facts">
-                <div>
-                  <dt>컬러</dt>
-                  <dd>AccurioPress C14000</dd>
-                </div>
-                <div>
-                  <dt>흑백</dt>
-                  <dd>varioPRINT 115</dd>
-                </div>
-              </dl>
               </div>
               <HeroVideo />
             </div>
