@@ -578,6 +578,8 @@ export default function OrderView() {
     }
   }
 
+  const FEW = ["perfect", "spring", "saddle"];
+  const fewBad = items.some((it) => FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 4);
   const starBad = items.map((it) => starCheck(it.pid, it.vals)).find((c) => !c.ok);
   const text = useMemo(() => {
     const L: string[] = [];
@@ -784,17 +786,24 @@ export default function OrderView() {
                     <PicRow
                       label="품목"
                       value={it.pid}
-                      onPick={(id) => {
-                        if (id === "mini") {
-                          window.location.href = "/portfolio/";
-                          return;
-                        }
-                        upd(it.key, () => ({ key: it.key, pid: id, vals: defaults(prod(id)) }));
-                      }}
-                      items={[...PRODUCTS.map((pp) => ({ key: pp.id, label: PROD_LABEL[pp.id] ?? pp.name, sub: PROD_SUB[pp.id], art: PICS["p:" + pp.id] })), { key: "mini", label: "극소량 포폴", sub: "(1~3권)", art: PICS["p:perfect"] }]}
+                      onPick={(id) => upd(it.key, () => ({ key: it.key, pid: id, vals: defaults(prod(id)) }))}
+                      items={PRODUCTS.map((pp) => ({ key: pp.id, label: PROD_LABEL[pp.id] ?? pp.name, sub: PROD_SUB[pp.id], art: PICS["p:" + pp.id] }))}
                     />
+                    <a className="od-mini-card" href="/portfolio/">
+                      <svg viewBox="0 0 64 56" aria-hidden="true">{PICS["p:perfect"]}</svg>
+                      <span>
+                        <b>극소량 포폴 <em>당일 포폴</em></b>
+                        <small>무선 · 스프링 · 중철 1~3권은 여기로 · 평일 12시 전 접수</small>
+                      </span>
+                      <Arrow />
+                    </a>
                   </div>
                   {p.note && <p className="od-note">{p.note}</p>}
+                  {FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 4 && (
+                    <p className="od-warn od-warn-box">
+                      3권 이하는 이 주문서로 받지 않아요. <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.
+                    </p>
+                  )}
                   {MOCKS[p.id] && (
                     <div className="od-mock" aria-label="이런 모습이에요">
                       <p className="od-mock-t">이런 모습으로 만들어져요 <small>(참고용 목업 사진)</small></p>
@@ -911,16 +920,17 @@ export default function OrderView() {
               <pre>{text}</pre>
               {missing && <p className="od-warn">성함과 연락처를 적어 주세요.</p>}
               {starBad && <p className="od-warn od-warn-box">별사이즈 확인이 필요해요. {starBad.msg}</p>}
+              {fewBad && <p className="od-warn od-warn-box">3권 이하는 <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.</p>}
               <div className="od-send">
                 <button
                   type="button"
                   className="btn btn-kakao"
-                  disabled={!!starBad}
+                  disabled={!!starBad || fewBad}
                   onClick={() => setAsk("kakao")}
                 >
                   <Ico k="talk" /> {copied === "kakao" ? "복사됨 · 채팅창에 붙여넣기" : "카톡으로 보내기"}
                 </button>
-                <button type="button" className="btn od-copy" disabled={!!starBad} onClick={() => copy("copy")}>
+                <button type="button" className="btn od-copy" disabled={!!starBad || fewBad} onClick={() => copy("copy")}>
                   {copied === "copy" ? "복사됐어요" : "내용만 복사"}
                 </button>
               </div>

@@ -168,7 +168,7 @@ export const PRODUCTS: Product[] = [
       { k: "side", label: "내지 면", type: "pick", opts: ["양면", "단면"], def: "양면" },
       { k: "paper", label: "내지 용지", type: "pick", opts: ["모조 80g", "모조 100g", DIRECT], def: "모조 100g", custom: DIRECT },
       { k: "pages", label: "쪽수 (표지 제외)", type: "num", def: 100, min: 1, step: 1, unit: "쪽" },
-      { k: "qty", label: "권수", type: "num", def: 1, min: 1, step: 1, unit: "권" },
+      { k: "qty", label: "권수", type: "num", def: 10, min: 4, step: 1, unit: "권", hint: "3권 이하는 극소량 포폴에서 주문해 주세요", minWhy: "3권 이하는 극소량 포폴로 가야 해요." },
     ],
   },
   {
@@ -184,7 +184,7 @@ export const PRODUCTS: Product[] = [
       { k: "side", label: "면", type: "pick", opts: ["양면", "단면"], def: "양면" },
       { k: "paper", label: "용지", type: "pick", opts: ["복사용지 (무림 M COPY 80g)", DIRECT], def: "복사용지 (무림 M COPY 80g)", custom: DIRECT },
       { k: "pages", label: "쪽수 (표지 포함)", type: "num", def: 50, min: 1, step: 1, unit: "쪽", maxOf: (v) => (v.side === "단면" ? 50 : 100), hint: "최대 50장까지 (양면 100쪽 · 단면 50쪽)" },
-      { k: "qty", label: "권수", type: "num", def: 1, min: 1, step: 1, unit: "권" },
+      { k: "qty", label: "권수", type: "num", def: 10, min: 4, step: 1, unit: "권", hint: "3권 이하는 극소량 포폴에서 주문해 주세요", minWhy: "3권 이하는 극소량 포폴로 가야 해요." },
     ],
   },
   {
@@ -198,7 +198,7 @@ export const PRODUCTS: Product[] = [
       bindField(true),
       { k: "pages", label: "쪽수 (표지 포함)", type: "num", def: 8, min: 8, step: 4, unit: "쪽", mult4: true, noSpine: true },
       { k: "paper", label: "용지", type: "pick", opts: ["모조 100g", "모조 150g", "스노우지 100g", "스노우지 120g", "스노우지 150g", "스노우지 200g", "스노우지 250g", "랑데뷰 130g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"], def: "모조 100g" },
-      { k: "qty", label: "권수", type: "num", def: 10, min: 1, step: 1, unit: "권" },
+      { k: "qty", label: "권수", type: "num", def: 10, min: 4, step: 1, unit: "권", hint: "3권 이하는 극소량 포폴에서 주문해 주세요", minWhy: "3권 이하는 극소량 포폴로 가야 해요." },
       { k: "coat", label: "표지 코팅", type: "pick", opts: COATS, def: COATS[1], block: saddleCoat, custom: OTHER, hint: "코팅은 190g 이상 종이만 가능해요. 랑데뷰는 A4 책 50부 · A5 책 100부 이상부터." },
     ],
   },
