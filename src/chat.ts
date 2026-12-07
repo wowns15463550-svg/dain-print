@@ -394,7 +394,7 @@ else mount();
   const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   if (CLOSED_DAYS.includes(day)) {
     document.documentElement.dataset.closed = "1";
-    const MSG = "업무량이 과다하여 주문·카톡 문의 접수가 어렵습니다. " + REOPEN + "부터 가능합니다. 죄송합니다.";
+    const MSG = "업무량이 과다하여 주문·카톡·전화·메일 접수가 어렵습니다. " + REOPEN + "부터 가능합니다. 죄송합니다.";
     const SUB = REOPEN + "부터 다시 주문·문의해 주세요. 이미 접수된 주문은 순서대로 정성껏 작업하고 있습니다.";
     const bar = () => {
       if (document.getElementById("cl-bar")) return;
@@ -417,7 +417,7 @@ else mount();
       el.innerHTML = `<div class="wk-box"><button class="wk-x" type="button" aria-label="닫기">×</button>
 <img class="wk-img" src="/assets/closed-bow-a.webp" alt="다인이와 준이가 꾸벅 인사하는 그림" width="640" height="480">
 <div class="wk-body"><span class="wk-tag">오늘 주문 마감</span><h2 id="wk-t">지금은 주문 접수가 마감되었습니다</h2>
-<ul><li>업무량이 과다하여 주문과 카톡 문의 접수가 어렵습니다.</li><li>이미 접수된 주문 작업을 먼저 마무리하고 있습니다.</li><li>${REOPEN}부터 다시 이용하실 수 있습니다.</li></ul>
+<ul><li>업무량이 과다하여 주문과 카톡·전화·메일 문의 접수가 어렵습니다.</li><li>이미 접수된 주문 작업을 먼저 마무리하고 있습니다.</li><li>${REOPEN}부터 다시 이용하실 수 있습니다.</li></ul>
 <p>${SUB} 불편을 드려 진심으로 죄송합니다.</p>
 <div class="wk-act"><button class="ok" type="button">확인했습니다</button></div></div></div>`;
       document.body.appendChild(el);
@@ -431,15 +431,16 @@ else mount();
       });
       (el.querySelector(".ok") as HTMLElement).focus();
     };
-    // 카톡 링크 막기 (모든 카톡 연결을 가로채 안내만 띄움)
+    // 카톡·전화·메일 링크 막기 (모든 연락 연결을 가로채 안내만 띄움)
     window.addEventListener("click", (e) => {
       const a = (e.target as HTMLElement).closest?.("a") as HTMLAnchorElement | null;
-      if (!a || !/pf\.kakao\.com|kakao/i.test(a.href || "")) return;
+      const href = a?.getAttribute("href") || "";
+      if (!a || !/kakao|^tel:|^mailto:|mail\.naver\.com/i.test(href + " " + (a.href || ""))) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       let t = document.getElementById("cl-toast");
       if (!t) { t = document.createElement("div"); t.id = "cl-toast"; document.body.appendChild(t); }
-      t.textContent = "지금은 카톡 문의가 마감되었습니다. " + REOPEN + "부터 가능합니다.";
+      t.textContent = "지금은 카톡·전화·메일 문의가 모두 마감되었습니다. " + REOPEN + "부터 가능합니다.";
       t.classList.add("on");
       setTimeout(() => t && t.classList.remove("on"), 3500);
     }, true);
