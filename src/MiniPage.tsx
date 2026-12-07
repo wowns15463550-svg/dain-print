@@ -55,7 +55,6 @@ const qtyArt = (n: number): ReactNode => (
   </>
 );
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
-const dayName = (d: string) => "일월화수목금토"[new Date(d + "T12:00:00+09:00").getUTCDay()];
 
 export type MiniIn = { cover: string; kind: Kind; size: string; starW: number; starH: number; pages: number; qty: number; paper: string; full: boolean };
 
@@ -167,7 +166,8 @@ export default function MiniView() {
   const [side, setSide] = useState("양면");
   const [recv, setRecv] = useState("방문 픽업");
   const [addr, setAddr] = useState("");
-  const [due, setDue] = useState("");
+  const [dueTime, setDueTime] = useState("상관없음");
+  const [dueTxt, setDueTxt] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [memo, setMemo] = useState("");
@@ -205,36 +205,42 @@ export default function MiniView() {
 
   const text = useMemo(() => {
     const L: string[] = [];
+    const base = defPaper(kind, full);
+    const changed = paper !== base;
+    const star = (on: boolean, t: string) => (on ? "★" + t : t);
+    const recvName = recv.replace(/ \(.*\)$/, "");
     L.push(`[주문·당일 포폴 극소량] ${name || "성함"} · ${phone || "연락처"}`);
-    L.push(`${due ? `${due.slice(5).replace("-", ".")}(${dayName(due)})` : "급하지 않음"} · ${recv.replace(/ \(.*\)$/, "")}`);
+    L.push(`★당일 포폴★ · ${(dueTxt.trim() || dueTime) === "상관없음" ? "받는 시간 상관없음" : (dueTxt.trim() || dueTime) + " 까지"} · ${star(recv.startsWith("택배"), recvName)}`);
     if (recv !== "방문 픽업" && addr.trim()) L.push(`주소: ${addr.trim()}`);
     const sp: string[] = ["당일 포폴 (극소량) — 12시 전 접수 기준"];
-    if (recv.startsWith("택배")) sp.push("택배 — 당일 출고 어려울 수 있음");
+    if (recv.startsWith("택배")) sp.push("★택배 — 당일 출고 어려울 수 있음");
     if (size === "별사이즈") sp.push(`★별사이즈 ${starW}×${starH}mm (가로×세로)`);
-    if (kind === "spring" && full) sp.push("스프링 풀페이지 (모조·스노우 100g)");
-    if (kind === "perfect" && cover === "양면") sp.push("무선 표지 양면");
-    if (kind === "perfect" && PERFECT_CHANGE.includes(paper)) sp.push(`내지 종이 변경: ${paper}`);
+    if (kind === "spring" && full) sp.push("★스프링 풀페이지");
+    if (kind === "perfect" && cover === "양면") sp.push("★무선 표지 양면");
+    if (kind !== "spring" || full) if (changed) sp.push(`★내지 종이 변경: ${paper}`);
+    if (kind !== "saddle" && side === "단면") sp.push("★내지 단면");
     if (kind !== "saddle" && pages > 100) sp.push(`${pages}쪽 (101쪽 이상)`);
     if (kind === "saddle" && pages > SADDLE_SPLIT) sp.push(`중철 ${SADDLE_SPLIT}쪽 초과 (${pages}쪽)`);
     if (memo.trim()) sp.push(`요청: ${memo.trim()}`);
-    if (sp.length) {
-      L.push("", "⚠️ 특이사항");
-      sp.forEach((x) => L.push(`· ${x}`));
-    }
+    L.push("", "⚠️ 특이사항");
+    sp.forEach((x) => L.push(`· ${x}`));
     const kn = KINDS.find((k) => k.id === kind)!.name;
     L.push("", "━━━━━━━━━━", `${kn} (포폴 극소량)`);
     L.push(`크기 : ${size === "별사이즈" ? `★별사이즈 ${starW}×${starH}mm` : `${size} (${SIZE_MM[size]})`}`);
+    const paperTxt = star(changed && (kind !== "spring" || full), paper);
     if (kind === "perfect") {
-      L.push(`내지 : ${paper} · ${side === "단면" ? "★단면" : side} · ${color}`, `표지 : 스노우지 250g · ${cover === "양면" ? "양면" : "★단면"} · 무광코팅`, `페이지 : ${pages}p`);
+      L.push(`내지 : ${paperTxt} · ${star(side === "단면", side)} · ${color}`, `표지 : 스노우지 250g · ${cover === "양면" ? "★양면" : "단면"} · 무광코팅`, `페이지 : ${pages}p`);
+      L.push("파일 : 표지 따로 · 내지 따로 (내지 1쪽은 표지 넘겼을 때 오른쪽부터)");
     } else if (kind === "saddle") {
-      L.push(`용지 : ${paper} (표지·내지 같은 종이) · ${color}`, `페이지 : ${pages}p (표지 포함)`);
+      L.push(`용지 : ${paperTxt} (표지·내지 같은 종이) · ${color}`, `페이지 : ${pages}p (표지 포함)`);
+      L.push("파일 : 1p부터 순서대로 PDF 하나");
     } else {
-      L.push(`내지 : ${paper === "복사용지 80g" ? "복사용지 80g (표지·내지 같음)" : paper + " (표지·내지 같음)"} · ${side === "단면" ? "★단면" : side} · ${color}`, `페이지 : ${pages}p (표지 포함)`);
+      L.push(`내지 : ${paperTxt === "복사용지 80g" ? "복사용지 80g" : paperTxt} (표지·내지 같음) · ${star(side === "단면", side)} · ${color}`, `페이지 : ${pages}p (표지 포함)`);
     }
     L.push(`권수 : ${qty}권`);
-    L.push(`금액 : ${won(price.total)} (현금가 기준)`);
+    L.push(`금액 : ${won(price.total)} (현금가 기준 · 카드결제 시 부가세 10% 별도)`);
     return L.join("\n");
-  }, [cover, name, phone, due, recv, addr, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total]);
+  }, [cover, name, phone, dueTime, dueTxt, recv, addr, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total]);
 
   const copy = async (tag: string) => {
     try {
@@ -295,6 +301,11 @@ export default function MiniView() {
                 <span className="od-lab">제본</span>
                 <PicRow label="제본" value={kind} onPick={(k) => pickKind(k as Kind)} items={KINDS.map((k) => ({ key: k.id, label: k.name, sub: k.sub, art: PICS["p:" + k.id] }))} />
               </div>
+              {kind !== "spring" && (
+                <p className="od-note">
+                  {kind === "perfect" ? "무선은 표지 파일과 내지 파일을 따로 주세요. 표지는 단면이 기본이고, 내지 1쪽은 표지를 넘겼을 때 오른쪽부터 시작해요." : "중철은 1쪽부터 쭉 순서대로, PDF 하나로 주세요."}
+                </p>
+              )}
               <div className="od-field">
                 <span className="od-lab">크기</span>
                 <PicRow
@@ -394,10 +405,18 @@ export default function MiniView() {
                 {recv !== "방문 픽업" && <input className="od-in" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="받으실 주소 · 받는 분 · 연락처" />}
                 {recv.startsWith("택배") && <small className="od-hint">택배는 당일 출고가 어려울 수 있어요. 발송 후 1~2일 걸리고 하루 더 걸릴 수 있어서, 급하면 퀵을 권해요.</small>}
               </div>
-              <label className="od-field">
-                <span className="od-lab">받고 싶은 날 (없으면 비워 두세요)</span>
-                <input className="od-in" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-              </label>
+              <div className="od-field">
+                <span className="od-lab">받아야 하는 시간 (오늘)</span>
+                <div className="od-chips">
+                  {["상관없음", "오후 3시", "오후 4시", "오후 5시", "오후 6시", "퇴근 전(7시)"].map((o) => (
+                    <button type="button" key={o} className={dueTime === o && !dueTxt.trim() ? "on" : undefined} onClick={() => { setDueTime(o); setDueTxt(""); }}>
+                      {o}
+                    </button>
+                  ))}
+                </div>
+                <input className="od-in" value={dueTxt} onChange={(e) => setDueTxt(e.target.value.slice(0, 40))} placeholder="직접 적기 (예: 오후 2시 30분)" aria-label="받아야 하는 시간 직접 적기" />
+                <small className="od-hint">당일 인쇄라 오전 출고는 어려워요.</small>
+              </div>
               <div className="od-row">
                 <label className="od-field">
                   <span className="od-lab">성함 *</span>
@@ -474,7 +493,7 @@ export default function MiniView() {
                   <span>합계</span>
                   <b>{bad ? "—" : won(price.total)}</b>
                 </p>
-                <small>현금가 기준 · 파일을 확인한 뒤 확정돼요.</small>
+                <small>현금가 기준이에요. <b>카드결제 시 부가세 10%가 따로 붙어요.</b> 파일을 확인한 뒤 확정돼요.</small>
               </div>
               {errs.map((e) => (
                 <p className="od-warn od-warn-box" key={e}>
