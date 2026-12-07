@@ -1,8 +1,9 @@
 // 포폴 극소량 (/portfolio/) — 1~3권 책 만드는 분들을 위한 정액 주문 코너. 사장님이 정한 가격을 그대로 보여줌.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Ico } from "./App";
 import { Shell } from "./ServicePage";
+import { PICS, PIC_LABEL, RECV_IMG, PicRow, artOf } from "./OrderPage";
 import { CONTACT, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 
 type Kind = "perfect" | "saddle" | "spring";
@@ -40,6 +41,19 @@ const SADDLE_ALL = ["스노우 100g", "스노우 120g", "모조 150g", "스노�
 const SADDLE_LONG = ["스노우 100g", "스노우 120g"];
 const SPRING_FULL = ["스노우 100g"];
 
+const qtyArt = (n: number): ReactNode => (
+  <>
+    {Array.from({ length: n }).map((_, i) => {
+      const x = 5 + i * (n === 1 ? 0 : n === 2 ? 28 : 19) + (n === 1 ? 20 : n === 2 ? 4 : 0);
+      return (
+        <g key={i}>
+          <path className="w" d={`M${x} 10h20v38h-20z`} />
+          <path className="b" d={`M${x} 10h5v38h-5z`} />
+        </g>
+      );
+    })}
+  </>
+);
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 const dayName = (d: string) => "일월화수목금토"[new Date(d + "T12:00:00+09:00").getUTCDay()];
 
@@ -158,6 +172,12 @@ export default function MiniView() {
   const [phone, setPhone] = useState("");
   const [memo, setMemo] = useState("");
   const [ask, setAsk] = useState(false);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const d = new Date(Date.now() + 9 * 3600e3);
+    const wd = d.getUTCDay();
+    setLate(wd >= 1 && wd <= 5 && d.getUTCHours() >= 12);
+  }, []);
   const [copied, setCopied] = useState("");
 
   const v: MiniIn = { cover, kind, size, starW, starH, pages, qty, paper, full };
@@ -185,10 +205,11 @@ export default function MiniView() {
 
   const text = useMemo(() => {
     const L: string[] = [];
-    L.push(`[주문·포폴 극소량] ${name || "성함"} · ${phone || "연락처"}`);
+    L.push(`[주문·당일 포폴 극소량] ${name || "성함"} · ${phone || "연락처"}`);
     L.push(`${due ? `${due.slice(5).replace("-", ".")}(${dayName(due)})` : "급하지 않음"} · ${recv.replace(/ \(.*\)$/, "")}`);
     if (recv !== "방문 픽업" && addr.trim()) L.push(`주소: ${addr.trim()}`);
-    const sp: string[] = [];
+    const sp: string[] = ["당일 포폴 (극소량) — 12시 전 접수 기준"];
+    if (recv.startsWith("택배")) sp.push("택배 — 당일 출고 어려울 수 있음");
     if (size === "별사이즈") sp.push(`★별사이즈 ${starW}×${starH}mm (가로×세로)`);
     if (kind === "spring" && full) sp.push("스프링 풀페이지 (모조·스노우 100g)");
     if (kind === "perfect" && cover === "양면") sp.push("무선 표지 양면");
@@ -243,11 +264,11 @@ export default function MiniView() {
               <span aria-current="page">포폴 극소량</span>
             </nav>
             <h1 className="serif">
-              포트폴리오 · 졸업작품,
+              급한 포트폴리오,
               <br />
-              <strong>1~3권 극소량 책</strong>
+              <strong>당일 포폴 1~3권</strong>
             </h1>
-            <p className="sp-lead">무선 · 중철 · 스프링 책을 1권, 2권, 3권만 만들고 싶은 분을 위한 코너예요. 고르면 금액이 바로 계산되고 카톡 주문 글이 만들어집니다.</p>
+            <p className="sp-lead">포트폴리오 · 졸업작품처럼 무선 · 중철 · 스프링 책을 1권, 2권, 3권만 급하게 만들고 싶은 분을 위한 당일 인쇄 코너예요. 고르면 금액이 바로 계산되고 카톡 주문 글이 만들어집니다.</p>
           </div>
         </div>
       </section>
@@ -255,17 +276,33 @@ export default function MiniView() {
       <section className="sp-sec od">
         <div className="wrap od-grid">
           <div className="od-form">
+            <div className="od-card mi-rule">
+              <div className="od-card-h">
+                <h2>당일 포폴 안내</h2>
+              </div>
+              <ul>
+                <li>당일 인쇄 기준이에요. <b>평일 12시 전</b>에 파일을 주셔야 해요.</li>
+                <li>파일(데이터)이 잘 안 되어 있으면 당일이 어려워요.</li>
+                <li>택배는 당일 출고가 어려울 수 있어요. 당일 받으시려면 방문 픽업이나 퀵을 권해요.</li>
+              </ul>
+              {late && <p className="od-warn od-warn-box">지금은 12시가 지나 오늘 당일 인쇄는 어려울 수 있어요. 다음 영업일에 순서대로 진행해요.</p>}
+            </div>
             <div className="od-card">
               <div className="od-card-h">
                 <h2>어떤 책이에요?</h2>
               </div>
               <div className="od-field">
                 <span className="od-lab">제본</span>
-                <Chips label="제본" value={kind} onPick={(k) => pickKind(k as Kind)} opts={KINDS.map((k) => ({ k: k.id, t: k.name, s: k.sub }))} />
+                <PicRow label="제본" value={kind} onPick={(k) => pickKind(k as Kind)} items={KINDS.map((k) => ({ key: k.id, label: k.name, sub: k.sub, art: PICS["p:" + k.id] }))} />
               </div>
               <div className="od-field">
                 <span className="od-lab">크기</span>
-                <Chips label="크기" value={size} onPick={setSize} opts={[...SIZES.map((s) => ({ k: s, t: s, s: SIZE_MM[s] })), ...(kind === "perfect" ? [{ k: "별사이즈", t: "별사이즈", }] : [])]} />
+                <PicRow
+                  label="크기"
+                  value={size}
+                  onPick={setSize}
+                  items={[...SIZES, ...(kind === "perfect" ? ["별사이즈"] : [])].map((o) => ({ key: o, label: o, sub: o === "별사이즈" ? "직접 입력" : SIZE_MM[o], art: artOf("size", o, SIZES) }))}
+                />
                 {size === "별사이즈" && (
                   <div className="mi-star">
                     <input className="od-in" inputMode="numeric" aria-label="가로 mm" placeholder="가로" value={starW || ""} onChange={(e) => setStarW(Number(e.target.value.replace(/\D/g, "")) || 0)} />
@@ -296,7 +333,7 @@ export default function MiniView() {
               </div>
               <div className="od-field">
                 <span className="od-lab">권수</span>
-                <Chips label="권수" value={String(qty)} onPick={(k) => setQty(Number(k))} opts={[1, 2, 3].map((n) => ({ k: String(n), t: `${n}권`, s: won(UNIT[kind === "spring" && full ? "springFull" : kind][n - 1]) + "/권" }))} />
+                <PicRow label="권수" value={String(qty)} onPick={(k) => setQty(Number(k))} items={[1, 2, 3].map((n) => ({ key: String(n), label: `${n}권`, sub: won(UNIT[kind === "spring" && full ? "springFull" : kind][n - 1]) + "/권", art: qtyArt(n) }))} />
               </div>
             </div>
 
@@ -307,15 +344,11 @@ export default function MiniView() {
                 </div>
                 <div className="od-field">
                   <span className="od-lab">표지 종이</span>
-                  <div className="od-chips" role="radiogroup" aria-label="표지 종이">
-                    <button type="button" role="radio" aria-checked="true" className="on">
-                      스노우 250g · 무광코팅 <small className="mi-sub">기본</small>
-                    </button>
-                  </div>
+                  <PicRow label="표지 종이" value="c" onPick={() => {}} items={[{ key: "c", label: "스노우 250g", sub: "무광코팅 (기본)", art: PICS["무광코팅"] }]} />
                 </div>
                 <div className="od-field">
                   <span className="od-lab">표지 인쇄 면</span>
-                  <Chips label="표지 면" value={cover} onPick={setCover} opts={[{ k: "단면", t: "단면", s: "기본" }, { k: "양면", t: "양면" }]} />
+                  <PicRow label="표지 면" value={cover} onPick={setCover} items={[{ key: "단면", label: "단면", sub: "기본", art: PICS["단면"] }, { key: "양면", label: "양면", art: PICS["양면"] }]} />
                 </div>
               </div>
             )}
@@ -340,13 +373,13 @@ export default function MiniView() {
               )}
               <div className="od-field">
                 <span className="od-lab">색</span>
-                <Chips label="색" value={color} onPick={setColor} opts={[{ k: "칼라", t: "칼라" }, { k: "흑백", t: "흑백" }]} />
+                <PicRow label="색" value={color} onPick={setColor} items={[{ key: "칼라", label: "칼라", art: PICS["칼라"] }, { key: "흑백", label: "흑백", art: PICS["흑백"] }]} />
                 <small className="od-hint">칼라 · 흑백 금액은 같아요.</small>
               </div>
               {kind !== "saddle" && (
                 <div className="od-field">
                   <span className="od-lab">면</span>
-                  <Chips label="면" value={side} onPick={setSide} opts={[{ k: "양면", t: "양면" }, { k: "단면", t: "단면" }]} />
+                  <PicRow label="면" value={side} onPick={setSide} items={[{ key: "양면", label: "양면", art: PICS["양면"] }, { key: "단면", label: "단면", art: PICS["단면"] }]} />
                 </div>
               )}
             </div>
@@ -357,9 +390,9 @@ export default function MiniView() {
               </div>
               <div className="od-field">
                 <span className="od-lab">받는 방법</span>
-                <Chips label="받는 방법" value={recv} onPick={setRecv} opts={["방문 픽업", "택배 (CJ대한통운)", "퀵 (서울 근교)"].map((o) => ({ k: o, t: o.replace(/ \(.*\)$/, "") }))} />
+                <PicRow big label="받는 방법" value={recv} onPick={setRecv} items={["방문 픽업", "택배 (CJ대한통운)", "퀵 (서울 근교)"].map((o) => ({ key: o, label: PIC_LABEL[o] ?? o, img: RECV_IMG[o] }))} />
                 {recv !== "방문 픽업" && <input className="od-in" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="받으실 주소 · 받는 분 · 연락처" />}
-                {recv.startsWith("택배") && <small className="od-hint">발송 후 1~2일 걸리고 하루 더 걸릴 수 있어요. 날짜가 급하면 퀵을 권해요.</small>}
+                {recv.startsWith("택배") && <small className="od-hint">택배는 당일 출고가 어려울 수 있어요. 발송 후 1~2일 걸리고 하루 더 걸릴 수 있어서, 급하면 퀵을 권해요.</small>}
               </div>
               <label className="od-field">
                 <span className="od-lab">받고 싶은 날 (없으면 비워 두세요)</span>

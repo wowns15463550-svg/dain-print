@@ -131,7 +131,7 @@ const G = { className: "g" }; // 안쪽(회색) 면
 const Ln = (y: number, x1 = 0, x2 = 0) => <path key={y + "-" + x1} className="ln" d={`M${x1} ${y}h${x2 - x1}`} />;
 const lines = (x1: number, x2: number, ys: number[]) => ys.map((y) => Ln(y, x1, x2));
 
-const PICS: Record<string, ReactNode> = {
+export const PICS: Record<string, ReactNode> = {
   // ── 방향 · 넘기는 방향
   가로형: (<><path {...W} d="M6 14h46l6 6v24H6z" /><path {...Bl} d="M10 18h22v22H10z" />{lines(36, 52, [24, 30, 36])}</>),
   세로형: (<><path {...W} d="M16 5h26l6 6v40H16z" /><path {...Bl} d="M20 10h22v16H20z" />{lines(21, 43, [33, 39, 45])}</>),
@@ -188,7 +188,7 @@ const sizePic = (o: string, all: string[]): ReactNode => {
   }
   return <path {...W} d={`M${32 - w / 2} ${54 - h}h${w}v${h}h${-w}z`} />;
 };
-const PIC_LABEL: Record<string, string> = {
+export const PIC_LABEL: Record<string, string> = {
   가로형: "가로", 세로형: "세로", 없음: "없음",
   "좌철 (옆으로 넘김)": "좌철 (옆으로)", "상철 (위로 넘김)": "상철 (위로)",
   "택배 (CJ대한통운)": "택배", "퀵 (서울 근교)": "퀵", "복사용지 (무림 M COPY 80g)": "복사용지 80g",
@@ -206,11 +206,11 @@ const MOCKS: Record<string, { img: string; cap: string }[]> = {
 };
 const PROD_SUB: Record<string, string> = { perfect: "(떡제본)", sheet: "(리플렛 · 엽서)" };
 // 그림 카드로 보여줄 항목 (용지 · 크기 · 코팅 …)
-const RECV_IMG: Record<string, string> = { "방문 픽업": "/assets/recv-pickup2.webp", "택배 (CJ대한통운)": "/assets/recv-parcel2.webp", "퀵 (서울 근교)": "/assets/recv-quick2.webp" };
+export const RECV_IMG: Record<string, string> = { "방문 픽업": "/assets/recv-pickup2.webp", "택배 (CJ대한통운)": "/assets/recv-parcel2.webp", "퀵 (서울 근교)": "/assets/recv-quick2.webp" };
 const PIC_KEYS = ["size", "csize", "orient", "bind", "color", "coat", "fold", "csize2"];
 
-type PicItem = { key: string; label: string; sub?: string; art?: ReactNode; img?: string; off?: boolean };
-function PicRow({ items, value, label, onPick, big }: { items: PicItem[]; value: string; label: string; onPick: (k: string) => void; big?: boolean }) {
+export type PicItem = { key: string; label: string; sub?: string; art?: ReactNode; img?: string; off?: boolean };
+export function PicRow({ items, value, label, onPick, big }: { items: PicItem[]; value: string; label: string; onPick: (k: string) => void; big?: boolean }) {
   return (
     <div className={big ? "od-pics big" : "od-pics"} role="radiogroup" aria-label={label}>
       {items.map((it) => (
@@ -237,7 +237,7 @@ const starArt = (
     <path {...Bl} d="M32 14l3.9 8 8.8 1.2-6.4 6.1 1.6 8.7L32 33.8l-7.9 4.2 1.6-8.7-6.4-6.1 8.8-1.2z" />
   </>
 );
-const artOf = (k: string, o: string, all: string[] = []): ReactNode => {
+export const artOf = (k: string, o: string, all: string[] = []): ReactNode => {
   if (k === "size" && o === STAR) return starArt;
   if (k === "size") return sizePic(o, all);
   if ((k === "csize" || k === "csize2") && o !== OTHER) return sizePic(o, all.filter((x) => x !== OTHER));
