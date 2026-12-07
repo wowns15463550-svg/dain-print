@@ -387,6 +387,55 @@ else mount();
   if (d >= 1 && d <= 5 && (m < 9 * 60 + 30 || m >= 19 * 60)) document.documentElement.dataset.off = "1";
 }
 
+// 오늘 하루 주문 마감 (업무량 과다) — 날짜(한국 시간)가 CLOSED_DAYS에 있는 날만 켜지고, 다음 날 저절로 풀림
+{
+  const CLOSED_DAYS = ["2026-12-07"];
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  if (CLOSED_DAYS.includes(day)) {
+    document.documentElement.dataset.closed = "1";
+    const MSG = "오늘은 업무량이 과다하여 더 이상 주문 접수가 어렵습니다. 죄송합니다.";
+    const SUB = "내일 영업시간(평일 09:30~19:00)에 다시 주문해 주세요. 이미 접수된 주문은 순서대로 정성껏 작업하고 있습니다.";
+    const bar = () => {
+      if (document.getElementById("cl-bar")) return;
+      const b = document.createElement("div");
+      b.id = "cl-bar";
+      b.setAttribute("role", "status");
+      b.innerHTML = `<b>오늘 주문 마감</b><span>${MSG}</span>`;
+      document.body.prepend(b);
+    };
+    const pop = () => {
+      let seen = false;
+      try { seen = sessionStorage.getItem("dc-closed-seen") === day; } catch { /* 무시 */ }
+      if (seen || document.getElementById("wk-pop")) return;
+      const el = document.createElement("div");
+      el.className = "wk-pop on";
+      el.id = "wk-pop";
+      el.setAttribute("role", "dialog");
+      el.setAttribute("aria-modal", "true");
+      el.setAttribute("aria-labelledby", "wk-t");
+      el.innerHTML = `<div class="wk-box"><button class="wk-x" type="button" aria-label="닫기">×</button>
+<img class="wk-img" src="/assets/closed-bow-a.webp" alt="다인이와 준이가 꾸벅 인사하는 그림" width="640" height="480">
+<div class="wk-body"><span class="wk-tag">오늘 주문 마감</span><h2 id="wk-t">오늘은 주문 접수가 마감되었습니다</h2>
+<ul><li>오늘은 업무량이 과다하여 더 이상 주문이 어렵습니다.</li><li>이미 접수된 주문 작업을 먼저 마무리하고 있습니다.</li><li>내일(평일 09:30~19:00)부터 다시 주문 가능합니다.</li></ul>
+<p>${SUB} 불편을 드려 진심으로 죄송합니다. 급하신 건 카카오톡으로 먼저 문의해 주시면 가능 여부를 확인해 안내드리겠습니다.</p>
+<div class="wk-act"><a href="${CONTACT.kakao}" target="_blank" rel="noopener">카톡으로 문의</a><button class="ok" type="button">확인했습니다</button></div></div></div>`;
+      document.body.appendChild(el);
+      const close = () => {
+        try { sessionStorage.setItem("dc-closed-seen", day); } catch { /* 무시 */ }
+        el.remove();
+      };
+      el.addEventListener("click", (e) => {
+        const t = e.target as HTMLElement;
+        if (t === el || t.closest(".wk-x") || t.closest(".ok")) close();
+      });
+      (el.querySelector(".ok") as HTMLElement).focus();
+    };
+    const go = () => { bar(); setTimeout(pop, 500); };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
+    else go();
+  }
+}
+
 // 주말 휴무 안내창 (오늘 하루 보지 않기)
 {
   const k = new Date(Date.now() + 9 * 3600e3);
@@ -395,7 +444,7 @@ else mount();
   const KEYP = "dc-wk-hide";
   let hidden = false;
   try { hidden = localStorage.getItem(KEYP) === day; } catch { /* 저장 불가면 그냥 보여줌 */ }
-  if ((d === 0 || d === 6) && !hidden) {
+  if ((d === 0 || d === 6) && !hidden && !document.documentElement.dataset.closed) {
     const show = () => {
       if (document.getElementById("wk-pop")) return;
       const el = document.createElement("div");

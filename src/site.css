@@ -1359,3 +1359,17 @@ body:has(.hero) .hdr:not(.solid) .menu-btn i{background:#fff}
 .hero h1.hero-big{font-weight:800;letter-spacing:-.06em;-webkit-text-stroke:0}
 .hero-kicker{font-weight:600}
 .hero-sub2 strong{font-weight:800}
+
+/* 오늘 주문 마감 (chat.ts CLOSED_DAYS 날짜에만 켜짐) */
+#cl-bar{position:sticky;top:0;z-index:1200;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:11px 16px;background:#B23F35;color:#fff;font-size:15px;line-height:1.4;text-align:center}
+#cl-bar b{padding:3px 10px;border-radius:999px;background:#fff;color:#B23F35;font-size:13px;font-weight:800}
+html[data-closed] .hdr-closed{background:#B23F35;color:#fff}
+html[data-closed] .hdr-closed i{background:#fff}
+html[data-closed] .hdr-closed .wd-l,html[data-closed] .hdr-closed .wd-s,html[data-closed] .hdr-closed .off{display:none}
+html[data-closed] .hdr-closed::after{content:"오늘 주문 마감";font-weight:700;font-size:13.5px}
+html[data-closed] .btn-kakao,html[data-closed] .btn-naver,html[data-closed] .od-copy{pointer-events:none;opacity:.4;filter:grayscale(1)}
+html[data-closed] .od-send::before{content:"오늘은 주문 접수가 마감되어 주문서를 보낼 수 없습니다. 내일 다시 이용해 주세요.";display:block;margin-bottom:10px;padding:12px 14px;border-radius:10px;background:#FBE8E5;color:#B23F35;font-weight:700;font-size:14.5px}
+#cl-bar{position:fixed;left:0;right:0;top:0}
+html[data-closed] body{padding-top:46px}
+html[data-closed] .hdr{top:46px}
+@media (max-width:560px){html[data-closed] body{padding-top:62px}html[data-closed] .hdr{top:62px}#cl-bar{font-size:13px;padding:8px 12px}}
