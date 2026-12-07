@@ -38,6 +38,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 </a>
               ))}
               <a href="/templates/">작업 템플릿</a>
+              <a href="/portfolio/">포폴 극소량</a>
               <a href="/order/">주문하기</a>
             </nav>
           </div>
@@ -51,7 +52,6 @@ export function Shell({ children }: { children: ReactNode }) {
               영업시간 {CONTACT.hours} · {CONTACT.closed}
             </span>
             <span>전화 {CONTACT.phone}</span>
-            <span>메일 {CONTACT.email}</span>
           </div>
           <p className="ftr-copy">© 2026 다인인쇄소</p>
         </div>
@@ -65,10 +65,6 @@ export function Shell({ children }: { children: ReactNode }) {
         <a className="qm-i qm-tel" href={`tel:${tel}`}>
           <Phone />
           <span>전화</span>
-        </a>
-        <a className="qm-i qm-mail" href={CONTACT.mailWrite} target="_blank" rel="noreferrer">
-          <Ico k="mail" />
-          <span>메일</span>
         </a>
         <a className="qm-i qm-order" href="/order/">
           <Ico k="order" />
@@ -235,7 +231,7 @@ export default function ServiceView({ p }: { p: ServicePage }) {
               <li>
                 <b>파일 보내기</b>
                 <span>
-                  PDF 파일과 사양을 메일({CONTACT.email})이나 카톡으로 보내주세요. 
+                  PDF 파일과 사양을 카톡으로 보내주세요. 
                 </span>
               </li>
               <li>

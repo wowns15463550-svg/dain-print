@@ -3,6 +3,7 @@ import App from "./App";
 import ServiceView, { TemplatesView } from "./ServicePage";
 import { SERVICE_PAGES } from "./service-pages";
 import { OrderRoot } from "./OrderPage";
+import { MiniRoot } from "./MiniPage";
 
 export function render() {
   return renderToString(<App />);
@@ -20,4 +21,8 @@ export function renderTemplates() {
 
 export function renderOrder() {
   return renderToString(<OrderRoot />);
+}
+
+export function renderMini() {
+  return renderToString(<MiniRoot />);
 }

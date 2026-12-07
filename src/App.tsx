@@ -192,6 +192,7 @@ export function HdrClosed() {
       <span className="wd-l">평일 영업 중 · 주말 · 공휴일 휴무</span>
       <span className="wd-s">영업 중</span>
       <span className="off">영업 종료 · 평일 09:30 시작</span>
+      <span className="late">당일 접수 마감</span>
       <span className="wk">오늘은 휴무일</span>
     </span>
   );
@@ -573,9 +574,6 @@ export default function App() {
           <a href={CONTACT.insta} target="_blank" rel="noreferrer">
             <Ico k="insta" /> 인스타그램
           </a>
-          <a href={CONTACT.mailWrite} target="_blank" rel="noreferrer">
-            <Ico k="mail" /> 메일 보내기
-          </a>
         </div>
         <div className="sheet-foot">
           <a className="btn btn-accent" href={`tel:${tel}`}>
@@ -602,6 +600,9 @@ export default function App() {
                   주문하기 <Arrow />
                 </a>
               </div>
+              <p className="hero-rule">
+                당일 인쇄는 평일 <b>12시까지</b> 접수 · 12시 이후 문의는 상담이 어려울 수 있습니다
+              </p>
               </div>
               <HeroVideo />
             </div>
@@ -613,6 +614,9 @@ export default function App() {
                   {s.name}
                 </a>
               ))}
+              <a href="/portfolio/" title="포폴 극소량 (1~3권)" className="index-mini">
+                포폴 극소량
+              </a>
             </div>
           </nav>
         </section>
@@ -756,8 +760,8 @@ export default function App() {
                 <h3 className="serif">자주 쓰는 종이</h3>
                 <p>
                   여기 없는 종이도 가능합니다. 다른 종이는{" "}
-                  <a href={CONTACT.mailWrite} target="_blank" rel="noreferrer">
-                    메일로 문의
+                  <a href={CONTACT.kakao} target="_blank" rel="noreferrer">
+                    카톡으로 문의
                   </a>
                   해 주세요.
                 </p>
@@ -1045,8 +1049,6 @@ export default function App() {
                   {CONTACT.phone}
                   <small>카톡 상담도 받습니다</small>
                 </dd>
-                <dt>메일</dt>
-                <dd>{CONTACT.email}</dd>
                 <dt>카카오톡</dt>
                 <dd>
                   채널 {CONTACT.kakaoId}
@@ -1114,7 +1116,6 @@ export default function App() {
             </span>
             <span>영업시간 {CONTACT.hours} · {CONTACT.closed}</span>
             <span>전화 {CONTACT.phone}</span>
-            <span>메일 {CONTACT.email}</span>
             <span>
               입금 계좌 {CONTACT.bankName} {CONTACT.bankNo} {CONTACT.bankHolder}
             </span>
@@ -1152,10 +1153,6 @@ export default function App() {
         <a className="qm-i qm-tel" href={`tel:${tel}`}>
           <Phone />
           <span>전화</span>
-        </a>
-        <a className="qm-i qm-mail" href={CONTACT.mailWrite} target="_blank" rel="noreferrer">
-          <Ico k="mail" />
-          <span>메일</span>
         </a>
         <a className="qm-i qm-order" href="/order/">
           <Ico k="order" />
@@ -1241,7 +1238,7 @@ export default function App() {
               ))}
             </div>
             <p className="evm-note">
-              이벤트 적용 여부는 주문 메일이나 전화로 문의해 주세요.
+              이벤트 적용 여부는 카톡이나 전화로 문의해 주세요.
             </p>
           </div>
         </div>

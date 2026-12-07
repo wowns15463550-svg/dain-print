@@ -1392,3 +1392,34 @@ html[data-closed] body{padding-top:0!important}
 #cl-cover ul{list-style:none;margin:0 22px 14px;padding:0;font-size:15.5px;line-height:1.65;color:#3a4561}
 #cl-cover .cl-open{margin:0 22px 14px;padding:14px;border-radius:12px;background:#EEF3FF;color:#1E4BD2;font-size:17px}
 #cl-cover .cl-sorry{margin:0 22px;font-size:14px;line-height:1.6;color:#6a7390}
+
+/* 12시 당일 마감 안내 */
+.hero-rule{margin:14px 0 0;max-width:620px;font-size:clamp(13.5px,1.1vw,15.5px);line-height:1.55;color:rgba(255,255,255,.78);word-break:keep-all}
+.hero-rule b{color:#fff;font-weight:800}
+html[data-late] .hero-rule{color:#FFD58A}
+html[data-late] .hero-rule b{color:#FFC15C}
+.hdr-closed .late{display:none}
+html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) .hdr-closed{background:#FFF1D6;color:#8A5300}
+html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) .hdr-closed i{background:#E08A00}
+html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) .hdr-closed .wd-l,
+html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) .hdr-closed .wd-s{display:none}
+html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) .hdr-closed .late{display:inline}
+html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) body:has(.hero) .hdr:not(.solid) .hdr-closed{background:rgba(255,255,255,.12);color:#FFD58A}
+html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) body:has(.hero) .hdr:not(.solid) .hdr-closed i{background:#FFB84D}
+.od-mode.rush.off{opacity:.55;cursor:not-allowed;filter:grayscale(.6)}
+.od-mode.rush.off em{background:#8a93a6;color:#fff}
+.od-late{margin:12px 0 0;padding:12px 14px;border-radius:12px;background:#FFF6E5;color:#8A5300;font-size:14.5px;line-height:1.6;font-weight:600}
+/* 사장님 확인용 미리보기 표시 */
+#cl-preview{position:fixed;left:12px;bottom:12px;z-index:99998;padding:8px 14px;border-radius:999px;background:#0E1830;color:#fff;font-size:12.5px;font-weight:700;opacity:.92;pointer-events:none}
+
+/* 포폴 극소량 */
+.mi-sub{font-size:12px;opacity:.75;font-weight:500}
+.mi-star{display:flex;align-items:center;gap:8px;margin-top:8px}
+.mi-star .od-in{max-width:110px;margin:0}
+.mi-price ul{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:6px;font-size:14px}
+.mi-price li{display:flex;justify-content:space-between;gap:12px}
+.mi-total{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0 4px;padding-top:10px;border-top:1px solid #dfe3ee;font-size:15px}
+.mi-total b{font-size:26px;color:#1E4BD2}
+.mi-price small{color:#667}
+.mi-h2{margin-top:18px}
+.od-chips button{height:auto;min-height:40px}

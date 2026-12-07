@@ -508,7 +508,7 @@ export default function OrderView() {
   const [addr, setAddr] = useState("");
   const [memo, setMemo] = useState("");
   const [copied, setCopied] = useState("");
-  const [ask, setAsk] = useState<"" | "kakao" | "mail">("");
+  const [ask, setAsk] = useState<"" | "kakao">("");
   useEffect(() => {
     if (!ask) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && setAsk("");
@@ -516,10 +516,18 @@ export default function OrderView() {
     return () => window.removeEventListener("keydown", k);
   }, [ask]);
   const [today, setToday] = useState("");
+  // 평일 12시(한국 시간) 이후에는 당일 인쇄 접수를 받지 않음
+  const [late, setLate] = useState(false);
 
   // 품목 페이지에서 ?item=spring-binding 처럼 들어오면 그 품목으로 시작
   useEffect(() => {
     setToday(todayKST());
+    const k = new Date(Date.now() + 9 * 3600e3);
+    const wd = k.getUTCDay();
+    if (wd >= 1 && wd <= 5 && k.getUTCHours() >= 12) {
+      setLate(true);
+      setSameDay(false);
+    }
     const q = new URLSearchParams(location.search).get("item");
     const p = PRODUCTS.find((x) => x.slug === q || x.id === q);
     if (p) setItems([newItem(p.id)]);
@@ -559,7 +567,7 @@ export default function OrderView() {
     if (wd === 0 || wd === 6) warns.push("주말은 쉽니다. 주말 작업이 꼭 필요하면 미리 상의해 주세요 (협의 시 주말 출근 수당).");
     if (due === today) {
       const slow = items.some((it) => SLOW_IDS.includes(it.pid) || (it.pid === "sheet" && it.vals.fold !== "없음"));
-      const base = "당일 인쇄는 특성상 기기 결함이나 대량 작업이 있을 때는 불가할 수 있어요.\n먼저 전화나 카톡으로 가능 여부를 확인해 주세요.";
+      const base = "당일 인쇄는 평일 12시까지 접수된 건만 가능하고, 기기 결함이나 대량 작업이 있을 때는 불가할 수 있어요.\n먼저 전화나 카톡으로 가능 여부를 확인해 주세요.";
       warns.push(
         slow
           ? "중철 · 접지 작업은 당일 출고가 어려울 수 있어요.\n먼저 전화나 카톡으로 가능 여부를 확인해 주세요."
@@ -629,7 +637,7 @@ export default function OrderView() {
               <br />
               <strong>눌러서 고르면 끝</strong>
             </h1>
-            <p className="sp-lead">원하는 사양을 고르면 주문 내용이 자동으로 정리됩니다. 카톡이나 네이버 메일로 보내주시면 파일을 확인하고 견적과 일정을 알려드려요.</p>
+            <p className="sp-lead">원하는 사양을 고르면 주문 내용이 자동으로 정리됩니다. 카톡으로 보내주시면 파일을 확인하고 견적과 일정을 알려드려요.</p>
             <ol className="od-steps">
               <li>
                 <b>1</b>
@@ -646,7 +654,7 @@ export default function OrderView() {
               <li>
                 <b>3</b>
                 <span>
-                  카톡 · 메일로 <em>보내기</em>
+                  카톡으로 <em>보내기</em>
                 </span>
               </li>
             </ol>
@@ -686,15 +694,15 @@ export default function OrderView() {
                 <h2>인쇄 일정</h2>
               </div>
               <div className="od-modes" role="radiogroup" aria-label="인쇄 일정">
-                <button type="button" role="radio" aria-checked={sameDay} className={sameDay ? "od-mode rush on" : "od-mode rush"} onClick={() => { setSameDay(true); setDueTime("상관없음"); }}>
+                <button type="button" role="radio" aria-checked={sameDay} aria-disabled={late} disabled={late} className={(sameDay ? "od-mode rush on" : "od-mode rush") + (late ? " off" : "")} onClick={() => { setSameDay(true); setDueTime("상관없음"); }}>
                   <span className="od-siren">
                     <Siren />
                   </span>
                   <span className="od-mode-t">
                     <b>당일 인쇄</b>
-                    <small>오늘 필요해요 · 당일 접수 가능 여부 확인</small>
+                    <small>{late ? "오늘 당일 접수는 12시에 마감되었어요" : "오늘 필요해요 · 평일 12시까지 접수"}</small>
                   </span>
-                  <em>오늘 필요</em>
+                  <em>{late ? "마감" : "오늘 필요"}</em>
                 </button>
                 <button type="button" role="radio" aria-checked={!sameDay} className={!sameDay ? "od-mode norm on" : "od-mode norm"} onClick={() => { setSameDay(false); setDueTime("상관없음"); }}>
                   <span className="od-doc">
@@ -710,6 +718,11 @@ export default function OrderView() {
                   <em>날짜 선택</em>
                 </button>
               </div>
+              {late && (
+                <p className="od-late">
+                  12시 이후 문의는 상담이 어려울 수 있어요. 일반 인쇄로 접수해 주시면 다음 영업일에 순서대로 확인해서 답변드려요.
+                </p>
+              )}
               {!sameDay && (
                 <label className="od-field">
                   <span className="od-lab">언제까지 필요하세요?</span>
@@ -733,7 +746,7 @@ export default function OrderView() {
                       aria-label="원하는 시간 직접 적기"
                     />
                   </div>
-                  <small className="od-hint">당일 인쇄는 오전 출고가 어려워요.</small>
+                  <small className="od-hint">당일 인쇄는 평일 12시까지 접수되고, 오전 출고가 어려워요.</small>
                 </div>
               )}
               {!sameDay && due && (
@@ -875,11 +888,11 @@ export default function OrderView() {
                     className="btn btn-accent"
                     onClick={() => {
                       copy(ask);
-                      window.open(ask === "kakao" ? CONTACT.kakao : CONTACT.mailWrite, "_blank", "noopener");
+                      window.open(CONTACT.kakao, "_blank", "noopener");
                       setAsk("");
                     }}
                   >
-                    확인했습니다 · {ask === "kakao" ? "카톡 열기" : "메일 열기"}
+                    확인했습니다 · 카톡 열기
                   </button>
                 </div>
               </div>
@@ -901,24 +914,13 @@ export default function OrderView() {
                 >
                   <Ico k="talk" /> {copied === "kakao" ? "복사됨 · 채팅창에 붙여넣기" : "카톡으로 보내기"}
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-naver"
-                  disabled={!!starBad}
-                  onClick={() => setAsk("mail")}
-                >
-                  <Ico k="mail" /> {copied === "mail" ? "복사됨 · 메일 본문에 붙여넣기" : "네이버 메일로 보내기"}
-                </button>
                 <button type="button" className="btn od-copy" disabled={!!starBad} onClick={() => copy("copy")}>
                   {copied === "copy" ? "복사됐어요" : "내용만 복사"}
                 </button>
               </div>
               <ul className="od-tips">
                 <li>
-                  <b>카톡</b>은 내용이 복사된 채로 상담창이 열려요. 채팅창에 붙여넣기만 하면 됩니다.
-                </li>
-                <li>
-                  <b>네이버 메일</b>은 받는 사람({CONTACT.email})이 채워진 메일 쓰기 창이 열려요. 복사된 내용을 본문에 붙여넣고 파일을 첨부해서 보내 주세요.
+                  <b>카톡</b>은 내용이 복사된 채로 상담창이 열려요. 채팅창에 붙여넣고, PDF 파일도 같은 채팅창에 함께 보내 주세요.
                 </li>
                 <li>가격은 파일을 확인한 뒤 견적으로 알려드립니다.</li>
               </ul>

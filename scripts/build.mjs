@@ -96,6 +96,18 @@ await esbuild.build({
 });
 
 
+// 포폴 극소량 페이지용 스크립트
+await esbuild.build({
+  ...common,
+  entryPoints: ["src/mini-client.tsx"],
+  outfile: "dist/mini.js",
+  platform: "browser",
+  format: "esm",
+  minify: true,
+  target: ["es2019"],
+  define: { "process.env.NODE_ENV": '"production"' },
+});
+
 // 다인이 챗봇 (모든 페이지)
 await esbuild.build({
   ...common,
@@ -111,6 +123,7 @@ await esbuild.build({
 const ver = (f) => createHash("sha1").update(readFileSync(f)).digest("hex").slice(0, 8);
 const JS_V = ver("dist/app.js");
 const ORDER_V = ver("dist/order.js");
+const MINI_V = ver("dist/mini.js");
 const CHAT_V = ver("dist/chat.js");
 const CSS_V = ver("src/site.css");
 
@@ -124,7 +137,7 @@ await esbuild.build({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 const require = createRequire(import.meta.url);
-const { render, renderService, renderTemplates, renderOrder, servicePages } = require("../.build/render.cjs");
+const { render, renderService, renderTemplates, renderOrder, renderMini, servicePages } = require("../.build/render.cjs");
 
 const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const BUSINESS = {
@@ -134,7 +147,6 @@ const BUSINESS = {
   legalName: "다인시스템",
   url: SITE_URL,
   telephone: "0507-1461-0552",
-  email: "dain969@naver.com",
   description: DESC,
   alternateName: ["다인시스템", "DIS 다인시스템"],
   image: [SITE_URL + "assets/shop-front.webp", SITE_URL + "assets/shop-sign.webp", SITE_URL + "assets/shop-inside.webp", SITE_URL + "assets/og2.jpg"],
@@ -272,7 +284,7 @@ writeFileSync(
   "dist/order/index.html",
   page({
     title: "간단하게 주문하기 · 눌러서 만드는 인쇄 주문서 | 다인인쇄소",
-    desc: "무선 · 스프링 · 중철 제본, 전단지, 리플렛, 명함, 포스터 주문 사양을 눌러서 고르면 주문 내용이 자동으로 정리됩니다. 카톡이나 메일로 바로 보내세요. 충무로 다인인쇄소.",
+    desc: "무선 · 스프링 · 중철 제본, 전단지, 리플렛, 명함, 포스터 주문 사양을 눌러서 고르면 주문 내용이 자동으로 정리됩니다. 카톡으로 바로 보내세요. 충무로 다인인쇄소.",
     url: `${SITE_URL}order/`,
     body: renderOrder(),
     ld: { "@context": "https://schema.org", "@graph": [BUSINESS, { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "다인인쇄소", item: SITE_URL }, { "@type": "ListItem", position: 2, name: "간단하게 주문하기", item: `${SITE_URL}order/` }] }] },
@@ -280,10 +292,24 @@ writeFileSync(
   }),
 );
 
+// 포폴 극소량
+mkdirSync("dist/portfolio", { recursive: true });
+writeFileSync(
+  "dist/portfolio/index.html",
+  page({
+    title: "포폴 극소량 · 1~3권 무선 · 중철 · 스프링 책 | 다인인쇄소",
+    desc: "포트폴리오·졸업작품 1~3권 극소량 무선제본, 중철, 스프링 책. 종류와 크기, 쪽수를 고르면 금액이 바로 계산되고 카톡 주문 글이 만들어집니다. 충무로 다인인쇄소.",
+    url: `${SITE_URL}portfolio/`,
+    body: renderMini(),
+    ld: { "@context": "https://schema.org", "@graph": [BUSINESS, { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "다인인쇄소", item: SITE_URL }, { "@type": "ListItem", position: 2, name: "포폴 극소량", item: `${SITE_URL}portfolio/` }] }] },
+    script: `/mini.js?v=${MINI_V}`,
+  }),
+);
+
 writeFileSync("dist/.nojekyll", "");
 writeFileSync("dist/robots.txt", `User-agent: *\nAllow: /\nSitemap: ${SITE_URL}sitemap.xml\n`);
 const today = new Date().toISOString().slice(0, 10);
-const urls = [SITE_URL, ...servicePages.map((p) => `${SITE_URL}${p.slug}/`), `${SITE_URL}templates/`, `${SITE_URL}order/`];
+const urls = [SITE_URL, ...servicePages.map((p) => `${SITE_URL}${p.slug}/`), `${SITE_URL}templates/`, `${SITE_URL}order/`, `${SITE_URL}portfolio/`];
 writeFileSync(
   "dist/sitemap.xml",
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `<url><loc>${u}</loc><lastmod>${today}</lastmod></url>`).join("\n")}\n</urlset>\n`,

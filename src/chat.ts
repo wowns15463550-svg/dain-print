@@ -209,7 +209,7 @@ function mount() {
     typing.remove();
     const head = r.ok ? "파일을 확인했습니다. 큰 문제는 없어 보입니다." : "파일을 확인했습니다. 아래 내용을 확인해 주세요.";
     if (r.pages) lastPages = r.pages;
-    bot(`${head}\n${r.lines.join("\n")}\n보내실 때는 같은 크기·같은 수량끼리 PDF 하나로 묶어 주세요.\n정확한 확인은 사장님께서 해 드립니다.`, r.ok ? "happy" : "unsure", [L.mail, L.kakao]);
+    bot(`${head}\n${r.lines.join("\n")}\n보내실 때는 같은 크기·같은 수량끼리 PDF 하나로 묶어 주세요.\n정확한 확인은 사장님께서 해 드립니다.`, r.ok ? "happy" : "unsure", [L.kakao]);
     busy = false;
   }
   const fileIn = form.querySelector(".dc-file") as HTMLInputElement;
@@ -385,6 +385,8 @@ else mount();
   const d = k.getUTCDay();
   const m = k.getUTCHours() * 60 + k.getUTCMinutes();
   if (d >= 1 && d <= 5 && (m < 9 * 60 + 30 || m >= 19 * 60)) document.documentElement.dataset.off = "1";
+  // 평일 12시 이후: 당일 접수 마감 표시(머리글 칩·첫 화면 문구 색)
+  if (d >= 1 && d <= 5 && m >= 12 * 60) document.documentElement.dataset.late = "1";
 }
 
 // 오늘 하루 주문 마감 (업무량 과다) — 날짜(한국 시간)가 CLOSED_DAYS에 있는 날만 켜지고, 다음 날 저절로 풀림
@@ -392,9 +394,26 @@ else mount();
   const CLOSED_DAYS = ["2026-12-07", "2026-12-08"];
   const REOPEN = "12월 9일(수) 09:30";
   const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-  if (CLOSED_DAYS.includes(day)) {
+  // 사장님 확인용: 주소 뒤에 ?preview=1 을 붙여 열면 그 브라우저에서만 덮개 없이 보임 (?preview=0 으로 끔). 손님에겐 계속 닫혀 있음
+  let preview = false;
+  try {
+    if (/[?&]preview=0\b/.test(location.search)) sessionStorage.removeItem("dc-preview");
+    else if (/[?&]preview=1\b/.test(location.search)) sessionStorage.setItem("dc-preview", "1");
+    preview = sessionStorage.getItem("dc-preview") === "1";
+  } catch { /* 무시 */ }
+  if (preview && CLOSED_DAYS.includes(day)) {
+    const tag = () => {
+      const t = document.createElement("div");
+      t.id = "cl-preview";
+      t.textContent = "미리보기 · 손님에게는 홈페이지가 닫혀 있습니다";
+      document.body.appendChild(t);
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tag);
+    else tag();
+  }
+  if (CLOSED_DAYS.includes(day) && !preview) {
     document.documentElement.dataset.closed = "1";
-    const MSG = "업무량이 과다하여 주문·카톡·전화·메일 접수가 어렵습니다. " + REOPEN + "부터 가능합니다. 죄송합니다.";
+    const MSG = "업무량이 과다하여 주문·카톡·전화 접수가 어렵습니다. " + REOPEN + "부터 가능합니다. 죄송합니다.";
     const SUB = REOPEN + "부터 다시 주문·문의해 주세요. 이미 접수된 주문은 순서대로 정성껏 작업하고 있습니다.";
     const bar = () => {
       if (document.getElementById("cl-bar")) return;
@@ -414,12 +433,12 @@ else mount();
       el.setAttribute("aria-label", "홈페이지 잠시 폐쇄 안내");
       el.innerHTML = `<div class="cl-card"><img src="/assets/closed-bow-a.webp" alt="다인이와 준이가 꾸벅 인사하는 그림" width="640" height="480">
 <span class="wk-tag">홈페이지 잠시 폐쇄</span><h1>오늘·내일은 홈페이지를 닫습니다</h1>
-<ul><li>업무량이 과다하여 주문과 카톡·전화·메일 접수가 어렵습니다.</li><li>이미 접수된 주문 작업을 먼저 마무리하고 있습니다.</li></ul>
+<ul><li>업무량이 과다하여 주문과 카톡·전화 접수가 어렵습니다.</li><li>이미 접수된 주문 작업을 먼저 마무리하고 있습니다.</li></ul>
 <p class="cl-open"><b>${REOPEN}</b>부터 다시 이용하실 수 있습니다.</p>
 <p class="cl-sorry">불편을 드려 진심으로 죄송합니다. 감사합니다.<br>다인인쇄소 드림</p></div>`;
       document.body.appendChild(el);
     };
-    // 카톡·전화·메일 링크 막기 (모든 연락 연결을 가로채 안내만 띄움)
+    // 카톡·전화 링크 막기 (모든 연락 연결을 가로채 안내만 띄움)
     window.addEventListener("click", (e) => {
       const a = (e.target as HTMLElement).closest?.("a") as HTMLAnchorElement | null;
       const href = a?.getAttribute("href") || "";
@@ -428,7 +447,7 @@ else mount();
       e.stopImmediatePropagation();
       let t = document.getElementById("cl-toast");
       if (!t) { t = document.createElement("div"); t.id = "cl-toast"; document.body.appendChild(t); }
-      t.textContent = "지금은 카톡·전화·메일 문의가 모두 마감되었습니다. " + REOPEN + "부터 가능합니다.";
+      t.textContent = "지금은 카톡·전화 문의가 모두 마감되었습니다. " + REOPEN + "부터 가능합니다.";
       t.classList.add("on");
       setTimeout(() => t && t.classList.remove("on"), 3500);
     }, true);

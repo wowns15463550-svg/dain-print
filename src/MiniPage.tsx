@@ -1,0 +1,422 @@
+// 포폴 극소량 (/portfolio/) — 1~3권 책 만드는 분들을 위한 정액 주문 코너. 사장님이 정한 가격을 그대로 보여줌.
+import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { Ico } from "./App";
+import { Shell } from "./ServicePage";
+import { CONTACT, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
+
+type Kind = "perfect" | "saddle" | "spring";
+const KINDS: { id: Kind; name: string; sub: string }[] = [
+  { id: "perfect", name: "무선제본", sub: "(떡제본) 100쪽 이하" },
+  { id: "saddle", name: "중철", sub: "48쪽 이하" },
+  { id: "spring", name: "스프링", sub: "100쪽 이하" },
+];
+const SIZES = ["A4", "A5", "B5", "B6"];
+const SIZE_MM: Record<string, string> = { A4: "210×297", A5: "148×210", B5: "176×250", B6: "125×176" };
+
+// 권당 가격 (1권 · 2권 · 3권)
+const UNIT: Record<string, [number, number, number]> = {
+  perfect: [30000, 25000, 20000],
+  saddle: [25000, 20000, 15000],
+  spring: [25000, 20000, 15000],
+  springFull: [30000, 25000, 20000],
+};
+const EXTRA_STAR = 3000; // 무선 별사이즈 (한 번만)
+const EXTRA_PAPER = 5000; // 무선 내지 바꾸기 (한 번만)
+const EXTRA_SADDLE_LONG = 3000; // 중철 32쪽 초과 (한 번만)
+export const SADDLE_SPLIT = 32;
+const SADDLE_MAX = 48;
+const PAGE_MAX = 100;
+
+const PERFECT_BASE = ["모조 100g", "스노우 100g"];
+const PERFECT_CHANGE = ["모조 150g", "스노우 120g", "스노우 150g", "랑데뷰 130g", "랑데뷰 160g"];
+const SADDLE_ALL = ["모조 100g", "모조 150g", "스노우 100g", "스노우 120g", "스노우 150g", "스노우 200g", "스노우 250g", "랑데뷰 130g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"];
+const SADDLE_LONG = ["모조 100g", "스노우 100g", "스노우 120g"];
+const SPRING_FULL = ["모조 100g", "스노우 100g"];
+
+const won = (n: number) => n.toLocaleString("ko-KR") + "원";
+const dayName = (d: string) => "일월화수목금토"[new Date(d + "T12:00:00+09:00").getUTCDay()];
+
+export type MiniIn = { kind: Kind; size: string; starW: number; starH: number; pages: number; qty: number; paper: string; full: boolean };
+
+export function miniCheck(v: MiniIn): { errs: string[]; star: boolean } {
+  const errs: string[] = [];
+  const star = v.size === "별사이즈";
+  if (v.kind === "saddle") {
+    if (v.pages < 8) errs.push("중철은 8쪽부터 가능해요.");
+    else if (v.pages % 4 !== 0) errs.push("중철은 4의 배수 쪽수만 가능해요 (8 · 12 · 16 …).");
+    if (v.pages > SADDLE_MAX) errs.push(`중철은 최대 ${SADDLE_MAX}쪽까지 가능해요.`);
+    if (v.pages > SADDLE_SPLIT && !SADDLE_LONG.includes(v.paper)) errs.push(`${SADDLE_SPLIT}쪽을 넘으면 모조 100g · 스노우 100g · 120g만 가능해요.`);
+  } else {
+    if (v.pages < 1) errs.push("쪽수를 적어 주세요.");
+    if (v.pages > PAGE_MAX) errs.push(`${v.kind === "perfect" ? "무선제본" : "스프링"}은 ${PAGE_MAX}쪽 이하만 이 코너에서 가능해요.`);
+  }
+  if (star) {
+    const w = v.starW,
+      h = v.starH;
+    if (!w || !h) errs.push("별사이즈는 가로와 세로를 mm로 적어 주세요.");
+    else {
+      const s = Math.min(w, h),
+        l = Math.max(w, h);
+      if (s >= 210 || l >= 297) errs.push("별사이즈는 A4(210×297)보다 작은 크기만 가능해요. A4 이상은 어려워요.");
+      if (s < 50) errs.push("너무 작은 크기는 어려워요. 카톡으로 문의해 주세요.");
+    }
+  }
+  return { errs, star };
+}
+
+export function miniPrice(v: MiniIn): { rows: [string, number][]; total: number; unit: number } {
+  const i = Math.min(3, Math.max(1, v.qty)) - 1;
+  const rows: [string, number][] = [];
+  const key = v.kind === "spring" && v.full ? "springFull" : v.kind;
+  const unit = UNIT[key][i];
+  rows.push([`${KINDS.find((k) => k.id === v.kind)!.name}${v.kind === "spring" && v.full ? " (풀페이지)" : ""} ${won(unit)} × ${v.qty}권`, unit * v.qty]);
+  if (v.kind === "perfect") {
+    if (v.size === "별사이즈") rows.push(["별사이즈 (권수 상관없이 한 번)", EXTRA_STAR]);
+    if (PERFECT_CHANGE.includes(v.paper)) rows.push(["내지 종이 바꾸기 (권수 상관없이 한 번)", EXTRA_PAPER]);
+  }
+  if (v.kind === "saddle" && v.pages > SADDLE_SPLIT) rows.push([`${SADDLE_SPLIT}쪽 초과 (한 번만)`, EXTRA_SADDLE_LONG]);
+  return { rows, total: rows.reduce((a, r) => a + r[1], 0), unit };
+}
+
+const paperList = (v: { kind: Kind; pages: number; full: boolean }) =>
+  v.kind === "perfect" ? [...PERFECT_BASE, ...PERFECT_CHANGE] : v.kind === "saddle" ? (v.pages > SADDLE_SPLIT ? SADDLE_LONG : SADDLE_ALL) : v.full ? SPRING_FULL : ["복사용지 80g"];
+const defPaper = (k: Kind, full = false) => (k === "spring" ? (full ? "모조 100g" : "복사용지 80g") : k === "saddle" ? "모조 100g" : "모조 100g");
+
+export function MiniRoot() {
+  return (
+    <Shell>
+      <MiniView />
+    </Shell>
+  );
+}
+
+function Chips({ opts, value, onPick, label }: { opts: { k: string; t: string; s?: string; off?: boolean }[]; value: string; onPick: (k: string) => void; label: string }) {
+  return (
+    <div className="od-chips" role="radiogroup" aria-label={label}>
+      {opts.map((o) => (
+        <button type="button" key={o.k} role="radio" aria-checked={value === o.k} disabled={o.off} className={value === o.k ? "on" : undefined} onClick={() => onPick(o.k)}>
+          {o.t}
+          {o.s && <small className="mi-sub"> {o.s}</small>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export default function MiniView() {
+  const [kind, setKind] = useState<Kind>("perfect");
+  const [size, setSize] = useState("A5");
+  const [starW, setStarW] = useState(0);
+  const [starH, setStarH] = useState(0);
+  const [pages, setPages] = useState(60);
+  const [qty, setQty] = useState(1);
+  const [paper, setPaper] = useState("모조 100g");
+  const [full, setFull] = useState(false);
+  const [color, setColor] = useState("칼라");
+  const [side, setSide] = useState("양면");
+  const [recv, setRecv] = useState("방문 픽업");
+  const [addr, setAddr] = useState("");
+  const [due, setDue] = useState("");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [memo, setMemo] = useState("");
+  const [ask, setAsk] = useState(false);
+  const [copied, setCopied] = useState("");
+
+  const v: MiniIn = { kind, size, starW, starH, pages, qty, paper, full };
+  const { errs } = miniCheck(v);
+  const price = miniPrice(v);
+  const papers = paperList(v);
+
+  const pickKind = (k: Kind) => {
+    setKind(k);
+    setFull(false);
+    setPaper(defPaper(k));
+    if (k === "spring") setPages((p) => Math.min(Math.max(p, 1), PAGE_MAX));
+    if (k === "saddle") setPages((p) => Math.min(SADDLE_MAX, Math.max(8, Math.round(p / 4) * 4)));
+    if (k !== "perfect" && size === "별사이즈") setSize("A5");
+  };
+  const pickFull = (f: boolean) => {
+    setFull(f);
+    setPaper(defPaper("spring", f));
+  };
+  const setPg = (n: number) => {
+    const x = Math.max(0, Math.min(200, n || 0));
+    setPages(x);
+    if (kind === "saddle" && x > SADDLE_SPLIT && !SADDLE_LONG.includes(paper)) setPaper("모조 100g");
+  };
+
+  const text = useMemo(() => {
+    const L: string[] = [];
+    L.push(`[주문·포폴 극소량] ${name || "성함"} · ${phone || "연락처"}`);
+    L.push(`${due ? `${due.slice(5).replace("-", ".")}(${dayName(due)})` : "급하지 않음"} · ${recv.replace(/ \(.*\)$/, "")}`);
+    if (recv !== "방문 픽업" && addr.trim()) L.push(`주소: ${addr.trim()}`);
+    const sp: string[] = [];
+    if (size === "별사이즈") sp.push(`★별사이즈 ${starW}×${starH}mm (가로×세로)`);
+    if (kind === "spring" && full) sp.push("스프링 풀페이지 (모조·스노우 100g)");
+    if (kind === "perfect" && PERFECT_CHANGE.includes(paper)) sp.push(`내지 종이 변경: ${paper}`);
+    if (kind === "saddle" && pages > SADDLE_SPLIT) sp.push(`중철 ${SADDLE_SPLIT}쪽 초과 (${pages}쪽)`);
+    if (memo.trim()) sp.push(`요청: ${memo.trim()}`);
+    if (sp.length) {
+      L.push("", "⚠️ 특이사항");
+      sp.forEach((x) => L.push(`· ${x}`));
+    }
+    const kn = KINDS.find((k) => k.id === kind)!.name;
+    L.push("", "━━━━━━━━━━", `${kn} (포폴 극소량)`);
+    L.push(`크기 : ${size === "별사이즈" ? `★별사이즈 ${starW}×${starH}mm` : `${size} (${SIZE_MM[size]})`}`);
+    if (kind === "perfect") {
+      L.push(`내지 : ${paper} · ${side === "단면" ? "★단면" : side} · ${color}`, "표지 : 스노우지 250g · 단면 · 무광코팅", `페이지 : ${pages}p`);
+    } else if (kind === "saddle") {
+      L.push(`용지 : ${paper} (표지·내지 같은 종이) · ${color}`, `페이지 : ${pages}p (표지 포함)`);
+    } else {
+      L.push(`내지 : ${paper === "복사용지 80g" ? "복사용지 80g (표지·내지 같음)" : paper + " (표지·내지 같음)"} · ${side === "단면" ? "★단면" : side} · ${color}`, `페이지 : ${pages}p (표지 포함)`);
+    }
+    L.push(`권수 : ${qty}권`);
+    L.push(`금액 : ${won(price.total)} (현금가 기준)`);
+    return L.join("\n");
+  }, [name, phone, due, recv, addr, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total]);
+
+  const copy = async (tag: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    setCopied(tag);
+    window.setTimeout(() => setCopied(""), 2500);
+  };
+  const bad = errs.length > 0;
+  const missing = !name.trim() || !phone.trim();
+
+  return (
+    <>
+      <section className="sp-hero od-hero mi-hero">
+        <div className="wrap">
+          <div className="sp-hero-copy">
+            <nav className="sp-crumb" aria-label="현재 위치">
+              <a href="/">다인인쇄소</a>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page">포폴 극소량</span>
+            </nav>
+            <h1 className="serif">
+              포트폴리오 · 졸업작품,
+              <br />
+              <strong>1~3권 극소량 책</strong>
+            </h1>
+            <p className="sp-lead">무선 · 중철 · 스프링 책을 1권, 2권, 3권만 만들고 싶은 분을 위한 코너예요. 고르면 금액이 바로 계산되고 카톡 주문 글이 만들어집니다.</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="sp-sec od">
+        <div className="wrap od-grid">
+          <div className="od-form">
+            <div className="od-card">
+              <div className="od-card-h">
+                <h2>어떤 책이에요?</h2>
+              </div>
+              <div className="od-field">
+                <span className="od-lab">제본</span>
+                <Chips label="제본" value={kind} onPick={(k) => pickKind(k as Kind)} opts={KINDS.map((k) => ({ k: k.id, t: k.name, s: k.sub }))} />
+              </div>
+              <div className="od-field">
+                <span className="od-lab">크기</span>
+                <Chips label="크기" value={size} onPick={setSize} opts={[...SIZES.map((s) => ({ k: s, t: s, s: SIZE_MM[s] })), ...(kind === "perfect" ? [{ k: "별사이즈", t: "별사이즈", s: "+3,000원" }] : [])]} />
+                {size === "별사이즈" && (
+                  <div className="mi-star">
+                    <input className="od-in" inputMode="numeric" aria-label="가로 mm" placeholder="가로" value={starW || ""} onChange={(e) => setStarW(Number(e.target.value.replace(/\D/g, "")) || 0)} />
+                    <span>×</span>
+                    <input className="od-in" inputMode="numeric" aria-label="세로 mm" placeholder="세로" value={starH || ""} onChange={(e) => setStarH(Number(e.target.value.replace(/\D/g, "")) || 0)} />
+                    <span>mm</span>
+                  </div>
+                )}
+                {kind === "perfect" && <small className="od-hint">별사이즈는 A4보다 작은 크기만 가능하고, 좌철(가로형)은 안 돼요.</small>}
+              </div>
+              <div className="od-field">
+                <label className="od-lab" htmlFor="mi-pages">
+                  {kind === "perfect" ? "쪽수 (표지 제외)" : "쪽수 (표지 포함)"}
+                </label>
+                <div className="od-num">
+                  <button type="button" aria-label="줄이기" onClick={() => setPg(pages - (kind === "saddle" ? 4 : 1))}>
+                    −
+                  </button>
+                  <input id="mi-pages" inputMode="numeric" value={pages || ""} onChange={(e) => setPg(Number(e.target.value.replace(/\D/g, "")))} />
+                  <span>쪽</span>
+                  <button type="button" aria-label="늘리기" onClick={() => setPg(pages + (kind === "saddle" ? 4 : 1))}>
+                    +
+                  </button>
+                </div>
+                <small className="od-hint">
+                  {kind === "saddle" ? `8쪽부터 4의 배수, 최대 ${SADDLE_MAX}쪽 (${SADDLE_SPLIT}쪽 넘으면 +${EXTRA_SADDLE_LONG.toLocaleString()}원)` : `${PAGE_MAX}쪽 이하`}
+                </small>
+              </div>
+              <div className="od-field">
+                <span className="od-lab">권수</span>
+                <Chips label="권수" value={String(qty)} onPick={(k) => setQty(Number(k))} opts={[1, 2, 3].map((n) => ({ k: String(n), t: `${n}권`, s: won(UNIT[kind === "spring" && full ? "springFull" : kind][n - 1]) + "/권" }))} />
+              </div>
+            </div>
+
+            <div className="od-card">
+              <div className="od-card-h">
+                <h2>종이 · 인쇄</h2>
+              </div>
+              {kind === "spring" && (
+                <div className="od-field">
+                  <span className="od-lab">내지 방식</span>
+                  <Chips label="스프링 방식" value={full ? "full" : "basic"} onPick={(k) => pickFull(k === "full")} opts={[{ k: "basic", t: "기본", s: "복사용지 80g" }, { k: "full", t: "풀페이지", s: "모조·스노우 100g, 권당 +5,000원" }]} />
+                  <small className="od-hint">기본은 표지·내지 모두 복사용지예요. 풀페이지(사방 꽉 찬 인쇄)는 모조·스노우 100g로 진행해요.</small>
+                </div>
+              )}
+              {(kind !== "spring" || full) && (
+                <div className="od-field">
+                  <span className="od-lab">{kind === "perfect" ? "내지 종이" : "종이 (표지·내지 같게)"}</span>
+                  <Chips
+                    label="종이"
+                    value={paper}
+                    onPick={setPaper}
+                    opts={papers.map((p) => ({ k: p, t: p, s: kind === "perfect" && PERFECT_CHANGE.includes(p) ? "+5,000원" : undefined }))}
+                  />
+                  {kind === "perfect" && <small className="od-hint">기본은 모조 100g · 스노우 100g. 표지는 스노우지 250g 무광코팅으로 정해져 있어요. 내지를 150g(랑데뷰는 160g)까지 바꾸면 5,000원이 한 번만 더해져요.</small>}
+                  {kind === "saddle" && <small className="od-hint">중철은 표지와 내지가 같은 종이예요. {SADDLE_SPLIT}쪽 넘으면 모조 100g · 스노우 100g · 120g만 가능해요.</small>}
+                </div>
+              )}
+              <div className="od-field">
+                <span className="od-lab">색</span>
+                <Chips label="색" value={color} onPick={setColor} opts={[{ k: "칼라", t: "칼라" }, { k: "흑백", t: "흑백" }]} />
+                <small className="od-hint">칼라 · 흑백 금액은 같아요.</small>
+              </div>
+              {kind !== "saddle" && (
+                <div className="od-field">
+                  <span className="od-lab">면</span>
+                  <Chips label="면" value={side} onPick={setSide} opts={[{ k: "양면", t: "양면" }, { k: "단면", t: "단면" }]} />
+                </div>
+              )}
+            </div>
+
+            <div className="od-card">
+              <div className="od-card-h">
+                <h2>받는 분 · 받는 방법</h2>
+              </div>
+              <div className="od-field">
+                <span className="od-lab">받는 방법</span>
+                <Chips label="받는 방법" value={recv} onPick={setRecv} opts={["방문 픽업", "택배 (CJ대한통운)", "퀵 (서울 근교)"].map((o) => ({ k: o, t: o.replace(/ \(.*\)$/, "") }))} />
+                {recv !== "방문 픽업" && <input className="od-in" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="받으실 주소 · 받는 분 · 연락처" />}
+                {recv.startsWith("택배") && <small className="od-hint">발송 후 1~2일 걸리고 하루 더 걸릴 수 있어요. 날짜가 급하면 퀵을 권해요.</small>}
+              </div>
+              <label className="od-field">
+                <span className="od-lab">받고 싶은 날 (없으면 비워 두세요)</span>
+                <input className="od-in" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+              </label>
+              <div className="od-row">
+                <label className="od-field">
+                  <span className="od-lab">성함 *</span>
+                  <input className="od-in" value={name} onChange={(e) => setName(e.target.value)} placeholder="홍길동" />
+                </label>
+                <label className="od-field">
+                  <span className="od-lab">연락처 *</span>
+                  <input className="od-in" value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} placeholder="010-0000-0000" />
+                </label>
+              </div>
+              <label className="od-field">
+                <span className="od-lab">요청사항</span>
+                <textarea className="od-in" rows={3} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="" />
+              </label>
+            </div>
+          </div>
+
+          {ask &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <div className="od-modal" role="dialog" aria-modal="true" aria-label="인쇄 데이터 유의사항" onClick={() => setAsk(false)}>
+                <div className="od-modal-in" onClick={(e) => e.stopPropagation()}>
+                  <h3>⚠️ 인쇄 데이터 유의사항</h3>
+                  <p className="od-modal-lead">보내시기 전에 파일을 한 번만 확인해 주세요.</p>
+                  <section>
+                    <h4>{ORDER_INFO.title}</h4>
+                    <ul>{ORDER_INFO.items.map((t) => <li key={t}>{t}</li>)}</ul>
+                  </section>
+                  {PRODUCT_NOTES[kind] && (
+                    <section className="od-modal-spring">
+                      <h4>{PRODUCT_NOTES[kind].title}</h4>
+                      <ul>{PRODUCT_NOTES[kind].items.map((t) => <li key={t}>{t}</li>)}</ul>
+                    </section>
+                  )}
+                  {PRINT_NOTES.map((g) => (
+                    <section key={g.title}>
+                      <h4>{g.title}</h4>
+                      <ul>{g.items.map((t) => <li key={t}>{t}</li>)}</ul>
+                    </section>
+                  ))}
+                  <p className="od-modal-end">{PRINT_NO_REPRINT}</p>
+                  <div className="od-modal-btn">
+                    <button type="button" className="btn" onClick={() => setAsk(false)}>돌아가기</button>
+                    <button
+                      type="button"
+                      className="btn btn-accent"
+                      onClick={() => {
+                        copy("kakao");
+                        window.open(CONTACT.kakao, "_blank", "noopener");
+                        setAsk(false);
+                      }}
+                    >
+                      확인했습니다 · 카톡 열기
+                    </button>
+                  </div>
+                </div>
+              </div>,
+              document.body,
+            )}
+
+          <aside className="od-out" aria-label="금액과 주문 내용">
+            <div className="od-out-in">
+              <h2>금액</h2>
+              <div className="mi-price">
+                <ul>
+                  {price.rows.map(([k, n]) => (
+                    <li key={k}>
+                      <span>{k}</span>
+                      <b>{won(n)}</b>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mi-total">
+                  <span>합계</span>
+                  <b>{bad ? "—" : won(price.total)}</b>
+                </p>
+                <small>현금가 기준 · 파일을 확인한 뒤 확정돼요.</small>
+              </div>
+              {errs.map((e) => (
+                <p className="od-warn od-warn-box" key={e}>
+                  {e}
+                </p>
+              ))}
+              <h2 className="mi-h2">주문 내용</h2>
+              <pre>{text}</pre>
+              {missing && <p className="od-warn">성함과 연락처를 적어 주세요.</p>}
+              <div className="od-send">
+                <button type="button" className="btn btn-kakao" disabled={bad} onClick={() => setAsk(true)}>
+                  <Ico k="talk" /> {copied === "kakao" ? "복사됨 · 채팅창에 붙여넣기" : "카톡으로 보내기"}
+                </button>
+                <button type="button" className="btn od-copy" disabled={bad} onClick={() => copy("copy")}>
+                  {copied === "copy" ? "복사됐어요" : "내용만 복사"}
+                </button>
+              </div>
+              <ul className="od-tips">
+                <li>
+                  <b>카톡</b>은 내용이 복사된 채로 상담창이 열려요. 채팅창에 붙여넣고, PDF 파일도 같은 채팅창에 함께 보내 주세요.
+                </li>
+                <li>1~3권 소량만 받는 코너예요. 4권 이상은 <a href="/order/">주문서</a>로 주문해 주세요.</li>
+              </ul>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </>
+  );
+}

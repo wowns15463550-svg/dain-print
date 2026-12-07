@@ -1,4 +1,4 @@
-// 카톡·메일로 연락하는 버튼을 누르면 먼저 '인쇄 데이터 유의사항' 안내창을 보여 준다.
+// 카톡으로 연락하는 버튼을 누르면 먼저 '인쇄 데이터 유의사항' 안내창을 보여 준다.
 // 모든 페이지(chat.js)에서 클릭을 가로채므로 품목 페이지 같은 정적 페이지에서도 동작한다.
 import { CONTACT, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 
@@ -23,7 +23,7 @@ function open(href: string, kind: "kakao" | "mail") {
 ${pn ? `<section class="od-modal-spring"><h4>${esc(pn.title)}</h4>${list(pn.items)}</section>` : ""}
 ${PRINT_NOTES.map((g) => `<section><h4>${esc(g.title)}</h4>${list(g.items)}</section>`).join("")}
 <p class="od-modal-end">${esc(PRINT_NO_REPRINT)}</p>
-<div class="od-modal-btn"><button type="button" class="btn" data-nm="close">돌아가기</button><button type="button" class="btn btn-accent" data-nm="go">확인했습니다 · ${kind === "kakao" ? "카톡 열기" : "메일 열기"}</button></div>
+<div class="od-modal-btn"><button type="button" class="btn" data-nm="close">돌아가기</button><button type="button" class="btn btn-accent" data-nm="go">확인했습니다 · 카톡 열기</button></div>
 </div>`;
   const close = () => {
     box.remove();
@@ -52,7 +52,7 @@ document.addEventListener(
     const a = (e.target as HTMLElement).closest?.("a[href]") as HTMLAnchorElement | null;
     if (!a || a.closest(".dc-panel, .od-modal")) return;
     const href = a.getAttribute("href") ?? "";
-    const kind = href === CONTACT.kakao ? "kakao" : href.startsWith(CONTACT.mailWrite) ? "mail" : null;
+    const kind = href === CONTACT.kakao ? "kakao" : null;
     if (!kind) return;
     e.preventDefault();
     open(href, kind);
