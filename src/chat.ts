@@ -404,32 +404,20 @@ else mount();
       b.innerHTML = `<b>오늘 주문 마감</b><span>${MSG}</span>`;
       document.body.prepend(b);
     };
-    const pop = () => {
-      let seen = false;
-      try { seen = sessionStorage.getItem("dc-closed-seen") === day; } catch { /* 무시 */ }
-      if (seen || document.getElementById("wk-pop")) return;
+    // 화면 전체 덮개 (닫을 수 없음, 뒤쪽 내용은 숨김·클릭 불가)
+    const cover = () => {
+      if (document.getElementById("cl-cover")) return;
       const el = document.createElement("div");
-      el.className = "wk-pop on";
-      el.id = "wk-pop";
+      el.id = "cl-cover";
       el.setAttribute("role", "dialog");
       el.setAttribute("aria-modal", "true");
-      el.setAttribute("aria-labelledby", "wk-t");
-      el.innerHTML = `<div class="wk-box"><button class="wk-x" type="button" aria-label="닫기">×</button>
-<img class="wk-img" src="/assets/closed-bow-a.webp" alt="다인이와 준이가 꾸벅 인사하는 그림" width="640" height="480">
-<div class="wk-body"><span class="wk-tag">오늘 주문 마감</span><h2 id="wk-t">지금은 주문 접수가 마감되었습니다</h2>
-<ul><li>업무량이 과다하여 주문과 카톡·전화·메일 문의 접수가 어렵습니다.</li><li>이미 접수된 주문 작업을 먼저 마무리하고 있습니다.</li><li>${REOPEN}부터 다시 이용하실 수 있습니다.</li></ul>
-<p>${SUB} 불편을 드려 진심으로 죄송합니다.</p>
-<div class="wk-act"><button class="ok" type="button">확인했습니다</button></div></div></div>`;
+      el.setAttribute("aria-label", "홈페이지 잠시 폐쇄 안내");
+      el.innerHTML = `<div class="cl-card"><img src="/assets/closed-bow-a.webp" alt="다인이와 준이가 꾸벅 인사하는 그림" width="640" height="480">
+<span class="wk-tag">홈페이지 잠시 폐쇄</span><h1>오늘·내일은 홈페이지를 닫습니다</h1>
+<ul><li>업무량이 과다하여 주문과 카톡·전화·메일 접수가 어렵습니다.</li><li>이미 접수된 주문 작업을 먼저 마무리하고 있습니다.</li></ul>
+<p class="cl-open"><b>${REOPEN}</b>부터 다시 이용하실 수 있습니다.</p>
+<p class="cl-sorry">불편을 드려 진심으로 죄송합니다. 감사합니다.<br>다인인쇄소 드림</p></div>`;
       document.body.appendChild(el);
-      const close = () => {
-        try { sessionStorage.setItem("dc-closed-seen", day); } catch { /* 무시 */ }
-        el.remove();
-      };
-      el.addEventListener("click", (e) => {
-        const t = e.target as HTMLElement;
-        if (t === el || t.closest(".wk-x") || t.closest(".ok")) close();
-      });
-      (el.querySelector(".ok") as HTMLElement).focus();
     };
     // 카톡·전화·메일 링크 막기 (모든 연락 연결을 가로채 안내만 띄움)
     window.addEventListener("click", (e) => {
@@ -444,7 +432,7 @@ else mount();
       t.classList.add("on");
       setTimeout(() => t && t.classList.remove("on"), 3500);
     }, true);
-    const go = () => { bar(); setTimeout(pop, 500); };
+    const go = () => { cover(); };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
     else go();
   }
