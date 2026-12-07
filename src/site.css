@@ -1423,3 +1423,4 @@ html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) body:has(.hero
 .mi-price small{color:#667}
 .mi-h2{margin-top:18px}
 .od-chips button{height:auto;min-height:40px}
+.mi-more{margin-top:8px;padding:10px;background:#f4f6fb;border-radius:12px}

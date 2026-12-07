@@ -784,8 +784,14 @@ export default function OrderView() {
                     <PicRow
                       label="품목"
                       value={it.pid}
-                      onPick={(id) => upd(it.key, () => ({ key: it.key, pid: id, vals: defaults(prod(id)) }))}
-                      items={PRODUCTS.map((pp) => ({ key: pp.id, label: PROD_LABEL[pp.id] ?? pp.name, sub: PROD_SUB[pp.id], art: PICS["p:" + pp.id] }))}
+                      onPick={(id) => {
+                        if (id === "mini") {
+                          window.location.href = "/portfolio/";
+                          return;
+                        }
+                        upd(it.key, () => ({ key: it.key, pid: id, vals: defaults(prod(id)) }));
+                      }}
+                      items={[...PRODUCTS.map((pp) => ({ key: pp.id, label: PROD_LABEL[pp.id] ?? pp.name, sub: PROD_SUB[pp.id], art: PICS["p:" + pp.id] })), { key: "mini", label: "극소량 포폴", sub: "(1~3권)", art: PICS["p:perfect"] }]}
                     />
                   </div>
                   {p.note && <p className="od-note">{p.note}</p>}
