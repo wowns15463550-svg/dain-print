@@ -1438,3 +1438,5 @@ html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) body:has(.hero
 .od-mini-card svg .w{fill:#fff}.od-mini-card svg .b{fill:#D3E2F8}.od-mini-card svg .g{fill:#E3E5E9}
 .od-mini-card svg .ln{fill:none;stroke:#B6BBC4;stroke-width:1.6;stroke-linecap:round}
 .od-mini-card>svg:last-child{width:20px;height:20px;flex:none}
+.mi-parcel{margin:10px 0 0;padding:12px 14px;border-radius:10px;background:#FFF1EE;border:2px solid #D92B20;color:#8A1A10;font-size:14px;line-height:1.6}
+.mi-parcel b{color:#D92B20;font-size:15px}

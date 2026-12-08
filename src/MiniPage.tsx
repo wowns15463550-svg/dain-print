@@ -39,7 +39,8 @@ const PERFECT_OTHER = ["모조 150g", "스노우 150g", "랑데뷰 130g", "랑�
 const PERFECT_CHANGE = [...PERFECT_MID, ...PERFECT_OTHER];
 const SADDLE_ALL = ["스노우 100g", "스노우 120g", "모조 150g", "스노우 150g", "스노우 200g", "스노우 250g", "랑데뷰 130g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"];
 const SADDLE_LONG = ["스노우 100g", "스노우 120g"];
-const SPRING_FULL = ["스노우 100g"];
+const SPRING_FULL = ["스노우 100g", "스노우 120g"];
+const PARCEL_FEE = 3500;
 
 const qtyArt = (n: number): ReactNode => (
   <>
@@ -56,7 +57,7 @@ const qtyArt = (n: number): ReactNode => (
 );
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 
-export type MiniIn = { cover: string; kind: Kind; size: string; starW: number; starH: number; pages: number; qty: number; paper: string; full: boolean };
+export type MiniIn = { cover: string; kind: Kind; size: string; starW: number; starH: number; pages: number; qty: number; paper: string; full: boolean; parcel?: boolean };
 
 export function miniCheck(v: MiniIn): { errs: string[]; star: boolean } {
   const errs: string[] = [];
@@ -98,6 +99,7 @@ export function miniPrice(v: MiniIn): { rows: [string, number][]; total: number;
     else if (PERFECT_OTHER.includes(v.paper)) rows.push(["내지 종이 (권수 상관없이 한 번)", EXTRA_PAPER]);
   }
   if (v.kind === "saddle" && v.pages > SADDLE_SPLIT) rows.push([`${SADDLE_SPLIT}쪽 초과 (한 번만)`, EXTRA_SADDLE_LONG]);
+  if (v.parcel) rows.push(["택배비", PARCEL_FEE]);
   return { rows, total: rows.reduce((a, r) => a + r[1], 0), unit };
 }
 
@@ -180,7 +182,7 @@ export default function MiniView() {
   }, []);
   const [copied, setCopied] = useState("");
 
-  const v: MiniIn = { cover, kind, size, starW, starH, pages, qty, paper, full };
+  const v: MiniIn = { cover, kind, size, starW, starH, pages, qty, paper, full, parcel: recv.startsWith("택배") };
   const { errs } = miniCheck(v);
   const price = miniPrice(v);
   const others = otherPapers(v);
@@ -238,6 +240,7 @@ export default function MiniView() {
       L.push(`내지 : ${paperTxt === "복사용지 80g" ? "복사용지 80g" : paperTxt} (표지·내지 같음) · ${star(side === "단면", side)} · ${color}`, `페이지 : ${pages}p (표지 포함)`);
     }
     L.push(`권수 : ${qty}권`);
+    if (recv.startsWith("택배")) L.push(`택배비 : ${won(PARCEL_FEE)} 포함`);
     L.push(`금액 : ${won(price.total)} (현금가 기준 · 카드결제 시 부가세 10% 별도)`);
     return L.join("\n");
   }, [cover, name, phone, dueTime, dueTxt, recv, addr, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total]);
@@ -290,8 +293,10 @@ export default function MiniView() {
                 <li>당일 인쇄 기준이에요. <b>평일 12시 전</b>에 파일을 주셔야 해요.</li>
                 <li>파일(데이터)이 잘 안 되어 있으면 당일이 어려워요.</li>
                 <li>택배는 당일 출고가 어려울 수 있어요. 당일 받으시려면 방문 픽업이나 퀵을 권해요.</li>
+                <li><b>12시 이후</b>에 주문하시면 연락을 늦게 확인할 수 있어요.</li>
+                <li>1권 · 2권처럼 아주 적은 수량은 특히 어려울 수 있어요. 가게 사정에 따라 가능해요.</li>
               </ul>
-              {late && <p className="od-warn od-warn-box">지금은 12시가 지나 오늘 당일 인쇄는 어려울 수 있어요. 다음 영업일에 순서대로 진행해요.</p>}
+              {late && <p className="od-warn od-warn-box">지금은 12시가 지났어요. 지금 주문하시면 연락을 늦게 확인할 수 있고, 오늘 당일 인쇄는 어려울 수 있어요.</p>}
             </div>
             <div className="od-card">
               <div className="od-card-h">
@@ -359,7 +364,7 @@ export default function MiniView() {
                 </div>
                 <div className="od-field">
                   <span className="od-lab">표지 인쇄 면</span>
-                  <PicRow label="표지 면" value={cover} onPick={setCover} items={[{ key: "단면", label: "단면", sub: "기본", art: PICS["단면"] }, { key: "양면", label: "양면", art: PICS["양면"] }]} />
+                  <Chips label="표지 면" value={cover} onPick={setCover} opts={[{ k: "단면", t: "단면", s: "기본" }, { k: "양면", t: "양면" }]} />
                 </div>
               </div>
             )}
@@ -371,8 +376,8 @@ export default function MiniView() {
               {kind === "spring" && (
                 <div className="od-field">
                   <span className="od-lab">내지 방식</span>
-                  <Chips label="스프링 방식" value={full ? "full" : "basic"} onPick={(k) => pickFull(k === "full")} opts={[{ k: "basic", t: "기본", s: "복사용지 80g" }, { k: "full", t: "풀페이지", s: "스노우 100g" }]} />
-                  <small className="od-hint">기본은 표지·내지 모두 복사용지예요. 풀페이지(사방 꽉 찬 인쇄)는 모조·스노우 100g로 진행해요.</small>
+                  <Chips label="스프링 방식" value={full ? "full" : "basic"} onPick={(k) => pickFull(k === "full")} opts={[{ k: "basic", t: "기본", s: "복사용지 80g" }, { k: "full", t: "풀페이지", s: "용지 선택" }]} />
+                  <small className="od-hint">기본(복사용지)은 전체적으로 흰 여백이 생겨요. 가장자리까지 꽉 찬 풀페이지가 필요하면 풀페이지를 골라 주세요.</small>
                 </div>
               )}
               {(kind !== "spring" || full) && (
@@ -390,7 +395,7 @@ export default function MiniView() {
               {kind !== "saddle" && (
                 <div className="od-field">
                   <span className="od-lab">면</span>
-                  <PicRow label="면" value={side} onPick={setSide} items={[{ key: "양면", label: "양면", art: PICS["양면"] }, { key: "단면", label: "단면", art: PICS["단면"] }]} />
+                  <Chips label="면" value={side} onPick={setSide} opts={[{ k: "양면", t: "양면" }, { k: "단면", t: "단면" }]} />
                 </div>
               )}
             </div>
@@ -403,7 +408,11 @@ export default function MiniView() {
                 <span className="od-lab">받는 방법</span>
                 <PicRow big label="받는 방법" value={recv} onPick={setRecv} items={["방문 픽업", "택배 (CJ대한통운)", "퀵 (서울 근교)"].map((o) => ({ key: o, label: PIC_LABEL[o] ?? o, img: RECV_IMG[o] }))} />
                 {recv !== "방문 픽업" && <input className="od-in" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="받으실 주소 · 받는 분 · 연락처" />}
-                {recv.startsWith("택배") && <small className="od-hint">택배는 당일 출고가 어려울 수 있어요. 발송 후 1~2일 걸리고 하루 더 걸릴 수 있어서, 급하면 퀵을 권해요.</small>}
+                {recv.startsWith("택배") && (
+                  <p className="mi-parcel">
+                    <b>택배는 당일 출고가 어려울 수 있어요.</b> 택배비 {won(PARCEL_FEE)}이 더해지고, 발송 후 1~2일(하루 더 걸릴 수 있어요)이라 급하면 <b>퀵</b>을 권해요.
+                  </p>
+                )}
               </div>
               <div className="od-field">
                 <span className="od-lab">받아야 하는 시간 (오늘)</span>
