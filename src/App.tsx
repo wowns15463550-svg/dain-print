@@ -363,8 +363,6 @@ export default function App() {
   }, []);
   const [svc, setSvc] = useState(0);
   const [svcX, setSvcX] = useState(false);
-  const [ev, setEv] = useState(0);
-  const [evHold, setEvHold] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const evTouch = useRef<number | null>(null);
   const [visit, setVisit] = useState(false);
@@ -448,14 +446,6 @@ export default function App() {
     };
   }, []);
 
-  // 이벤트 카드: 6초마다 다음 장 (마우스를 올리면 멈춤)
-  useEffect(() => {
-    if (evHold || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = window.setTimeout(() => setEv((n) => (n + 1) % EVENTS.length), 6000);
-    return () => window.clearTimeout(t);
-  }, [ev, evHold]);
-  const evGo = (d: number) => setEv((n) => (n + d + EVENTS.length) % EVENTS.length);
-
   // 장비 사진 크게 보기
   useEffect(() => {
     if (!zoom) return;
@@ -478,8 +468,6 @@ export default function App() {
   const [finMore, setFinMore] = useState(false);
   const [faqMore, setFaqMore] = useState(false);
 
-  // HOT EVENT 창
-  const [evPop, setEvPop] = useState(false);
   // 입금 계좌 창 (아래 띠 · 오른쪽 띠의 '입금계좌', 다른 페이지에서 /#bank-pop 으로 들어와도 열림)
   const [bankPop, setBankPop] = useState(false);
   useEffect(() => {
@@ -499,18 +487,6 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [bankPop]);
-  const evPopClose = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!evPop) return;
-    document.body.style.overflow = "hidden";
-    evPopClose.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setEvPop(false);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = "";
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [evPop]);
 
   // 오시는 길 modal: lock scroll, Esc closes, focus moves in and returns
   useEffect(() => {
@@ -630,49 +606,11 @@ export default function App() {
                 <span className="nbar-title">{NOTICES[0].title}</span>
               </button>
               <button type="button" className={noticeOpen ? "nbar-more open" : "nbar-more"} onClick={() => setNoticeOpen((v) => !v)} aria-expanded={noticeOpen} aria-controls="notice-panel">
-                {noticeOpen ? "접기" : "공지 · 이벤트 전체 보기"}
+                {noticeOpen ? "접기" : "공지 전체 보기"}
                 <i aria-hidden="true" />
               </button>
             </div>
             <div className="notice" id="notice-panel" hidden={!noticeOpen}>
-            <div className="ev-col">
-              <div
-                className="ev"
-                aria-roledescription="carousel"
-                aria-label="진행 중인 이벤트"
-                onMouseEnter={() => setEvHold(true)}
-                onMouseLeave={() => setEvHold(false)}
-                onTouchStart={(e) => (evTouch.current = e.touches[0].clientX)}
-                onTouchEnd={(e) => {
-                  if (evTouch.current === null) return;
-                  const dx = e.changedTouches[0].clientX - evTouch.current;
-                  if (Math.abs(dx) > 40) evGo(dx < 0 ? 1 : -1);
-                  evTouch.current = null;
-                }}
-              >
-                <div className="ev-track" style={{ transform: `translateX(-${ev * 100}%)` }}>
-                  {EVENTS.map((e, i) => (
-                    <EvCard e={e} key={e.no} hidden={i !== ev} label={`${i + 1} / ${EVENTS.length}`} />
-                  ))}
-                </div>
-                <div className="ev-ctrl">
-                  <button type="button" onClick={() => evGo(-1)} aria-label="이전 이벤트">
-                    ‹
-                  </button>
-                  <span className="ev-dots">
-                    {EVENTS.map((e, i) => (
-                      <button type="button" key={e.no} className={i === ev ? "on" : undefined} onClick={() => setEv(i)} aria-label={`${i + 1}번 이벤트`} />
-                    ))}
-                  </span>
-                  <span className="ev-count">
-                    {ev + 1} / {EVENTS.length}
-                  </span>
-                  <button type="button" onClick={() => evGo(1)} aria-label="다음 이벤트">
-                    ›
-                  </button>
-                </div>
-              </div>
-            </div>
             <div className="nl-col">
               <div className="nl">
               {NOTICES.map((n, i) => (
@@ -1133,19 +1071,7 @@ export default function App() {
         </div>
       </footer>
 
-      <nav className={solid ? "qm" : "qm top"} aria-label="빠른 문의" hidden={menu || visit || evPop || bankPop || !!zoom}>
-        <a
-          className="qm-hot"
-          href="#notice"
-          aria-label="진행 중인 이벤트 보기"
-          onClick={(e) => {
-            e.preventDefault();
-            setEvPop(true);
-          }}
-        >
-          <b>HOT</b>
-          <span>EVENT</span>
-        </a>
+      <nav className={solid ? "qm" : "qm top"} aria-label="빠른 문의" hidden={menu || visit || bankPop || !!zoom}>
         <a className="qm-i qm-kakao" href={CONTACT.kakao} target="_blank" rel="noreferrer">
           <Ico k="talk" />
           <span>카톡상담</span>
@@ -1218,31 +1144,6 @@ export default function App() {
         </div>
       )}
 
-      {evPop && (
-        <div className="vm evm" onClick={(e) => e.target === e.currentTarget && setEvPop(false)}>
-          <div className="evm-box" role="dialog" aria-modal="true" aria-labelledby="evm-h">
-            <div className="evm-head">
-              <div>
-                <small>HOT EVENT</small>
-                <h2 className="serif" id="evm-h">
-                  진행 중인 이벤트
-                </h2>
-              </div>
-              <button type="button" className="vm-x" ref={evPopClose} onClick={() => setEvPop(false)} aria-label="닫기">
-                <Ico k="close" />
-              </button>
-            </div>
-            <div className="evm-grid">
-              {EVENTS.map((e) => (
-                <EvCard e={e} key={e.no} />
-              ))}
-            </div>
-            <p className="evm-note">
-              이벤트 적용 여부는 카톡이나 전화로 문의해 주세요.
-            </p>
-          </div>
-        </div>
-      )}
 
       {visit && (
         <div className="vm" onClick={(e) => e.target === e.currentTarget && setVisit(false)}>

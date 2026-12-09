@@ -303,8 +303,7 @@ export const INTENTS: Intent[] = [
     id: "event",
     chip: "이벤트",
     keys: ["이벤트", "혜택", "쿠폰", "리뷰", "프로모션", "할인", "무료"],
-    a: EVENTS.map((e) => `· ${e.title.join(" ")}`).join("\n"),
-    links: [{ label: "네이버 리뷰 쓰기", href: CONTACT.placeReview, ext: true }],
+    a: "현재 진행 중인 이벤트는 없습니다.",
   },
   {
     id: "print",

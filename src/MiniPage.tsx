@@ -16,19 +16,21 @@ const KINDS: { id: Kind; name: string; sub: string }[] = [
 const SIZES = ["A4", "A5", "B5", "B6"];
 const SIZE_MM: Record<string, string> = { A4: "210×297", A5: "148×210", B5: "176×250", B6: "125×176" };
 
-// 권당 가격 (1권 · 2권 · 3권)
-const UNIT: Record<string, [number, number, number]> = {
-  perfect: [30000, 25000, 20000],
-  saddle: [25000, 20000, 15000],
-  spring: [25000, 20000, 15000],
-  springFull: [30000, 25000, 20000],
+// 합계 가격 (1권 · 2권 · 3권 모두 합친 금액)
+const TOTAL: Record<string, [number, number, number]> = {
+  perfect: [30000, 40000, 50000],
+  saddle: [25000, 30000, 35000],
+  spring: [25000, 30000, 35000],
+  springFull: [30000, 50000, 60000],
 };
 const EXTRA_STAR = 3000; // 무선 별사이즈 (한 번만)
 const EXTRA_PAPER_MID = 3000; // 무선 내지: 스노우 100g · 120g (한 번만)
 const EXTRA_PAPER = 5000; // 무선 내지: 그 밖의 종이 (한 번만)
 const EXTRA_COVER2 = 2000; // 무선 표지 양면 (한 번만)
 const EXTRA_SADDLE_LONG = 3000; // 중철 32쪽 초과 (한 번만)
-const OVER100: [number, number, number] = [5000, 3000, 2000]; // 101~200쪽: 1권 합계 5천 / 2권 권당 3천 / 3권 권당 2천 (무선·스프링)
+const OVER100: [number, number, number] = [5000, 3000, 2000]; // 추가 구간: 1권 합계 5천 / 2권 권당 3천 / 3권 권당 2천 (무선·스프링)
+// 추가 구간 시작: 양면은 101쪽부터, 단면은 51쪽부터
+export const overFrom = (side: string) => (side === "단면" ? 51 : 101);
 export const SADDLE_SPLIT = 32; // 금액 구간
 export const SADDLE_PAPER_LIMIT = 28; // 두꺼운 종이는 28쪽 이하만
 const SADDLE_MAX = 48;
@@ -58,7 +60,7 @@ const qtyArt = (n: number): ReactNode => (
 );
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 
-export type MiniIn = { cover: string; kind: Kind; size: string; starW: number; starH: number; pages: number; qty: number; paper: string; full: boolean; parcel?: boolean };
+export type MiniIn = { cover: string; kind: Kind; size: string; starW: number; starH: number; pages: number; qty: number; paper: string; full: boolean; side?: string; parcel?: boolean };
 
 export function miniCheck(v: MiniIn): { errs: string[]; star: boolean } {
   const errs: string[] = [];
@@ -90,9 +92,10 @@ export function miniPrice(v: MiniIn): { rows: [string, number][]; total: number;
   const i = Math.min(3, Math.max(1, v.qty)) - 1;
   const rows: [string, number][] = [];
   const key = v.kind === "spring" && v.full ? "springFull" : v.kind;
-  const unit = UNIT[key][i];
-  rows.push([`${KINDS.find((k) => k.id === v.kind)!.name}${v.kind === "spring" && v.full ? " (풀페이지)" : ""} ${won(unit)} × ${v.qty}권`, unit * v.qty]);
-  if (v.kind !== "saddle" && v.pages > 100) rows.push([`101쪽 이상 ${won(OVER100[i])} × ${v.qty}권`, OVER100[i] * v.qty]);
+  const sum = TOTAL[key][i];
+  const unit = Math.round(sum / v.qty);
+  rows.push([`${KINDS.find((k) => k.id === v.kind)!.name}${v.kind === "spring" && v.full ? " (풀페이지)" : ""} ${v.qty}권`, sum]);
+  if (v.kind !== "saddle" && v.pages >= overFrom(v.side || "양면")) rows.push([`${overFrom(v.side || "양면")}쪽 이상 ${won(OVER100[i])} × ${v.qty}권`, OVER100[i] * v.qty]);
   if (v.kind === "perfect") {
     if (v.cover === "양면") rows.push(["표지 양면 (권수 상관없이 한 번)", EXTRA_COVER2]);
     if (v.size === "별사이즈") rows.push(["별사이즈 (권수 상관없이 한 번)", EXTRA_STAR]);
@@ -183,7 +186,7 @@ export default function MiniView() {
   }, []);
   const [copied, setCopied] = useState("");
 
-  const v: MiniIn = { cover, kind, size, starW, starH, pages, qty, paper, full, parcel: recv.startsWith("택배") };
+  const v: MiniIn = { cover, kind, size, starW, starH, pages, qty, paper, full, side, parcel: recv.startsWith("택배") };
   const { errs } = miniCheck(v);
   const price = miniPrice(v);
   const others = otherPapers(v);
@@ -222,7 +225,7 @@ export default function MiniView() {
     if (kind === "perfect" && cover === "양면") sp.push("★무선 표지 양면");
     if (kind !== "spring" || full) if (changed) sp.push(`★내지 종이 변경: ${paper}`);
     if (kind !== "saddle" && side === "단면") sp.push("★내지 단면");
-    if (kind !== "saddle" && pages > 100) sp.push(`${pages}쪽 (101쪽 이상)`);
+    if (kind !== "saddle" && pages >= overFrom(side)) sp.push(`${pages}쪽 (${overFrom(side)}쪽 이상)`);
     if (kind === "saddle" && pages > SADDLE_SPLIT) sp.push(`중철 ${SADDLE_SPLIT}쪽 초과 (${pages}쪽)`);
     if (memo.trim()) sp.push(`요청: ${memo.trim()}`);
     L.push("", "⚠️ 특이사항");
@@ -350,7 +353,7 @@ export default function MiniView() {
               </div>
               <div className="od-field">
                 <span className="od-lab">권수</span>
-                <PicRow label="권수" value={String(qty)} onPick={(k) => setQty(Number(k))} items={[1, 2, 3].map((n) => ({ key: String(n), label: `${n}권`, sub: won(UNIT[kind === "spring" && full ? "springFull" : kind][n - 1]) + "/권", art: qtyArt(n) }))} />
+                <PicRow label="권수" value={String(qty)} onPick={(k) => setQty(Number(k))} items={[1, 2, 3].map((n) => ({ key: String(n), label: `${n}권`, sub: won(TOTAL[kind === "spring" && full ? "springFull" : kind][n - 1]) + " (합계)", art: qtyArt(n) }))} />
               </div>
             </div>
 
