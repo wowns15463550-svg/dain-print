@@ -296,7 +296,7 @@ export default function MiniView() {
                 <li><b>12시 이후</b>에 주문하시면 연락을 늦게 확인할 수 있어요.</li>
                 <li>1권 · 2권처럼 아주 적은 수량은 특히 어려울 수 있어요. 가게 사정에 따라 가능해요.</li>
               </ul>
-              {late && <p className="od-warn od-warn-box">지금은 12시가 지났어요. 지금 주문하시면 연락을 늦게 확인할 수 있고, 오늘 당일 인쇄는 어려울 수 있어요.</p>}
+              {late && <p className="od-warn od-warn-box">지금은 12시가 지났어요. 원래 12시까지 접수지만 여유가 있으면 가능해요. 12시 이후에는 상담이 안 될 수도 있고, 택배는 고를 수 없어요(방문 픽업·퀵만).</p>}
             </div>
             <div className="od-card">
               <div className="od-card-h">
@@ -406,7 +406,7 @@ export default function MiniView() {
               </div>
               <div className="od-field">
                 <span className="od-lab">받는 방법</span>
-                <PicRow big label="받는 방법" value={recv} onPick={setRecv} items={["방문 픽업", "택배 (CJ대한통운)", "퀵 (서울 근교)"].map((o) => ({ key: o, label: PIC_LABEL[o] ?? o, img: RECV_IMG[o] }))} />
+                <PicRow big label="받는 방법" value={recv} onPick={setRecv} items={["방문 픽업", "택배 (CJ대한통운)", "퀵 (서울 근교)"].map((o) => ({ key: o, label: PIC_LABEL[o] ?? o, img: RECV_IMG[o], off: late && o.startsWith("택배"), sub: late && o.startsWith("택배") ? "당일 마감" : undefined }))} />
                 {recv !== "방문 픽업" && <input className="od-in" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="받으실 주소 · 받는 분 · 연락처" />}
                 {recv.startsWith("택배") && (
                   <p className="mi-parcel">

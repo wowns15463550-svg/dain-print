@@ -526,7 +526,6 @@ export default function OrderView() {
     const wd = k.getUTCDay();
     if (wd >= 1 && wd <= 5 && k.getUTCHours() >= 12) {
       setLate(true);
-      setSameDay(false);
     }
     const q = new URLSearchParams(location.search).get("item");
     const p = PRODUCTS.find((x) => x.slug === q || x.id === q);
@@ -696,15 +695,15 @@ export default function OrderView() {
                 <h2>인쇄 일정</h2>
               </div>
               <div className="od-modes" role="radiogroup" aria-label="인쇄 일정">
-                <button type="button" role="radio" aria-checked={sameDay} aria-disabled={late} disabled={late} className={(sameDay ? "od-mode rush on" : "od-mode rush") + (late ? " off" : "")} onClick={() => { setSameDay(true); setDueTime("상관없음"); }}>
+                <button type="button" role="radio" aria-checked={sameDay} className={sameDay ? "od-mode rush on" : "od-mode rush"} onClick={() => { setSameDay(true); setDueTime("상관없음"); if (late && recv.startsWith("택배")) setRecv("방문 픽업"); }}>
                   <span className="od-siren">
                     <Siren />
                   </span>
                   <span className="od-mode-t">
                     <b>당일 인쇄</b>
-                    <small>{late ? "오늘 당일 접수는 12시에 마감되었어요" : "오늘 필요해요 · 평일 12시까지 접수"}</small>
+                    <small>{late ? "원래 12시까지 · 여유가 있으면 가능해요" : "오늘 필요해요 · 평일 12시까지 접수"}</small>
                   </span>
-                  <em>{late ? "마감" : "오늘 필요"}</em>
+                  <em>오늘 필요</em>
                 </button>
                 <button type="button" role="radio" aria-checked={!sameDay} className={!sameDay ? "od-mode norm on" : "od-mode norm"} onClick={() => { setSameDay(false); setDueTime("상관없음"); }}>
                   <span className="od-doc">
@@ -722,7 +721,7 @@ export default function OrderView() {
               </div>
               {late && (
                 <p className="od-late">
-                  12시 이후 문의는 상담이 어려울 수 있어요. 일반 인쇄로 접수해 주시면 다음 영업일에 순서대로 확인해서 답변드려요.
+                  당일 인쇄는 원래 평일 12시까지 접수예요. 12시가 지나도 작업에 여유가 있으면 가능하지만, 12시 이후에는 상담이 안 될 수도 있어요. 12시 이후 당일은 택배를 고를 수 없어요(방문 픽업·퀵만).
                 </p>
               )}
               {!sameDay && (
@@ -837,7 +836,7 @@ export default function OrderView() {
               </div>
               <div className="od-field">
                 <span className="od-lab">받는 방법</span>
-                <PicRow big label="받는 방법" value={recv} onPick={setRecv} items={["방문 픽업", "택배 (CJ대한통운)", "퀵 (서울 근교)"].map((o) => ({ key: o, label: PIC_LABEL[o] ?? o, img: RECV_IMG[o] }))} />
+                <PicRow big label="받는 방법" value={recv} onPick={setRecv} items={["방문 픽업", "택배 (CJ대한통운)", "퀵 (서울 근교)"].map((o) => ({ key: o, label: PIC_LABEL[o] ?? o, img: RECV_IMG[o], off: late && sameDay && o.startsWith("택배"), sub: late && sameDay && o.startsWith("택배") ? "당일 마감" : undefined }))} />
                 {recv !== "방문 픽업" ? (
                   <input className="od-in" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="받으실 주소 · 받는 분 · 연락처" />
                 ) : (
