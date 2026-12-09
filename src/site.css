@@ -1487,3 +1487,8 @@ html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) body:has(.hero
 .fg-ok path{stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;fill:none}
 @media (max-width:640px){.fg{padding:12px}.fg-grid{grid-template-columns:1fr}}
 .fg-t.l{text-anchor:start}
+.fg-fill{fill:#C9D6F7;stroke:#1E4BD2;stroke-width:1.2;stroke-dasharray:3 2}
+.fg-t.rot{font-size:8.5px}
+.od-modal .fg{margin:12px 0}
+.od-modal .fg-grid{grid-template-columns:1fr}
+@media (min-width:760px){.od-modal .fg-grid{grid-template-columns:1fr 1fr}}

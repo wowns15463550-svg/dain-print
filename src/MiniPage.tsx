@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { Ico } from "./App";
 import { Shell } from "./ServicePage";
 import { PICS, PIC_LABEL, RECV_IMG, PicRow, artOf } from "./OrderPage";
-import { FileGuide } from "./FileGuide";
+import { FileGuide, CommonGuide } from "./FileGuide";
 import { CONTACT, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 
 type Kind = "perfect" | "saddle" | "spring";
@@ -307,7 +307,11 @@ export default function MiniView() {
                 <span className="od-lab">제본</span>
                 <PicRow label="제본" value={kind} onPick={(k) => pickKind(k as Kind)} items={KINDS.map((k) => ({ key: k.id, label: k.name, sub: k.sub, art: PICS["p:" + k.id] }))} />
               </div>
-              <FileGuide kind={kind as "perfect" | "spring" | "saddle"} />
+              {kind !== "spring" && (
+                <p className="od-note">
+                  {kind === "perfect" ? "무선은 표지 파일과 내지 파일을 따로 주세요. 표지는 단면이 기본이고, 내지 1쪽은 표지를 넘겼을 때 오른쪽부터 시작해요." : "중철은 1쪽부터 쭉 순서대로, PDF 하나로 주세요."}
+                </p>
+              )}
               <div className="od-field">
                 <span className="od-lab">크기</span>
                 <PicRow
@@ -445,8 +449,10 @@ export default function MiniView() {
             createPortal(
               <div className="od-modal" role="dialog" aria-modal="true" aria-label="인쇄 데이터 유의사항" onClick={() => setAsk(false)}>
                 <div className="od-modal-in" onClick={(e) => e.stopPropagation()}>
-                  <h3>⚠️ 인쇄 데이터 유의사항</h3>
-                  <p className="od-modal-lead">보내시기 전에 파일을 한 번만 확인해 주세요.</p>
+                  <h3>✋ 주문 전 잠깐 !</h3>
+                  <p className="od-modal-lead">보내시기 전에 파일을 이렇게 만들어 주셨는지 그림으로 한 번만 확인해 주세요.</p>
+                  <FileGuide kind={kind as "perfect" | "spring" | "saddle"} common={false} />
+                  <CommonGuide />
                   <section>
                     <h4>{ORDER_INFO.title}</h4>
                     <ul>{ORDER_INFO.items.map((t) => <li key={t}>{t}</li>)}</ul>

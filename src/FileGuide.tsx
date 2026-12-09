@@ -45,6 +45,29 @@ const PerfectFiles = (
   </svg>
 );
 
+// ── 무선: 표지 1p만 vs 앞뒤 ──
+const PerfectCover = (
+  <svg viewBox="0 0 240 150" role="img" aria-label="표지가 1p만 오면 뒤표지와 책등은 비슷한 색으로 덮고, 앞뒤로 오면 앞뒤로 넣습니다">
+    <text x={10} y={14} className="fg-t s l b2">표지 1p만 주시면</text>
+    <rect x={10} y={20} width={54} height={48} rx={3} className="fg-fill" />
+    <rect x={64} y={20} width={10} height={48} className="fg-fill" />
+    <rect x={74} y={20} width={54} height={48} rx={3} className="fg-pg hi" />
+    <text x={37} y={48} className="fg-t xs">뒤표지</text>
+    <text x={101} y={50} className="fg-t b">1p</text>
+    <text x={138} y={40} className="fg-t s l">뒤표지·책등은</text>
+    <text x={138} y={54} className="fg-t s l r">비슷한 색으로</text>
+    <text x={138} y={68} className="fg-t s l r">덮어 드려요</text>
+    <text x={10} y={92} className="fg-t s l b2">앞뒤로 주시면</text>
+    <rect x={10} y={98} width={54} height={44} rx={3} className="fg-pg hi" />
+    <rect x={64} y={98} width={10} height={44} className="fg-fill" />
+    <rect x={74} y={98} width={54} height={44} rx={3} className="fg-pg hi" />
+    <text x={37} y={124} className="fg-t s b">뒤표지</text>
+    <text x={101} y={124} className="fg-t s b">앞표지</text>
+    <text x={138} y={116} className="fg-t s l">주신 대로</text>
+    <text x={138} y={130} className="fg-t s l b2">앞뒤로 넣어요</text>
+  </svg>
+);
+
 // ── 무선: 표지를 넘기면 오른쪽부터 1p ──
 const PerfectFirst = (
   <svg viewBox="0 0 240 150" role="img" aria-label="표지를 넘기면 오른쪽 면이 내지 1쪽입니다">
@@ -84,16 +107,16 @@ const SpringOrder = (
   </svg>
 );
 
-// ── 스프링: 기본은 사방 여백 ──
+// ── 스프링: 기본은 사방 약 3mm 여백 (얇게) ──
 const SpringMargin = (
-  <svg viewBox="0 0 240 150" role="img" aria-label="기본은 종이 사방에 출력되지 않는 여백이 있습니다">
-    <rect x={14} y={12} width={86} height={126} rx={4} className="fg-margin" />
-    <rect x={24} y={22} width={66} height={106} rx={2} className="fg-inner" />
-    <text x={57} y={72} className="fg-t s b2">인쇄되는</text>
-    <text x={57} y={86} className="fg-t s b2">부분</text>
-    <path d="M95 36 H112" className="fg-lead" />
-    <text x={116} y={34} className="fg-t s r l">출력 안 되는</text>
-    <text x={116} y={48} className="fg-t s r l">흰 여백 (사방)</text>
+  <svg viewBox="0 0 240 150" role="img" aria-label="기본은 종이 사방 가장자리 약 3mm만 출력되지 않습니다">
+    <rect x={14} y={12} width={86} height={126} rx={3} className="fg-margin" />
+    <rect x={19} y={17} width={76} height={116} rx={1.5} className="fg-inner" />
+    <text x={57} y={72} className="fg-t s b2">거의 다</text>
+    <text x={57} y={86} className="fg-t s b2">인쇄돼요</text>
+    <path d="M97 14 H112" className="fg-lead" />
+    <text x={116} y={18} className="fg-t s r l">가장자리 약 3mm만</text>
+    <text x={116} y={32} className="fg-t s r l">출력 안 돼요 (사방)</text>
     <text x={116} y={104} className="fg-t s gray l">기본(복사용지)은</text>
     <text x={116} y={118} className="fg-t s gray l">이렇게 나와요</text>
   </svg>
@@ -156,7 +179,7 @@ const Outline = (
 
 type Card = { id: string; title: string; svg: ReactNode; cap: string };
 
-const COMMON: Card[] = [
+export const COMMON: Card[] = [
   { id: "safe", title: "글자는 끝에서 안쪽으로", svg: Safe, cap: "재단 때 1~3mm 정도는 잘릴 수 있어요. 글자나 중요한 그림이 파일 끝에 붙어 있으면 잘려요." },
   { id: "outline", title: "글자는 윤곽선으로", svg: Outline, cap: "화면에서 잘 보여도 인쇄할 때 글자가 깨지거나 안 보일 수 있어요. 글자는 꼭 윤곽선 처리하고 저장해 주세요. 이건 파일(데이터) 문제로 봐요." },
 ];
@@ -165,7 +188,8 @@ const GUIDES: Record<GuideKind, { head: string; cards: Card[] }> = {
   perfect: {
     head: "무선제본 파일은 이렇게 주세요",
     cards: [
-      { id: "files", title: "표지 따로 · 내지 따로", svg: PerfectFiles, cap: "표지는 단면 1장, 내지는 1p부터 끝까지. 파일 2개로 따로 보내 주세요." },
+      { id: "files", title: "표지 따로 · 내지 따로", svg: PerfectFiles, cap: "표지 파일과 내지 파일(1p~끝)을 따로 보내 주세요. 표지는 기본이 단면이에요." },
+      { id: "cover", title: "표지가 1p만 오면?", svg: PerfectCover, cap: "표지를 1p(앞표지)만 주시면 뒤표지와 책등(세네카)은 앞표지와 비슷한 색으로 덮어 드려요. 앞뒤로 주시면 주신 대로 앞뒤에 넣어요." },
       { id: "first", title: "내지 1p는 오른쪽부터", svg: PerfectFirst, cap: "표지를 넘기면 오른쪽 면에서 내지 1p가 시작돼요. 이건 표지가 단면이든 양면이든 같아요." },
       ...COMMON,
     ],
@@ -174,7 +198,7 @@ const GUIDES: Record<GuideKind, { head: string; cards: Card[] }> = {
     head: "스프링 파일은 이렇게 주세요",
     cards: [
       { id: "order", title: "전체 양면 · 순서대로", svg: SpringOrder, cap: "표지부터 마지막 쪽까지 전체 양면이에요. 1p부터 끝까지 순서대로 PDF 하나로 주세요." },
-      { id: "margin", title: "기본은 사방에 여백", svg: SpringMargin, cap: "기본(복사용지)은 종이 사방에 출력 안 되는 흰 여백이 생겨요. 가장자리까지 꽉 채운 풀페이지가 필요하면 요청해 주세요." },
+      { id: "margin", title: "기본은 가장자리 약 3mm만", svg: SpringMargin, cap: "기본(복사용지)은 종이 가장자리 사방 약 3mm가 출력되지 않아요. 가장자리까지 꽉 채운 풀페이지가 필요하면 요청해 주세요." },
       ...COMMON,
     ],
   },
@@ -187,8 +211,9 @@ const GUIDES: Record<GuideKind, { head: string; cards: Card[] }> = {
   },
 };
 
-export function FileGuide({ kind }: { kind: GuideKind }) {
+export function FileGuide({ kind, common = true }: { kind: GuideKind; common?: boolean }) {
   const g = GUIDES[kind];
+  const cards = common ? g.cards : g.cards.filter((c) => !COMMON.includes(c));
   return (
     <section className="fg" aria-label={g.head}>
       <h3 className="fg-h">
@@ -197,7 +222,32 @@ export function FileGuide({ kind }: { kind: GuideKind }) {
         <small>그림으로 확인해 주세요</small>
       </h3>
       <div className="fg-grid">
-        {g.cards.map((c, i) => (
+        {cards.map((c, i) => (
+          <figure key={c.id} className="fg-card">
+            <figcaption className="fg-ct">
+              <i>{i + 1}</i>
+              {c.title}
+            </figcaption>
+            <div className="fg-art">{c.svg}</div>
+            <p className="fg-cap">{c.cap}</p>
+          </figure>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// 공통 그림(재단 안전 여백·글자 윤곽선) — 여러 품목이어도 한 번만
+export function CommonGuide() {
+  return (
+    <section className="fg" aria-label="모든 파일 공통">
+      <h3 className="fg-h">
+        <span className="fg-bang" aria-hidden="true">!</span>
+        모든 파일 공통
+        <small>꼭 확인해 주세요</small>
+      </h3>
+      <div className="fg-grid">
+        {COMMON.map((c, i) => (
           <figure key={c.id} className="fg-card">
             <figcaption className="fg-ct">
               <i>{i + 1}</i>
