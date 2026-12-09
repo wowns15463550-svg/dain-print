@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode 
 import { createPortal } from "react-dom";
 import { Arrow, Ico } from "./App";
 import { Shell } from "./ServicePage";
+import { FileGuide } from "./FileGuide";
 import { CONTACT, PAPER_GUIDE, FOLD_NOTE, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 import { PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
 
@@ -803,6 +804,7 @@ export default function OrderView() {
                       3권 이하는 이 주문서로 받지 않아요. <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.
                     </p>
                   )}
+                  {FEW.includes(it.pid) && <FileGuide kind={it.pid as "perfect" | "spring" | "saddle"} />}
                   {MOCKS[p.id] && (
                     <div className="od-mock" aria-label="이런 모습이에요">
                       <p className="od-mock-t">이런 모습으로 만들어져요 <small>(참고용 목업 사진)</small></p>
