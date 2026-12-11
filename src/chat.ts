@@ -391,8 +391,8 @@ else mount();
 
 // 오늘 하루 주문 마감 (업무량 과다) — 날짜(한국 시간)가 CLOSED_DAYS에 있는 날만 켜지고, 다음 날 저절로 풀림
 {
-  const CLOSED_DAYS = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"];
-  const REOPEN = "12월 11일(금) 09:30";
+  const CLOSED_DAYS = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"];
+  const REOPEN = "12월 14일(월) 09:30";
   const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   // 사장님 확인용: 주소 뒤에 ?preview=1 을 붙여 열면 그 브라우저에서만 덮개 없이 보임 (?preview=0 으로 끔). 손님에겐 계속 닫혀 있음
   let preview = false;
