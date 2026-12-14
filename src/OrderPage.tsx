@@ -5,6 +5,7 @@ import { Arrow, Ico } from "./App";
 import { Shell } from "./ServicePage";
 import { FileGuide, CommonGuide, type GuideKind } from "./FileGuide";
 import { perfectPaused, PF_NOTE } from "./pause";
+import { priceOf, won } from "./order-price";
 import { CONTACT, PAPER_GUIDE, FOLD_NOTE, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 import { PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
 
@@ -587,6 +588,15 @@ export default function OrderView() {
   const FEW = ["perfect", "spring", "saddle"];
   const fewBad = items.some((it) => FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 4);
   const starBad = items.map((it) => starCheck(it.pid, it.vals)).find((c) => !c.ok);
+  // 예상 금액 (전단지·명함·포스터만 — 사장님이 공개하기로 한 품목)
+  const quote = useMemo(() => {
+    const list = items.map((it) => priceOf(it.pid, it.vals));
+    const known = list.filter((x) => x && x.amount != null) as { amount: number; note: string }[];
+    const notes = Array.from(new Set(list.filter((x) => x && x.note).map((x) => (x as { note: string }).note)));
+    const allKnown = list.length > 0 && list.every((x) => x && x.amount != null);
+    const total = known.reduce((a, x) => a + x.amount, 0);
+    return { list, total, any: known.length > 0, allKnown, notes };
+  }, [items]);
   const text = useMemo(() => {
     const L: string[] = [];
     const dd = sameDay ? today : due;
@@ -594,6 +604,11 @@ export default function OrderView() {
     L.push(`[주문] ${name || "성함"} · ${phone || "연락처"}`);
     L.push(`${sameDay ? "★당일★ " : ""}${when} · ${recv.replace(/ \(.*\)$/, "")}`);
     if (recv !== "방문 픽업" && addr.trim()) L.push(`주소: ${addr.trim()}`);
+    if (quote.any) {
+      L.push("", `💰 예상 금액 : ${won(quote.total)}${quote.allKnown ? "" : " (금액이 나온 품목만)"}`);
+      L.push("   (현금가 기준 · 카드 결제 시 부가세 10% 별도)");
+      quote.notes.forEach((n) => L.push(`   ※ ${n}`));
+    } else if (quote.notes.length) quote.notes.forEach((n) => L.push("", `💰 ${n}`));
     const special: string[] = [];
     if (sameDay) special.push("당일 필요 (오늘 받아야 함)");
     if (dd) {
@@ -610,9 +625,11 @@ export default function OrderView() {
       const d = describe(it);
       L.push("", "━━━━━━━━━━", `${items.length > 1 ? (NUM[i] ?? i + 1) + " " : ""}${d.name}`);
       d.rows.forEach(([k, v]) => L.push(`${k} : ${v}`));
+      const pr = quote.list[i];
+      if (pr && pr.amount != null && items.length > 1) L.push(`금액 : ${won(pr.amount)}`);
     });
     return L.join("\n");
-  }, [items, name, phone, due, sameDay, today, dueTime, recv, addr, memo]);
+  }, [items, quote, name, phone, due, sameDay, today, dueTime, recv, addr, memo]);
 
   const copy = async (tag: string) => {
     try {
@@ -930,6 +947,16 @@ export default function OrderView() {
           <aside className="od-out" aria-label="완성된 주문 내용">
             <div className="od-out-in">
               <h2>주문 내용</h2>
+              {quote.any && (
+                <div className="od-quote" aria-live="polite">
+                  <small>예상 금액{quote.allKnown ? "" : " (금액이 나온 품목만)"}</small>
+                  <strong>{won(quote.total)}</strong>
+                  <span>현금가 기준 · 카드 결제 시 부가세 10% 별도</span>
+                  {quote.notes.map((n) => (
+                    <em key={n}>※ {n}</em>
+                  ))}
+                </div>
+              )}
               <pre>{text}</pre>
               {missing && <p className="od-warn">성함과 연락처를 적어 주세요.</p>}
               {starBad && <p className="od-warn od-warn-box">별사이즈 확인이 필요해요. {starBad.msg}</p>}
@@ -952,7 +979,7 @@ export default function OrderView() {
                 <li>
                   <b>카톡</b>은 내용이 복사된 채로 상담창이 열려요. 채팅창에 붙여넣고, PDF 파일도 같은 채팅창에 함께 보내 주세요.
                 </li>
-                <li>가격은 파일을 확인한 뒤 견적으로 알려드립니다.</li>
+                <li>{quote.any ? "표시된 금액은 예상 금액이에요. 파일을 확인한 뒤 최종 금액을 알려드립니다." : "가격은 파일을 확인한 뒤 견적으로 알려드립니다."}</li>
               </ul>
             </div>
           </aside>

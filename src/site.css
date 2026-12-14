@@ -1508,3 +1508,11 @@ html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) body:has(.hero
 .sp-price thead th:first-child{text-align:left}
 .sp-price td{color:var(--ink-2);font-variant-numeric:tabular-nums}
 @media (max-width:640px){.sp-price th,.sp-price td{padding:11px 10px;font-size:14px}}
+
+/* 주문서 예상 금액 */
+.od-quote{margin:14px 0 12px;padding:16px 18px;border-radius:14px;background:#EEF3FF;border:2px solid var(--accent,#1E4BD2);display:flex;flex-direction:column;gap:4px}
+.od-quote small{font-size:13px;font-weight:700;color:var(--accent,#1E4BD2)}
+.od-quote strong{font-size:34px;line-height:1.1;font-weight:800;color:#0E1830;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.od-quote span{font-size:13px;color:#4A5568}
+.od-quote em{font-style:normal;font-size:13px;font-weight:600;color:#C2544A;margin-top:2px}
+@media (max-width:640px){.od-quote strong{font-size:30px}}
