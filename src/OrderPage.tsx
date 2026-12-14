@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { Arrow, Ico } from "./App";
 import { Shell } from "./ServicePage";
 import { FileGuide, CommonGuide, type GuideKind } from "./FileGuide";
-import { perfectPaused, PF_SHORT, PF_REOPEN, PF_CHECK } from "./pause";
+import { perfectPaused, PF_NOTE } from "./pause";
 import { CONTACT, PAPER_GUIDE, FOLD_NOTE, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 import { PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
 
@@ -804,7 +804,7 @@ export default function OrderView() {
                   </div>
                   {p.note && <p className="od-note">{p.note}</p>}
                   {pfOn && it.pid === "perfect" && (
-                    <p className="od-warn od-warn-box">{PF_SHORT}. 기기 점검({PF_CHECK}) 후 {PF_REOPEN}부터 다시 받을 예정이에요. 다른 품목은 그대로 주문하실 수 있어요.</p>
+                    <p className="od-warn od-warn-box">{PF_NOTE} 다른 품목은 그대로 주문하실 수 있어요.</p>
                   )}
                   {FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 4 && (
                     <p className="od-warn od-warn-box">

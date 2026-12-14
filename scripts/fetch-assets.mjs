@@ -76,6 +76,8 @@ const ASSETS = [
   ["recv-pickup2.webp", "hf_20261114_154449_28eab297-fe9f-4651-a72a-f32d7357a518", { max: 480 }],
   ["closed-bow-a.webp", "hf_20261128_043259_42d9bd56-8318-4b61-a3d7-8c9333f9793a", { max: 640 }],
   ["closed-bow-b.webp", "hf_20261128_043258_942d6fc8-813b-4a45-8275-6e54d9231642", { max: 640 }],
+  ["pf-parts-a.webp", "hf_20261214_143755_6efaae92-4fc5-424e-a185-fa3d2f18dc8c", { max: 640 }],
+  ["pf-parts-b.webp", "hf_20261214_143755_64736689-f90d-42a7-8436-2719a92f9786", { max: 640 }],
   ["recv-parcel2.webp", "hf_20261114_154448_5cecf579-df98-4d4a-a780-725edc418a85", { max: 480 }],
   ["recv-quick2.webp", "hf_20261114_154448_bfdd301d-ba5d-4b1d-af62-8ff4f339a036", { max: 480 }],
   ["order-hero2.webp", "hf_20261018_093613_3a8d72b1-6eaa-4871-81ee-f276b74d78e1", { max: 1168 }],

@@ -1,5 +1,5 @@
 // 포폴 극소량 (/portfolio/) — 1~3권 책 만드는 분들을 위한 정액 주문 코너. 사장님이 정한 가격을 그대로 보여줌.
-import { perfectPaused, PF_SHORT, PF_REOPEN, PF_CHECK } from "./pause";
+import { perfectPaused, PF_NOTE } from "./pause";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Ico } from "./App";
@@ -317,7 +317,7 @@ export default function MiniView() {
               <div className="od-field">
                 <span className="od-lab">제본</span>
                 <PicRow label="제본" value={kind} onPick={(k) => pickKind(k as Kind)} items={KINDS.map((k) => ({ key: k.id, label: k.name, sub: pfOn && k.id === "perfect" ? "점검 중" : k.sub, art: PICS["p:" + k.id], off: pfOn && k.id === "perfect" }))} />
-                {pfOn && <p className="od-warn od-warn-box">{PF_SHORT}. 기기 점검({PF_CHECK}) 후 {PF_REOPEN}부터 다시 받을 예정이에요.</p>}
+                {pfOn && <p className="od-warn od-warn-box">{PF_NOTE} 스프링 · 중철은 그대로 주문하실 수 있어요.</p>}
               </div>
               {kind !== "spring" && (
                 <p className="od-note">

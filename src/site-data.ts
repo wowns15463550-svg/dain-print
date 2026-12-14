@@ -25,8 +25,10 @@ export const CONTACT = {
   placeReview: "https://naver.me/FDnCx1Wx",
 };
 
-export type Notice = { date: string; tag: string; hot?: boolean; title: string; body: string };
-export const NOTICES: Notice[] = notices as Notice[];
+export type Notice = { date: string; tag: string; hot?: boolean; until?: string; title: string; body: string };
+// until(한국 날짜)이 지난 공지는 빌드 때 빠짐 — 홈페이지는 매일 09:00·18:00에 다시 만들어짐
+const TODAY = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+export const NOTICES: Notice[] = (notices as Notice[]).filter((n) => !n.until || n.until >= TODAY);
 
 export const SERVICES = [
   { img: "assets/l-perfect2.webp", name: "무선제본", desc: "학원 교재, 포트폴리오, 보고서처럼 쪽수가 있는 책. 무선 제본기로 책등에 풀을 발라 붙이는 가장 일반적인 제본입니다.", spec: "표지 스노우지 250g 무광코팅" },

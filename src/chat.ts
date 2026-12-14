@@ -3,7 +3,7 @@
 import "./notice-modal";
 import { checkFile } from "./filecheck";
 import { CONTACT } from "./site-data";
-import { perfectPaused, PF_BAR } from "./pause";
+import { perfectPaused, PF_BAR, PF_DAY } from "./pause";
 import { byId, FALLBACK, findIntent, GREETING, Intent, L, Link, Mood, MORE_CHIPS, START_CHIPS } from "./chat-kb";
 
 type Face = Mood | "idle";
@@ -392,7 +392,7 @@ else mount();
 
 // 오늘 하루 주문 마감 (업무량 과다) — 날짜(한국 시간)가 CLOSED_DAYS에 있는 날만 켜지고, 다음 날 저절로 풀림
 {
-  const CLOSED_DAYS = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-13", "2026-12-14"];
+  const CLOSED_DAYS = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-13"];
   const REOPEN = "12월 15일(화) 09:30";
   const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   // 사장님 확인용: 주소 뒤에 ?preview=1 을 붙여 열면 그 브라우저에서만 덮개 없이 보임 (?preview=0 으로 끔). 손님에겐 계속 닫혀 있음
@@ -484,6 +484,54 @@ if (perfectPaused()) {
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", put);
   else put();
+}
+
+// 무선제본 안내 팝업 (평일, 처음 들어올 때 한 번. 날짜는 pause.ts — 지나면 저절로 안 뜸)
+if (perfectPaused()) {
+  const k = new Date(Date.now() + 9 * 3600e3);
+  const wkd = k.getUTCDay();
+  const day = k.toISOString().slice(0, 10);
+  const KEYH = "dc-pf-hide";
+  let skip = wkd === 0 || wkd === 6;
+  try { if (localStorage.getItem(KEYH) === day || sessionStorage.getItem("dc-pf-pop") === "1") skip = true; } catch { /* 저장 불가면 그냥 보여줌 */ }
+  if (!skip && !document.documentElement.dataset.closed) {
+    const show = () => {
+      if (document.getElementById("pf-pop") || document.getElementById("wk-pop")) return;
+      const el = document.createElement("div");
+      el.className = "wk-pop";
+      el.id = "pf-pop";
+      el.setAttribute("role", "dialog");
+      el.setAttribute("aria-modal", "true");
+      el.setAttribute("aria-labelledby", "pf-t");
+      el.innerHTML = `<div class="wk-box"><button class="wk-x" type="button" aria-label="닫기">×</button>
+<img class="wk-img" src="/assets/pf-parts-a.webp" alt="다인이와 준이가 기계 부품 상자를 들고 미안해하는 그림" width="640" height="480" onerror="this.remove()">
+<div class="wk-body"><span class="wk-tag">무선제본 안내</span><h2 id="pf-t">무선제본은 지금 어렵습니다</h2>
+<ul><li>무선제본(떡제본) 기계 부품이 오는 중입니다.</li><li>${PF_DAY}이 지나야 소량도 가능합니다.</li><li>스프링 · 중철 · 전단지 · 명함 등 다른 작업은 그대로 가능합니다.</li></ul>
+<p>무선이 꼭 필요하시면 카카오톡으로 먼저 문의해 주세요. 주문서와 극소량 포폴에서도 무선은 잠시 선택할 수 없습니다.</p>
+<div class="wk-act"><a href="${CONTACT.kakao}" target="_blank" rel="noopener">카톡으로 문의</a><button class="ok" type="button">확인했습니다</button></div>
+<button class="wk-skip" type="button">오늘 하루 보지 않기</button></div></div>`;
+      document.body.appendChild(el);
+      const close = (hideToday: boolean) => {
+        try {
+          sessionStorage.setItem("dc-pf-pop", "1");
+          if (hideToday) localStorage.setItem(KEYH, day);
+        } catch { /* 무시 */ }
+        el.remove();
+        document.removeEventListener("keydown", esc);
+      };
+      const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(false); };
+      document.addEventListener("keydown", esc);
+      el.addEventListener("click", (e) => {
+        const t = e.target as HTMLElement;
+        if (t === el || t.closest(".wk-x") || t.closest(".ok") || t.closest(".wk-act a")) close(false);
+        else if (t.closest(".wk-skip")) close(true);
+      });
+      el.classList.add("on");
+      (el.querySelector(".ok") as HTMLElement).focus();
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(show, 700));
+    else setTimeout(show, 700);
+  }
 }
 
 // 주말 휴무 안내창 (오늘 하루 보지 않기)

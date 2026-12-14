@@ -2,7 +2,7 @@
 // 답은 짧게: 한다 / 안 한다 위주.
 // keys: 손님 질문에 이 낱말이 들어 있으면 그 답을 고릅니다 (띄어쓰기·대소문자 무시, 긴 낱말일수록 우선).
 import { CONTACT, EVENTS, FAQ } from "./site-data";
-import { perfectPaused, PF_CHECK, PF_REOPEN } from "./pause";
+import { perfectPaused, PF_DAY } from "./pause";
 
 export type Link = { label: string; href: string; ext?: boolean };
 export type Mood = "happy" | "sad" | "unsure";
@@ -174,7 +174,7 @@ export const INTENTS: Intent[] = [
     keys: ["무선", "책등", "교재", "논문", "포트폴리오", "작품집", "독립출판", "소설", "만화책", "졸업작품", "가로형", "가로책"],
     get a() {
       return perfectPaused()
-        ? "무선제본은 기기 점검(" + PF_CHECK + ")으로 잠시 주문을 받지 않고 있습니다.\n· " + PF_REOPEN + "부터 다시 받을 예정이며, 점검 결과에 따라 달라질 수 있습니다\n· 스프링·중철 등 다른 작업은 그대로 가능하십니다"
+        ? "무선제본은 기계 부품이 오는 중이라 지금은 어렵습니다.\n· " + PF_DAY + "이 지나야 소량도 가능합니다\n· 스프링·중철 등 다른 작업은 그대로 가능하십니다"
         : "무선제본 가능하십니다. 표지는 스노우지 250g 무광 코팅이 기본이십니다.\n· 표지는 기본 단면이며 양면도 가능하십니다\n· 내지 1쪽은 항상 오른쪽부터 시작하십니다\n· 가로형 가능하십니다. A5·B6는 좌철·상철, 그 외 크기는 상철만 가능하십니다\n· 당일 제작은 오전 접수 시 가능하십니다";
     },
     links: [{ label: "무선제본 안내", href: "/perfect-binding/" }],
@@ -343,6 +343,17 @@ export const INTENTS: Intent[] = [
     a: "감사합니다! 더 궁금하신 점은 언제든 물어봐 주세요.",
   },
 ];
+// 무선이 어려운 동안엔 납기 답의 무선 줄도 바꿈
+{
+  const e = INTENTS.find((i) => i.id === "eta");
+  if (e) {
+    const base = e.a;
+    Object.defineProperty(e, "a", {
+      configurable: true,
+      get: () => (perfectPaused() ? base.replace("· 무선: 오전 접수 시 당일 가능하십니다", "· 무선: 지금은 어렵습니다 (기계 부품 대기)") : base),
+    });
+  }
+}
 // 떡제본 = 무선제본을 부르는 말. 무선과 같은 안내, 첫 줄만 "떡제본(무선제본)"으로
 {
   const p = INTENTS.find((i) => i.id === "perfect")!;

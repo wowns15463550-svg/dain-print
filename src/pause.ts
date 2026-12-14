@@ -1,9 +1,9 @@
-// 무선제본만 잠시 멈춤 (기기 점검) — 날짜(한국 시간)가 PF_UNTIL까지만 켜지고 다음 날 저절로 풀림
-// 다시 쓸 땐 PF_UNTIL·PF_REOPEN·PF_CHECK만 고치면 됨
+// 무선제본만 잠시 멈춤 (기계 부품 도착 대기) — 날짜(한국 시간)가 PF_UNTIL까지만 켜지고 다음 날 저절로 풀림
+// 더 길어지면 PF_UNTIL·PF_DAY만 고치면 됨 (공지는 content/notices.json 의 until 도 같이)
 export const PF_UNTIL = "2026-12-16";
-export const PF_CHECK = "12월 16일(수)";
-export const PF_REOPEN = "12월 17일(목)";
+export const PF_DAY = "이번 주 수요일(12월 16일)";
 export const kstDay = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 export const perfectPaused = () => kstDay() <= PF_UNTIL;
-export const PF_BAR = `무선제본은 기기 점검(${PF_CHECK})으로 잠시 주문을 받지 않습니다. ${PF_REOPEN}부터 다시 받을 예정이며, 다른 작업은 그대로 가능합니다.`;
-export const PF_SHORT = "무선제본은 기기 점검으로 잠시 주문을 받지 않습니다";
+export const PF_SHORT = "무선제본 기계 부품이 오는 중이라 지금은 어렵습니다";
+export const PF_NOTE = `${PF_SHORT}. ${PF_DAY}이 지나야 소량도 가능합니다.`;
+export const PF_BAR = `${PF_NOTE} 다른 작업은 그대로 가능합니다.`;
