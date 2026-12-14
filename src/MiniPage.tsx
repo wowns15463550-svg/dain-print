@@ -1,4 +1,5 @@
 // 포폴 극소량 (/portfolio/) — 1~3권 책 만드는 분들을 위한 정액 주문 코너. 사장님이 정한 가격을 그대로 보여줌.
+import { perfectPaused, PF_SHORT, PF_REOPEN, PF_CHECK } from "./pause";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Ico } from "./App";
@@ -185,6 +186,7 @@ export default function MiniView() {
     setLate(wd >= 1 && wd <= 5 && d.getUTCHours() >= 12);
   }, []);
   const [copied, setCopied] = useState("");
+  const [pfOn, setPfOn] = useState(false);
 
   const v: MiniIn = { cover, kind, size, starW, starH, pages, qty, paper, full, side, parcel: recv.startsWith("택배") };
   const { errs } = miniCheck(v);
@@ -199,6 +201,12 @@ export default function MiniView() {
     if (k === "saddle") setPages((p) => Math.min(SADDLE_MAX, Math.max(8, Math.round(p / 4) * 4)));
     if (k !== "perfect" && size === "별사이즈") setSize("A5");
   };
+  useEffect(() => {
+    const on = perfectPaused();
+    setPfOn(on);
+    if (on) pickKind("saddle");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const pickFull = (f: boolean) => {
     setFull(f);
     setPaper(defPaper("spring", f));
@@ -308,7 +316,8 @@ export default function MiniView() {
               </div>
               <div className="od-field">
                 <span className="od-lab">제본</span>
-                <PicRow label="제본" value={kind} onPick={(k) => pickKind(k as Kind)} items={KINDS.map((k) => ({ key: k.id, label: k.name, sub: k.sub, art: PICS["p:" + k.id] }))} />
+                <PicRow label="제본" value={kind} onPick={(k) => pickKind(k as Kind)} items={KINDS.map((k) => ({ key: k.id, label: k.name, sub: pfOn && k.id === "perfect" ? "점검 중" : k.sub, art: PICS["p:" + k.id], off: pfOn && k.id === "perfect" }))} />
+                {pfOn && <p className="od-warn od-warn-box">{PF_SHORT}. 기기 점검({PF_CHECK}) 후 {PF_REOPEN}부터 다시 받을 예정이에요.</p>}
               </div>
               {kind !== "spring" && (
                 <p className="od-note">

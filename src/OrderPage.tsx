@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Arrow, Ico } from "./App";
 import { Shell } from "./ServicePage";
 import { FileGuide, CommonGuide, type GuideKind } from "./FileGuide";
+import { perfectPaused, PF_SHORT, PF_REOPEN, PF_CHECK } from "./pause";
 import { CONTACT, PAPER_GUIDE, FOLD_NOTE, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 import { PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
 
@@ -578,6 +579,9 @@ export default function OrderView() {
     }
   }
 
+  const [pfOn, setPfOn] = useState(false);
+  useEffect(() => setPfOn(perfectPaused()), []);
+  const pfBad = pfOn && items.some((it) => it.pid === "perfect");
   const FEW = ["perfect", "spring", "saddle"];
   const fewBad = items.some((it) => FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 4);
   const starBad = items.map((it) => starCheck(it.pid, it.vals)).find((c) => !c.ok);
@@ -787,7 +791,7 @@ export default function OrderView() {
                       label="품목"
                       value={it.pid}
                       onPick={(id) => upd(it.key, () => ({ key: it.key, pid: id, vals: defaults(prod(id)) }))}
-                      items={PRODUCTS.map((pp) => ({ key: pp.id, label: PROD_LABEL[pp.id] ?? pp.name, sub: PROD_SUB[pp.id], art: PICS["p:" + pp.id] }))}
+                      items={PRODUCTS.map((pp) => ({ key: pp.id, label: PROD_LABEL[pp.id] ?? pp.name, sub: pfOn && pp.id === "perfect" ? "점검 중" : PROD_SUB[pp.id], art: PICS["p:" + pp.id], off: pfOn && pp.id === "perfect" }))}
                     />
                     <a className="od-mini-card" href="/portfolio/">
                       <svg viewBox="0 0 64 56" aria-hidden="true">{PICS["p:perfect"]}</svg>
@@ -799,6 +803,9 @@ export default function OrderView() {
                     </a>
                   </div>
                   {p.note && <p className="od-note">{p.note}</p>}
+                  {pfOn && it.pid === "perfect" && (
+                    <p className="od-warn od-warn-box">{PF_SHORT}. 기기 점검({PF_CHECK}) 후 {PF_REOPEN}부터 다시 받을 예정이에요. 다른 품목은 그대로 주문하실 수 있어요.</p>
+                  )}
                   {FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 4 && (
                     <p className="od-warn od-warn-box">
                       3권 이하는 이 주문서로 받지 않아요. <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.
@@ -924,17 +931,18 @@ export default function OrderView() {
               <pre>{text}</pre>
               {missing && <p className="od-warn">성함과 연락처를 적어 주세요.</p>}
               {starBad && <p className="od-warn od-warn-box">별사이즈 확인이 필요해요. {starBad.msg}</p>}
+              {pfBad && <p className="od-warn od-warn-box">무선제본은 지금 주문을 받지 않아요. 다른 품목으로 바꿔 주세요.</p>}
               {fewBad && <p className="od-warn od-warn-box">3권 이하는 <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.</p>}
               <div className="od-send">
                 <button
                   type="button"
                   className="btn btn-kakao"
-                  disabled={!!starBad || fewBad}
+                  disabled={!!starBad || fewBad || pfBad}
                   onClick={() => setAsk("kakao")}
                 >
                   <Ico k="talk" /> {copied === "kakao" ? "복사됨 · 채팅창에 붙여넣기" : "카톡으로 보내기"}
                 </button>
-                <button type="button" className="btn od-copy" disabled={!!starBad || fewBad} onClick={() => copy("copy")}>
+                <button type="button" className="btn od-copy" disabled={!!starBad || fewBad || pfBad} onClick={() => copy("copy")}>
                   {copied === "copy" ? "복사됐어요" : "내용만 복사"}
                 </button>
               </div>

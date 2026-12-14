@@ -3,6 +3,7 @@
 import "./notice-modal";
 import { checkFile } from "./filecheck";
 import { CONTACT } from "./site-data";
+import { perfectPaused, PF_BAR } from "./pause";
 import { byId, FALLBACK, findIntent, GREETING, Intent, L, Link, Mood, MORE_CHIPS, START_CHIPS } from "./chat-kb";
 
 type Face = Mood | "idle";
@@ -455,6 +456,34 @@ else mount();
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go);
     else go();
   }
+}
+
+// 무선제본만 잠시 멈춤 안내 띠 (날짜는 pause.ts, 지나면 저절로 사라짐). 머리글 바로 아래에 붙고 ×로 닫을 수 있음
+if (perfectPaused()) {
+  let shut = false;
+  try { shut = sessionStorage.getItem("dc-pf-shut") === "1"; } catch { /* 무시 */ }
+  const put = () => {
+    if (shut || document.getElementById("pf-bar") || document.documentElement.dataset.closed) return;
+    const b = document.createElement("div");
+    b.id = "pf-bar";
+    b.setAttribute("role", "status");
+    b.innerHTML = `<b>무선제본 잠시 중단</b><span>${PF_BAR}</span><button type="button" aria-label="안내 닫기">×</button>`;
+    document.body.appendChild(b);
+    const place = () => {
+      const h = document.querySelector(".hdr") as HTMLElement | null;
+      b.style.top = (h ? Math.max(0, Math.round(h.getBoundingClientRect().bottom)) : 0) + "px";
+    };
+    place();
+    window.addEventListener("scroll", place, { passive: true });
+    window.addEventListener("resize", place);
+    setTimeout(place, 600);
+    b.querySelector("button")!.addEventListener("click", () => {
+      b.remove();
+      try { sessionStorage.setItem("dc-pf-shut", "1"); } catch { /* 무시 */ }
+    });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", put);
+  else put();
 }
 
 // 주말 휴무 안내창 (오늘 하루 보지 않기)
