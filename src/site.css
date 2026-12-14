@@ -1498,3 +1498,13 @@ html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) body:has(.hero
 #pf-bar b{padding:3px 10px;border-radius:999px;background:#C2544A;color:#fff;font-size:12.5px;font-weight:800;white-space:nowrap}
 #pf-bar button{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:#7A3410;font-size:22px;line-height:1;cursor:pointer}
 @media (max-width:560px){#pf-bar{font-size:12.5px;padding:7px 40px 7px 12px}}
+
+/* 단가표 (전단지·명함·포스터 품목 페이지) */
+.sp-price{margin:22px 0 14px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.sp-price table{width:100%;min-width:320px;border-collapse:collapse;font-size:15px;border-top:2px solid var(--ink)}
+.sp-price th,.sp-price td{padding:13px 14px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.sp-price thead th{background:#F4F6FB;font-weight:700;color:var(--ink)}
+.sp-price tbody th{text-align:left;font-weight:600;color:var(--ink)}
+.sp-price thead th:first-child{text-align:left}
+.sp-price td{color:var(--ink-2);font-variant-numeric:tabular-nums}
+@media (max-width:640px){.sp-price th,.sp-price td{padding:11px 10px;font-size:14px}}

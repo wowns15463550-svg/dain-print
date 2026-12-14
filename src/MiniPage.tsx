@@ -22,7 +22,7 @@ const TOTAL: Record<string, [number, number, number]> = {
   perfect: [30000, 40000, 50000],
   saddle: [25000, 30000, 35000],
   spring: [25000, 30000, 35000],
-  springFull: [30000, 50000, 60000],
+  springFull: [30000, 40000, 50000],
 };
 const EXTRA_STAR = 3000; // 무선 별사이즈 (한 번만)
 const EXTRA_PAPER_MID = 3000; // 무선 내지: 스노우 100g · 120g (한 번만)
@@ -183,7 +183,7 @@ export default function MiniView() {
   useEffect(() => {
     const d = new Date(Date.now() + 9 * 3600e3);
     const wd = d.getUTCDay();
-    setLate(wd >= 1 && wd <= 5 && d.getUTCHours() >= 12);
+    setLate(wd >= 1 && wd <= 5 && d.getUTCHours() >= 11);
   }, []);
   const [copied, setCopied] = useState("");
   const [pfOn, setPfOn] = useState(false);
@@ -226,7 +226,7 @@ export default function MiniView() {
     L.push(`[주문·당일 포폴 극소량] ${name || "성함"} · ${phone || "연락처"}`);
     L.push(`★당일 포폴★ · ${(dueTxt.trim() || dueTime) === "상관없음" ? "받는 시간 상관없음" : (dueTxt.trim() || dueTime) + " 까지"} · ${star(recv.startsWith("택배"), recvName)}`);
     if (recv !== "방문 픽업" && addr.trim()) L.push(`주소: ${addr.trim()}`);
-    const sp: string[] = ["당일 포폴 (극소량) — 12시 전 접수 기준"];
+    const sp: string[] = ["당일 포폴 (극소량) — 11시 전 접수 기준"];
     if (recv.startsWith("택배")) sp.push("★택배 — 당일 출고 어려울 수 있음");
     if (size === "별사이즈") sp.push(`★별사이즈 ${starW}×${starH}mm (가로×세로)`);
     if (kind === "spring" && full) sp.push("★스프링 풀페이지");
@@ -302,13 +302,13 @@ export default function MiniView() {
                 <h2>당일 포폴 안내</h2>
               </div>
               <ul>
-                <li>당일 인쇄 기준이에요. <b>평일 12시 전</b>에 파일을 주셔야 해요.</li>
+                <li>당일 인쇄 기준이에요. <b>평일 11시 전</b>에 파일을 주셔야 해요.</li>
                 <li>파일(데이터)이 잘 안 되어 있으면 당일이 어려워요.</li>
                 <li>택배는 당일 출고가 어려울 수 있어요. 당일 받으시려면 방문 픽업이나 퀵을 권해요.</li>
-                <li><b>12시 이후</b>에 주문하시면 연락을 늦게 확인할 수 있어요.</li>
+                <li><b>11시 이후</b>에는 상담 인력도 작업 중이라 연락을 늦게 확인할 수 있어요. 그래도 먼저 연락 주세요. 될 수도 있어요.</li>
                 <li>1권 · 2권처럼 아주 적은 수량은 특히 어려울 수 있어요. 가게 사정에 따라 가능해요.</li>
               </ul>
-              {late && <p className="od-warn od-warn-box">지금은 12시가 지났어요. 원래 12시까지 접수지만 여유가 있으면 가능해요. 12시 이후에는 상담이 안 될 수도 있고, 택배는 고를 수 없어요(방문 픽업·퀵만).</p>}
+              {late && <p className="od-warn od-warn-box">지금은 11시가 지났어요. 원래 11시까지 접수지만 여유가 있으면 가능해요. 11시 이후에는 상담이 어려울 수 있지만 그래도 먼저 연락 주세요. 택배는 고를 수 없어요(방문 픽업·퀵만).</p>}
             </div>
             <div className="od-card">
               <div className="od-card-h">

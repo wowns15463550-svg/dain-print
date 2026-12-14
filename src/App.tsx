@@ -577,7 +577,7 @@ export default function App() {
                 </a>
               </div>
               <p className="hero-rule">
-                당일 인쇄는 평일 <b>12시까지</b> 접수 · 12시 이후 문의는 상담이 어려울 수 있습니다
+                당일 인쇄는 평일 <b>11시까지</b> 접수 · 11시 이후에는 상담이 어려울 수 있지만, 그래도 먼저 연락 주세요
               </p>
               </div>
               <HeroVideo />

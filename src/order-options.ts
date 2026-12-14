@@ -247,9 +247,10 @@ export const PRODUCTS: Product[] = [
     note: "포스터는 B2 · A2 · B3 크기로 제작해요. B2보다 큰 크기(A1 · A0 · B1 · B0)는 제작하지 않아요.",
     fields: [
       { k: "size", label: "크기", type: "pick", opts: ["B2", "A2", "B3", STAR], def: "A2" },
+      { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "단면", hint: "기본은 단면이에요. 양면은 주문 글에 표시돼요." },
       { k: "paper", label: "종이", type: "pick", opts: Object.keys(POSTER_PAPERS), def: "스노우" },
       { k: "weight", label: "두께 (평량)", type: "pick", opts: POSTER_PAPERS["스노우"], def: "150g", optsOf: posterWeights },
-      { k: "coat", label: "코팅", type: "pick", opts: COATS, def: COATS[1], block: posterCoat, custom: OTHER, hint: "코팅은 190g 이상만 가능해요. (B3 이상은 랑데뷰 수량 제한 없음)" },
+      { k: "coat", label: "코팅", type: "pick", opts: COATS, def: COATS[1], block: posterCoat, custom: OTHER, hint: "포스터 코팅은 상담이 필요해요. 코팅은 190g 이상만 가능해요. (B3 이상은 랑데뷰 수량 제한 없음)" },
       { k: "kinds", label: "종류 (디자인 가짓수)", type: "num", def: 1, min: 1, step: 1, unit: "종" },
       { k: "qty", label: "종류당 수량", type: "num", def: 1, min: 1, step: 1, unit: "장" },
     ],

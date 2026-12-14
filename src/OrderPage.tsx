@@ -77,7 +77,7 @@ function describe(it: Item) {
       r.push(["크기", `${String(v.csize === OTHER ? v.csize2 : v.csize).replace(/ \(.*\)$/, "")}mm`], ["용지", paperOf(v)], ["수량", `${v.kinds}종 × ${v.qty}장`]);
       break;
     case "poster":
-      r.push(["크기", size], ["용지", `${v.paper} ${v.weight}`]);
+      r.push(["크기", size], ["용지", join(`${v.paper} ${v.weight}`, v.side)]);
       if (v.coat !== "없음") r.push(["코팅", coatOf(v)]);
       r.push(["수량", `${v.kinds}종 × ${v.qty}장`]);
       break;
@@ -101,6 +101,8 @@ function flags(it: Item): string[] {
   if (v.coat === OTHER) f.push(`코팅 직접 지정: ${coatOf(v)}`);
   if (it.pid === "saddle" && Number(v.pages) % 4 !== 0) f.push(`중철 쪽수 ${v.pages}p — 4의 배수 아님`);
   if (it.pid === "perfect" && v.cover === "양면") f.push("무선 표지 양면");
+  if (it.pid === "poster" && v.side === "양면") f.push("★포스터 양면");
+  if (it.pid === "poster" && v.coat && v.coat !== "없음") f.push("포스터 코팅 — 상담 필요");
   if (v.orient === "가로형") f.push(v.bind ? `가로형 ${String(v.bind).replace(/ \(.*\)$/, "")}` : "가로형");
   return f;
 }
@@ -518,7 +520,7 @@ export default function OrderView() {
     return () => window.removeEventListener("keydown", k);
   }, [ask]);
   const [today, setToday] = useState("");
-  // 평일 12시(한국 시간) 이후에는 당일 인쇄 접수를 받지 않음
+  // 평일 11시(한국 시간) 이후에는 당일 인쇄 접수를 받지 않음
   const [late, setLate] = useState(false);
 
   // 품목 페이지에서 ?item=spring-binding 처럼 들어오면 그 품목으로 시작
@@ -526,7 +528,7 @@ export default function OrderView() {
     setToday(todayKST());
     const k = new Date(Date.now() + 9 * 3600e3);
     const wd = k.getUTCDay();
-    if (wd >= 1 && wd <= 5 && k.getUTCHours() >= 12) {
+    if (wd >= 1 && wd <= 5 && k.getUTCHours() >= 11) {
       setLate(true);
     }
     const q = new URLSearchParams(location.search).get("item");
@@ -568,7 +570,7 @@ export default function OrderView() {
     if (wd === 0 || wd === 6) warns.push("주말은 쉽니다. 주말 작업이 꼭 필요하면 미리 상의해 주세요 (협의 시 주말 출근 수당).");
     if (due === today) {
       const slow = items.some((it) => SLOW_IDS.includes(it.pid) || (it.pid === "sheet" && it.vals.fold !== "없음"));
-      const base = "당일 인쇄는 평일 12시까지 접수된 건만 가능하고, 기기 결함이나 대량 작업이 있을 때는 불가할 수 있어요.\n먼저 전화나 카톡으로 가능 여부를 확인해 주세요.";
+      const base = "당일 인쇄는 평일 11시까지 접수된 건만 가능하고, 기기 결함이나 대량 작업이 있을 때는 불가할 수 있어요.\n먼저 전화나 카톡으로 가능 여부를 확인해 주세요.";
       warns.push(
         slow
           ? "중철 · 접지 작업은 당일 출고가 어려울 수 있어요.\n먼저 전화나 카톡으로 가능 여부를 확인해 주세요."
@@ -706,7 +708,7 @@ export default function OrderView() {
                   </span>
                   <span className="od-mode-t">
                     <b>당일 인쇄</b>
-                    <small>{late ? "원래 12시까지 · 여유가 있으면 가능해요" : "오늘 필요해요 · 평일 12시까지 접수"}</small>
+                    <small>{late ? "원래 11시까지 · 여유가 있으면 가능해요" : "오늘 필요해요 · 평일 11시까지 접수"}</small>
                   </span>
                   <em>오늘 필요</em>
                 </button>
@@ -726,7 +728,7 @@ export default function OrderView() {
               </div>
               {late && (
                 <p className="od-late">
-                  당일 인쇄는 원래 평일 12시까지 접수예요. 12시가 지나도 작업에 여유가 있으면 가능하지만, 12시 이후에는 상담이 안 될 수도 있어요. 12시 이후 당일은 택배를 고를 수 없어요(방문 픽업·퀵만).
+                  당일 인쇄는 원래 평일 11시까지 접수예요. 11시가 지나도 작업에 여유가 있으면 가능해요. 11시 이후에는 상담 인력도 작업 중이라 상담이 어려울 수 있지만, 그래도 먼저 연락 주세요. 11시 이후 당일은 택배를 고를 수 없어요(방문 픽업·퀵만).
                 </p>
               )}
               {!sameDay && (
@@ -752,7 +754,7 @@ export default function OrderView() {
                       aria-label="원하는 시간 직접 적기"
                     />
                   </div>
-                  <small className="od-hint">당일 인쇄는 평일 12시까지 접수되고, 오전 출고가 어려워요.</small>
+                  <small className="od-hint">당일 인쇄는 평일 11시까지 접수되고, 오전 출고가 어려워요.</small>
                 </div>
               )}
               {!sameDay && due && (
@@ -797,7 +799,7 @@ export default function OrderView() {
                       <svg viewBox="0 0 64 56" aria-hidden="true">{PICS["p:perfect"]}</svg>
                       <span>
                         <b>극소량 포폴 <em>당일 포폴</em></b>
-                        <small>무선 · 스프링 · 중철 1~3권은 여기로 · 평일 12시 전 접수</small>
+                        <small>무선 · 스프링 · 중철 1~3권은 여기로 · 평일 11시 전 접수</small>
                       </span>
                       <Arrow />
                     </a>

@@ -173,6 +173,34 @@ export default function ServiceView({ p }: { p: ServicePage }) {
           </div>
         </section>
 
+        {p.prices && (
+          <section className="sp-sec" id="prices">
+            <div className="wrap">
+              <h2 className="serif sp-h2">{p.prices.title}</h2>
+              {p.prices.note && <p className="sp-small">{p.prices.note}</p>}
+              <div className="sp-price">
+                <table>
+                  <thead>
+                    <tr>
+                      {p.prices.head.map((h) => (
+                        <th key={h}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {p.prices.rows.map((r) => (
+                      <tr key={r[0]}>
+                        {r.map((c, i) => (i === 0 ? <th scope="row" key={i}>{c}</th> : <td key={i}>{c}</td>))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {p.prices.foot && <p className="sp-small">{p.prices.foot}</p>}
+            </div>
+          </section>
+        )}
+
         {p.gallery && p.gallery.length > 0 && (
           <section className="sp-sec">
             <div className="wrap">

@@ -386,8 +386,8 @@ else mount();
   const d = k.getUTCDay();
   const m = k.getUTCHours() * 60 + k.getUTCMinutes();
   if (d >= 1 && d <= 5 && (m < 9 * 60 + 30 || m >= 19 * 60)) document.documentElement.dataset.off = "1";
-  // 평일 12시 이후: 당일 접수 마감 표시(머리글 칩·첫 화면 문구 색)
-  if (d >= 1 && d <= 5 && m >= 12 * 60) document.documentElement.dataset.late = "1";
+  // 평일 11시 이후: 당일 접수 마감 표시(머리글 칩·첫 화면 문구 색)
+  if (d >= 1 && d <= 5 && m >= 11 * 60) document.documentElement.dataset.late = "1";
 }
 
 // 오늘 하루 주문 마감 (업무량 과다) — 날짜(한국 시간)가 CLOSED_DAYS에 있는 날만 켜지고, 다음 날 저절로 풀림
