@@ -51,7 +51,7 @@ const STAR_RULE: Record<string, { max: [number, number]; min?: [number, number];
   perfect: { max: [210, 297], text: "무선제본은 최대 210×297mm(A4)까지 가능해요." },
   spring: { max: [210, 297], text: "스프링제본은 최대 210×297mm(A4)까지 가능해요." },
   saddle: { max: [210, 297], text: "중철제본은 최대 210×297mm(A4)까지 가능해요." },
-  flyer: { max: [220, 310], text: "전단지는 최대 220×310mm까지 가능해요." },
+  flyer: { max: [220, 310], min: [105, 148], text: "전단지 별사이즈는 최소 105×148mm(A6), 최대 220×310mm까지 가능해요." },
   sheet: { max: [305, 455], text: "낱장 인쇄는 최대 305×455mm까지 가능해요." },
   poster: { max: [510, 740], min: [257, 364], text: "포스터는 최소 257×364mm(B4), 최대 510×740mm(B2)까지 가능해요." },
 };
@@ -64,6 +64,11 @@ export const starCheck = (pid: string, v: Vals): { ok: boolean; msg: string } =>
   if (d[0] > r.max[0] || d[1] > r.max[1]) return { ok: false, msg: `${r.text} 이 크기(${v.size_w}×${v.size_h}mm)는 제작이 어려워요.` };
   if (r.min && (d[0] < r.min[0] || d[1] < r.min[1])) return { ok: false, msg: `${r.text} 이 크기(${v.size_w}×${v.size_h}mm)는 너무 작아요.` };
   return { ok: true, msg: "" };
+};
+// 전단지 별사이즈 금액 기준: A5(148×210) 이하는 A5 금액, 그 위는 A4 금액
+export const flyerStarBase = (v: Vals): "A4" | "A5" | null => {
+  const d = dims(v);
+  return d ? (d[0] <= 148 && d[1] <= 210 ? "A5" : "A4") : null;
 };
 export const starLabel = (v: Vals) => `${v.size_w}×${v.size_h}mm`;
 // 가로형 좌철: 무선 · 중철은 A5(148×210) 이하만
@@ -209,7 +214,7 @@ export const PRODUCTS: Product[] = [
     fields: [
       { k: "size", label: "크기", type: "pick", opts: ["A4", "A5", "B5", STAR], def: "A4" },
       { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "단면" },
-      { k: "paper", label: "용지", type: "pick", opts: ["스노우지 100g", "스노우지 120g"], def: "스노우지 100g" },
+      { k: "paper", label: "용지", type: "pick", opts: ["스노우지 100g"], def: "스노우지 100g" },
       { k: "qty", label: "수량", type: "num", def: 100, min: 100, step: 100, unit: "장", hint: "100장 단위" },
     ],
   },
