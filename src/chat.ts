@@ -504,7 +504,7 @@ if (perfectPaused()) {
       el.setAttribute("aria-modal", "true");
       el.setAttribute("aria-labelledby", "pf-t");
       el.innerHTML = `<div class="wk-box"><button class="wk-x" type="button" aria-label="닫기">×</button>
-<img class="wk-img" src="/assets/pf-parts-a.webp" alt="다인이와 준이가 기계 부품 상자를 들고 미안해하는 그림" width="640" height="480" onerror="this.remove()">
+<img class="wk-img" src="/assets/pf-parts-b.webp" alt="다인이와 준이가 기계 부품 상자를 들고 꾸벅 인사하는 그림" width="640" height="480" onerror="this.remove()">
 <div class="wk-body"><span class="wk-tag">무선제본 안내</span><h2 id="pf-t">무선제본은 지금 어렵습니다</h2>
 <ul><li>무선제본(떡제본) 기계 부품이 오는 중입니다.</li><li>${PF_DAY}이 지나야 소량도 가능합니다.</li><li>스프링 · 중철 · 전단지 · 명함 등 다른 작업은 그대로 가능합니다.</li></ul>
 <p>무선이 꼭 필요하시면 카카오톡으로 먼저 문의해 주세요. 주문서와 극소량 포폴에서도 무선은 잠시 선택할 수 없습니다.</p>
