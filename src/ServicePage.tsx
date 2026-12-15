@@ -196,6 +196,30 @@ export default function ServiceView({ p }: { p: ServicePage }) {
                   </tbody>
                 </table>
               </div>
+              {p.prices.extra && (
+                <>
+                  <h3 className="sp-h3">{p.prices.extra.title}</h3>
+                  {p.prices.extra.note && <p className="sp-small">{p.prices.extra.note}</p>}
+              <div className="sp-price">
+                <table>
+                  <thead>
+                    <tr>
+                      {p.prices.extra.head.map((h) => (
+                        <th key={h}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {p.prices.extra.rows.map((r) => (
+                      <tr key={r[0]}>
+                        {r.map((c, i) => (i === 0 ? <th scope="row" key={i}>{c}</th> : <td key={i}>{c}</td>))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+                </>
+              )}
               {p.prices.foot && <p className="sp-small">{p.prices.foot}</p>}
             </div>
           </section>

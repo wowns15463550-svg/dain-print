@@ -103,7 +103,7 @@ function flags(it: Item): string[] {
   if (it.pid === "saddle" && Number(v.pages) % 4 !== 0) f.push(`중철 쪽수 ${v.pages}p — 4의 배수 아님`);
   if (it.pid === "perfect" && v.cover === "양면") f.push("무선 표지 양면");
   if (it.pid === "poster" && v.side === "양면") f.push("★포스터 양면");
-  if (it.pid === "poster" && v.coat && v.coat !== "없음") f.push("포스터 코팅 — 상담 필요");
+  if (it.pid === "poster" && v.coat && v.coat !== "없음" && v.coat !== "무광코팅") f.push("포스터 코팅 — 상담 필요");
   if (v.orient === "가로형") f.push(v.bind ? `가로형 ${String(v.bind).replace(/ \(.*\)$/, "")}` : "가로형");
   return f;
 }
