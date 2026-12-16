@@ -7,7 +7,7 @@ import { FileGuide, CommonGuide, type GuideKind } from "./FileGuide";
 import { perfectPaused, PF_NOTE } from "./pause";
 import { priceOf, won } from "./order-price";
 import { CONTACT, PAPER_GUIDE, FOLD_NOTE, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
-import { PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
+import { PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, CUT_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
 
 type Item = { key: number; pid: string; vals: Vals };
 
@@ -74,6 +74,12 @@ function describe(it: Item) {
       if (v.fold !== "없음") r.push(["접지", v.fold === FOLD_OTHER ? String(v.fold_txt || "").trim() || "그 외 (요청사항 참고)" : String(v.fold)]);
       r.push(["수량", `${v.qty}장`]);
       break;
+    case "single":
+      r.push(["크기", size], ["용지", join(paperOf(v), v.side)]);
+      if (v.coat !== "없음") r.push(["코팅", coatOf(v)]);
+      r.push(["재단", v.cut === CUT_OTHER ? String(v.cut_txt || "").trim() || "그 외 (요청사항 참고)" : String(v.cut)]);
+      r.push(["수량", `${v.qty}장`]);
+      break;
     case "card":
       r.push(["크기", `${String(v.csize === OTHER ? v.csize2 : v.csize).replace(/ \(.*\)$/, "")}mm`], ["용지", paperOf(v)], ["수량", `${v.kinds}종 × ${v.qty}장`]);
       break;
@@ -99,6 +105,8 @@ function flags(it: Item): string[] {
   if (v.size === STAR) f.push(`★별사이즈 ${starLabel(v)} (가로×세로)`);
   if (v.paper === OTHER) f.push(`종이 직접 지정: ${paperOf(v)}`);
   if (v.fold === FOLD_OTHER) f.push(`접지 직접 지정: ${String(v.fold_txt || "").trim() || "요청사항 확인"}`);
+  if (v.cut === CUT_OTHER) f.push(`재단 직접 지정: ${String(v.cut_txt || "").trim() || "요청사항 확인"}`);
+  if (v.cut === "재단 안 함") f.push("재단 안 함 (인쇄만)");
   if (v.coat === OTHER) f.push(`코팅 직접 지정: ${coatOf(v)}`);
   if (it.pid === "saddle" && Number(v.pages) % 4 !== 0) f.push(`중철 쪽수 ${v.pages}p — 4의 배수 아님`);
   if (it.pid === "perfect" && v.cover === "양면") f.push("무선 표지 양면");
@@ -146,6 +154,9 @@ export const PICS: Record<string, ReactNode> = {
   없음: (<path {...W} d="M18 6h28v44H18z" />),
   반접지: (<><path {...Bl} d="M8 12h24v32H8z" /><path {...W} d="M32 12h24v32H32z" /><path className="ar" d="M14 50h16m-4-3l4 3-4 3" /></>),
   "3단 접지": (<><path {...Bl} d="M8 12h16v32H8z" /><path {...W} d="M24 12h16v32H24z" /><path {...G} d="M40 12h16v32H40z" /><path className="ar" d="M12 50h10m-3-3l3 3-3 3M52 50H42m3-3l-3 3 3 3" /></>),
+  // ── 재단
+  "재단 함": (<><path {...W} d="M16 10h32v36H16z" /><path className="ln" d="M9 10h5M16 3v5M55 10h-5M48 3v5M9 46h5M16 53v-5M55 46h-5M48 53v-5" /><path {...Bl} d="M21 15h22v14H21z" />{lines(21, 43, [35, 40])}</>),
+  "재단 안 함": (<><path {...W} d="M6 6h52v44H6z" /><path {...Bl} d="M16 14h32v28H16z" /><text x="32" y="32" textAnchor="middle">인쇄만</text></>),
   // ── 인쇄 · 면
   흑백: (<circle cx="32" cy="28" r="12" fill="#222" />),
   칼라: (<><path d="M32 28L32 16A12 12 0 0 1 42.4 34Z" style={{ fill: "#E8635A" }} /><path d="M32 28L42.4 34A12 12 0 0 1 21.6 34Z" style={{ fill: "#4C8DF0" }} /><path d="M32 28L21.6 34A12 12 0 0 1 32 16Z" style={{ fill: "#F2C94C" }} /></>),
@@ -163,6 +174,7 @@ export const PICS: Record<string, ReactNode> = {
   "p:saddle": (<><path {...W} d="M6 14l26 5v31l-26-5z" /><path {...Bl} d="M32 19l26-5v31l-26 5z" /><path className="ln" d="M32 19v31" /><circle cx="32" cy="26" r="1.6" fill="#C2544A" /><circle cx="32" cy="42" r="1.6" fill="#C2544A" />{lines(11, 27, [27, 32, 37])}</>),
   "p:flyer": (<><path {...W} d="M14 5h30l6 6v40H14z" /><path {...Bl} d="M19 11h26v16H19z" />{lines(19, 45, [34, 39, 44])}</>),
   "p:sheet": (<><path {...Bl} d="M6 14l17-4v34l-17 4z" /><path {...W} d="M23 10l18 4v34l-18-4z" /><path {...G} d="M41 14l17-4v34l-17 4z" />{lines(27, 37, [22, 28, 34])}</>),
+  "p:single": (<><path {...G} d="M22 8h32v44H22z" /><path {...W} d="M10 4h32v44H10z" /><path {...Bl} d="M15 10h22v16H15z" />{lines(15, 37, [33, 38, 43])}</>),
   "p:card": (<><path {...W} d="M6 14h50v30H6z" /><path {...Bl} d="M11 20h12v12H11z" />{lines(29, 51, [24, 30, 36])}</>),
   "p:poster": (<><path {...W} d="M14 3h28v50H14z" /><path {...Bl} d="M18 8h20v26H18z" /><text x="28" y="24.5" textAnchor="middle" className="xs" textLength="16" lengthAdjust="spacingAndGlyphs">POSTER</text>{lines(18, 38, [41, 46])}</>),
   "p:form": (<><path {...G} d="M16 8h32v42H16z" /><path {...W} d="M12 5h32v42H12z" />{lines(17, 39, [15, 21, 27, 33])}<path className="st" d="M13 10l5 4" /></>),
@@ -198,7 +210,7 @@ export const PIC_LABEL: Record<string, string> = {
   "좌철 (옆으로 넘김)": "좌철 (옆으로)", "상철 (위로 넘김)": "상철 (위로)",
   "택배 (CJ대한통운)": "택배", "퀵 (서울 근교)": "퀵", "복사용지 (무림 M COPY 80g)": "복사용지 80g",
 };
-const PROD_LABEL: Record<string, string> = { perfect: "무선제본", spring: "스프링", saddle: "중철", flyer: "전단지", sheet: "낱장 인쇄", card: "명함", poster: "포스터", form: "양식·스테이플" };
+const PROD_LABEL: Record<string, string> = { perfect: "무선제본", spring: "스프링", saddle: "중철", flyer: "전단지", sheet: "리플렛", single: "낱장 인쇄", card: "명함", poster: "포스터", form: "양식·스테이플" };
 const MOCKS: Record<string, { img: string; cap: string }[]> = {
   perfect: [{ img: "assets/mock-book-1.webp", cap: "무선제본 책 — 책등을 풀로 붙인 일반 책 모양" }, { img: "assets/mock-book-2.webp", cap: "펼쳐 읽는 책 · 교재" }, { img: "assets/mock-booklet.webp", cap: "가로형 무선 책자" }],
   spring: [{ img: "assets/mock-spring-1.webp", cap: "검정 스프링 + 무광 반투명 표지" }, { img: "assets/mock-spring-2.webp", cap: "펼쳐 두고 보는 스프링 자료" }, { img: "assets/l-spiral2.webp", cap: "스프링제본 예시" }],
@@ -209,12 +221,53 @@ const MOCKS: Record<string, { img: string; cap: string }[]> = {
   poster: [{ img: "assets/mock-poster-p1.webp", cap: "액자에 넣은 포스터" }, { img: "assets/mock-poster-p2.webp", cap: "큰 포스터 (B2 · A2 · B3)" }, { img: "assets/mock-poster-p3.webp", cap: "벽에 세운 포스터" }],
   form: [{ img: "assets/l-form.webp", cap: "왼쪽 위 스테이플 양식" }],
 };
-const PROD_SUB: Record<string, string> = { perfect: "(떡제본)", sheet: "(리플렛 · 엽서)" };
+const PROD_SUB: Record<string, string> = { perfect: "(떡제본)", sheet: "(접지 · 엽서)", single: "(재단)" };
 // 그림 카드로 보여줄 항목 (용지 · 크기 · 코팅 …)
 export const RECV_IMG: Record<string, string> = { "방문 픽업": "/assets/recv-pickup2.webp", "택배 (CJ대한통운)": "/assets/recv-parcel2.webp", "퀵 (서울 근교)": "/assets/recv-quick2.webp" };
-const PIC_KEYS = ["size", "csize", "orient", "bind", "color", "coat", "fold", "csize2"];
+const PIC_KEYS = ["size", "csize", "orient", "bind", "color", "coat", "fold", "csize2", "cut"];
 
 export type PicItem = { key: string; label: string; sub?: string; art?: ReactNode; img?: string; off?: boolean };
+// 카톡으로 보내기를 누르면 뜨는 "붙여넣기만 하면 끝" 안내 (주문서 · 극소량 포폴 공용)
+export function PasteDone({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div className="od-modal" role="dialog" aria-modal="true" aria-label="붙여넣기 안내" onClick={onClose}>
+      <div className="od-modal-in od-paste" onClick={(e) => e.stopPropagation()}>
+        <p className="od-paste-ok">✓ 주문 내용이 복사됐어요</p>
+        <h3>붙여넣기만 하면 끝!</h3>
+        <ol className="od-paste-steps">
+          <li>
+            <svg viewBox="0 0 64 48" aria-hidden="true"><rect x="6" y="8" width="52" height="32" rx="8" className="w" /><path className="ln" d="M14 24h22" /><circle cx="46" cy="24" r="4" className="b" /></svg>
+            <b>카톡 채팅창</b>
+            <span>글 쓰는 칸을 꾹 눌러요</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 64 48" aria-hidden="true"><rect x="8" y="10" width="48" height="28" rx="14" className="b" /><text x="32" y="29" textAnchor="middle" className="t">붙여넣기</text></svg>
+            <b>붙여넣기</b>
+            <span>나온 글자를 눌러요</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 64 48" aria-hidden="true"><circle cx="32" cy="24" r="18" className="y" /><path className="ar" d="M24 24h16m-6-6l6 6-6 6" /></svg>
+            <b>전송</b>
+            <span>보내면 끝이에요</span>
+          </li>
+        </ol>
+        <p className="od-paste-pdf">PDF 파일도 같은 채팅창에 함께 보내 주세요.</p>
+        <div className="od-modal-btn">
+          <a className="btn" href={CONTACT.kakao} target="_blank" rel="noreferrer">카톡 다시 열기</a>
+          <button type="button" className="btn btn-accent" onClick={onClose}>닫기</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export function PicRow({ items, value, label, onPick, big }: { items: PicItem[]; value: string; label: string; onPick: (k: string) => void; big?: boolean }) {
   return (
     <div className={big ? "od-pics big" : "od-pics"} role="radiogroup" aria-label={label}>
@@ -429,7 +482,7 @@ function Ctl({ f, v, set, pid }: { f: Field; v: Vals; pid: string; set: (k: stri
         {mm && <small className="od-size">{mm}</small>}
         {f.k === "size" && v.size === STAR && <StarInput pid={pid} v={v} set={set} />}
         {f.custom && v[f.k] === f.custom && (
-          <input className="od-in" value={String(v[f.k + "_txt"] ?? "")} onChange={(e) => set(f.k + "_txt", e.target.value)} placeholder={f.k === "coat" ? "원하시는 코팅을 적어 주세요" : f.k === "fold" ? "원하시는 접지를 적어 주세요" : "원하시는 종이를 적어 주세요 (예: 랑데뷰 130g)"} />
+          <input className="od-in" value={String(v[f.k + "_txt"] ?? "")} onChange={(e) => set(f.k + "_txt", e.target.value)} placeholder={f.k === "coat" ? "원하시는 코팅을 적어 주세요" : f.k === "fold" ? "원하시는 접지를 적어 주세요" : f.k === "cut" ? "원하시는 재단을 적어 주세요 (예: 4등분)" : "원하시는 종이를 적어 주세요 (예: 랑데뷰 130g)"} />
         )}
         {hint && <small className={why || off.length ? "od-warn" : "od-hint"}>{hint}</small>}
         {f.k === "fold" && <FoldGuide v={v} />}
@@ -514,6 +567,7 @@ export default function OrderView() {
   const [memo, setMemo] = useState("");
   const [copied, setCopied] = useState("");
   const [ask, setAsk] = useState<"" | "kakao">("");
+  const [paste, setPaste] = useState(false);
   useEffect(() => {
     if (!ask) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && setAsk("");
@@ -586,7 +640,7 @@ export default function OrderView() {
   useEffect(() => setPfOn(perfectPaused()), []);
   const pfBad = pfOn && items.some((it) => it.pid === "perfect");
   const FEW = ["perfect", "spring", "saddle"];
-  const fewBad = items.some((it) => FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 4);
+  const fewBad = items.some((it) => FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 5);
   const starBad = items.map((it) => starCheck(it.pid, it.vals)).find((c) => !c.ok);
   // 예상 금액 (전단지·명함·포스터만 — 사장님이 공개하기로 한 품목)
   const quote = useMemo(() => {
@@ -816,7 +870,7 @@ export default function OrderView() {
                       <svg viewBox="0 0 64 56" aria-hidden="true">{PICS["p:perfect"]}</svg>
                       <span>
                         <b>극소량 포폴 <em>당일 포폴</em></b>
-                        <small>무선 · 스프링 · 중철 1~3권은 여기로 · 평일 11시 전 접수</small>
+                        <small>무선 · 스프링 · 중철 1~4권은 여기로 · 평일 11시 전 접수</small>
                       </span>
                       <Arrow />
                     </a>
@@ -825,9 +879,9 @@ export default function OrderView() {
                   {pfOn && it.pid === "perfect" && (
                     <p className="od-warn od-warn-box">{PF_NOTE} 다른 품목은 그대로 주문하실 수 있어요.</p>
                   )}
-                  {FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 4 && (
+                  {FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 5 && (
                     <p className="od-warn od-warn-box">
-                      3권 이하는 이 주문서로 받지 않아요. <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.
+                      4권 이하는 이 주문서로 받지 않아요. <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.
                     </p>
                   )}
                   {MOCKS[p.id] && (
@@ -935,6 +989,7 @@ export default function OrderView() {
                       copy(ask);
                       window.open(CONTACT.kakao, "_blank", "noopener");
                       setAsk("");
+                      setPaste(true);
                     }}
                   >
                     확인했습니다 · 카톡 열기
@@ -944,6 +999,7 @@ export default function OrderView() {
             </div>,
             document.body,
           )}
+          {paste && <PasteDone onClose={() => setPaste(false)} />}
           <aside className="od-out" aria-label="완성된 주문 내용">
             <div className="od-out-in">
               <h2>주문 내용</h2>
@@ -961,7 +1017,7 @@ export default function OrderView() {
               {missing && <p className="od-warn">성함과 연락처를 적어 주세요.</p>}
               {starBad && <p className="od-warn od-warn-box">별사이즈 확인이 필요해요. {starBad.msg}</p>}
               {pfBad && <p className="od-warn od-warn-box">무선제본은 지금 주문을 받지 않아요. 다른 품목으로 바꿔 주세요.</p>}
-              {fewBad && <p className="od-warn od-warn-box">3권 이하는 <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.</p>}
+              {fewBad && <p className="od-warn od-warn-box">4권 이하는 <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.</p>}
               <div className="od-send">
                 <button
                   type="button"

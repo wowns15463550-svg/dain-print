@@ -34,6 +34,7 @@ export type Product = { id: string; name: string; slug?: string; note?: string; 
 
 export const OTHER = "그 외";
 export const FOLD_OTHER = "그 외 접지";
+export const CUT_OTHER = "그 외 재단";
 const DIRECT = OTHER; // 종이 · 코팅의 "그 외"는 직접 적는 칸이 열림
 export const SIZE_MM: Record<string, [number, number]> = {
   A2: [420, 594], A3: [297, 420], A4: [210, 297], A5: [148, 210], A6: [105, 148],
@@ -52,7 +53,8 @@ const STAR_RULE: Record<string, { max: [number, number]; min?: [number, number];
   spring: { max: [210, 297], text: "스프링제본은 최대 210×297mm(A4)까지 가능해요." },
   saddle: { max: [210, 297], text: "중철제본은 최대 210×297mm(A4)까지 가능해요." },
   flyer: { max: [220, 310], min: [105, 148], text: "전단지 별사이즈는 최소 105×148mm(A6), 최대 220×310mm까지 가능해요." },
-  sheet: { max: [305, 455], text: "낱장 인쇄는 최대 305×455mm까지 가능해요." },
+  sheet: { max: [305, 455], text: "리플렛은 최대 305×455mm까지 가능해요." },
+  single: { max: [305, 455], text: "낱장 인쇄는 최대 305×455mm까지 가능해요." },
   poster: { max: [510, 740], min: [257, 364], text: "포스터는 최소 257×364mm(B4), 최대 510×740mm(B2)까지 가능해요." },
 };
 export const starCheck = (pid: string, v: Vals): { ok: boolean; msg: string } => {
@@ -112,36 +114,29 @@ const bindField = (leftOk: boolean, all = false): Field => ({
 export const COATS = ["없음", "무광코팅", OTHER];
 const SHEET_PAPERS = ["스노우지 150g", "스노우지 200g", "스노우지 250g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"];
 
-// 코팅 조건: 190g 이상만 / 랑데뷰는 인쇄 크기별 최소 수량 (A3 50 · A4 100 · A5 이하 200)
+// 코팅 조건: 190g 이상만 / 랑데뷰 종이는 코팅 불가 (2026-12-17 사장님: 앞으로도 하지 않음)
 const gsm = (p: unknown) => Number(String(p).match(/(\d+)\s*g/)?.[1] || 0);
 // 종이 평량 — "그 외"(직접 적은 종이)는 적은 글에서 읽고, 못 읽으면 0(확인 불가)
 const paperGsm = (v: Vals) => (v.paper === OTHER ? gsm(v.paper_txt) : gsm(v.paper));
-const RV_MIN: Record<string, number> = { A3: 50, A4: 100, A5: 200, A6: 200 };
-const rvCoat = (paper: unknown, printSize: string, qty: number) => {
-  if (!String(paper).startsWith("랑데뷰")) return null;
-  const min = RV_MIN[printSize];
-  if (min && qty < min) return `랑데뷰 종이 코팅은 ${printSize} 기준 ${min}부 이상부터 가능해요. (A3 50부 · A4 100부 · A5 200부)`;
-  return null;
-};
+const RV_NO = "랑데뷰 종이는 코팅을 하지 않아요. 코팅이 필요하시면 스노우지로 골라 주세요.";
+const rvCoat = (paper: unknown, extra?: unknown) => (String(paper).startsWith("랑데뷰") || String(extra ?? "").includes("랑데뷰") ? RV_NO : null);
 const coat190 = (v: Vals) => {
   const g = paperGsm(v);
   if (!g) return "직접 적은 종이는 190g 이상인지 확인이 필요해서 코팅을 고를 수 없어요. 요청사항에 적어 주세요.";
   if (g < 190) return "코팅은 190g 이상 종이만 가능해요.";
   return null;
 };
-const sheetCoat = (v: Vals) => coat190(v) || rvCoat(v.paper, String(v.size), Number(v.qty));
+const sheetCoat = (v: Vals) => rvCoat(v.paper, v.paper_txt) || coat190(v);
 // 중철 표지는 펼친 크기로 인쇄 (A4 책 → A3, A5 책 → A4)
-const saddleCoat = (v: Vals) => {
-  const why = coat190(v) || rvCoat(v.paper, v.size === "A5" ? "A4" : "A3", Number(v.qty));
-  return why && why.startsWith("랑데뷰") ? `랑데뷰 표지 코팅은 ${v.size === "A5" ? "A5 책 100부" : "A4 책 50부"} 이상부터 가능해요.` : why;
-};
-// 포스터: 코팅은 190g 이상만. B3 이상은 랑데뷰 최소 수량 제한이 없음
+const saddleCoat = (v: Vals) => rvCoat(v.paper, v.paper_txt) || coat190(v);
+// 포스터: 코팅은 190g 이상만, 랑데뷰는 코팅 불가
 const BIG = ["B3", "A2", "B2"];
 const posterCoat = (v: Vals) => {
+  const rv = rvCoat(v.paper, v.paper_txt);
+  if (rv) return rv;
   const g = gsm(v.weight);
   if (!g || g < 190) return "코팅은 190g 이상 종이만 가능해요.";
-  if (bigPoster(v)) return null;
-  return rvCoat(v.paper, String(v.size), Number(v.kinds) * Number(v.qty));
+  return null;
 };
 
 // 포스터 종이 (종류 → 평량). 스노우 120g · 랑데뷰 105g · 130g은 B3 · A2 · B2만
@@ -173,7 +168,7 @@ export const PRODUCTS: Product[] = [
       { k: "side", label: "내지 면", type: "pick", opts: ["양면", "단면"], def: "양면" },
       { k: "paper", label: "내지 용지", type: "pick", opts: ["모조 80g", "모조 100g", DIRECT], def: "모조 100g", custom: DIRECT },
       { k: "pages", label: "쪽수 (표지 제외)", type: "num", def: 100, min: 1, step: 1, unit: "쪽" },
-      { k: "qty", label: "권수", type: "num", def: 10, min: 4, step: 1, unit: "권", hint: "3권 이하는 극소량 포폴에서 주문해 주세요", minWhy: "3권 이하는 극소량 포폴로 가야 해요." },
+      { k: "qty", label: "권수", type: "num", def: 10, min: 5, step: 1, unit: "권", hint: "4권 이하는 극소량 포폴에서 주문해 주세요", minWhy: "4권 이하는 극소량 포폴로 가야 해요." },
     ],
   },
   {
@@ -189,7 +184,7 @@ export const PRODUCTS: Product[] = [
       { k: "side", label: "면", type: "pick", opts: ["양면", "단면"], def: "양면" },
       { k: "paper", label: "용지", type: "pick", opts: ["복사용지 (무림 M COPY 80g)", DIRECT], def: "복사용지 (무림 M COPY 80g)", custom: DIRECT },
       { k: "pages", label: "쪽수 (표지 포함)", type: "num", def: 50, min: 1, step: 1, unit: "쪽", maxOf: (v) => (v.side === "단면" ? 50 : 100), hint: "최대 50장까지 (양면 100쪽 · 단면 50쪽)" },
-      { k: "qty", label: "권수", type: "num", def: 10, min: 4, step: 1, unit: "권", hint: "3권 이하는 극소량 포폴에서 주문해 주세요", minWhy: "3권 이하는 극소량 포폴로 가야 해요." },
+      { k: "qty", label: "권수", type: "num", def: 10, min: 5, step: 1, unit: "권", hint: "4권 이하는 극소량 포폴에서 주문해 주세요", minWhy: "4권 이하는 극소량 포폴로 가야 해요." },
     ],
   },
   {
@@ -203,8 +198,8 @@ export const PRODUCTS: Product[] = [
       bindField(true),
       { k: "pages", label: "쪽수 (표지 포함)", type: "num", def: 8, min: 8, step: 4, unit: "쪽", mult4: true, noSpine: true },
       { k: "paper", label: "용지", type: "pick", opts: ["모조 100g", "모조 150g", "스노우지 100g", "스노우지 120g", "스노우지 150g", "스노우지 200g", "스노우지 250g", "랑데뷰 130g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"], def: "모조 100g" },
-      { k: "qty", label: "권수", type: "num", def: 10, min: 4, step: 1, unit: "권", hint: "3권 이하는 극소량 포폴에서 주문해 주세요", minWhy: "3권 이하는 극소량 포폴로 가야 해요." },
-      { k: "coat", label: "표지 코팅", type: "pick", opts: COATS, def: COATS[1], block: saddleCoat, custom: OTHER, hint: "코팅은 190g 이상 종이만 가능해요. 랑데뷰는 A4 책 50부 · A5 책 100부 이상부터." },
+      { k: "qty", label: "권수", type: "num", def: 10, min: 5, step: 1, unit: "권", hint: "4권 이하는 극소량 포폴에서 주문해 주세요", minWhy: "4권 이하는 극소량 포폴로 가야 해요." },
+      { k: "coat", label: "표지 코팅", type: "pick", opts: COATS, def: COATS[1], block: saddleCoat, custom: OTHER, hint: "코팅은 190g 이상 스노우지만 가능해요. 랑데뷰 종이는 코팅을 하지 않아요." },
     ],
   },
   {
@@ -220,15 +215,28 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: "sheet",
-    name: "리플렛 · 엽서 · 카드 · 낱장 인쇄",
+    name: "리플렛 (접지)",
     slug: "postcard-invitation",
-    note: "박(금박 등)은 하지 않아요. 랑데뷰 코팅은 A3 50부 · A4 100부 · A5 200부 이상부터 가능하고, 미싱 · 귀도리 같은 극소량 후가공은 하지 않아요.",
+    note: "박(금박 등)은 하지 않아요. 랑데뷰 종이는 코팅을 하지 않고, 미싱 · 귀도리 같은 극소량 후가공은 하지 않아요.",
     fields: [
       { k: "size", label: "펼쳤을 때 크기", type: "pick", opts: ["A3", "A4", "A5", "A6", "B4", "B5", "B6", STAR], def: "A4" },
       { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "양면" },
       { k: "paper", label: "용지", type: "pick", opts: SHEET_PAPERS, def: "스노우지 200g" },
-      { k: "coat", label: "코팅", type: "pick", opts: COATS, def: COATS[1], block: sheetCoat, custom: OTHER, hint: "랑데뷰 코팅은 A3 50부 · A4 100부 · A5 200부 이상부터 가능해요." },
+      { k: "coat", label: "코팅", type: "pick", opts: COATS, def: COATS[1], block: sheetCoat, custom: OTHER, hint: "코팅은 190g 이상 스노우지만 가능해요. 랑데뷰 종이는 코팅을 하지 않아요." },
       { k: "fold", label: "접지", type: "pick", opts: ["없음", "반접지", "3단 접지", FOLD_OTHER], def: "없음", pic: true, custom: FOLD_OTHER, hint: "펼쳤을 때 가로 450mm 이하만 접지해요. 오시를 넣고 접어 드리고, A4 3단은 97 · 100 · 100mm예요." },
+      { k: "qty", label: "수량", type: "num", def: 50, min: 1, step: 1, unit: "장" },
+    ],
+  },
+  {
+    id: "single",
+    name: "낱장 인쇄 (재단)",
+    note: "접지 없이 한 장씩 인쇄해 원하시는 크기로 재단해 드려요. 박(금박 등)은 하지 않고, 랑데뷰 종이는 코팅을 하지 않아요.",
+    fields: [
+      { k: "size", label: "크기", type: "pick", opts: ["A3", "A4", "A5", "A6", "B4", "B5", "B6", STAR], def: "A4" },
+      { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "양면" },
+      { k: "paper", label: "용지", type: "pick", opts: SHEET_PAPERS, def: "스노우지 200g" },
+      { k: "coat", label: "코팅", type: "pick", opts: COATS, def: COATS[1], block: sheetCoat, custom: OTHER, hint: "코팅은 190g 이상 스노우지만 가능해요. 랑데뷰 종이는 코팅을 하지 않아요." },
+      { k: "cut", label: "재단", type: "pick", opts: ["재단 함", "재단 안 함", CUT_OTHER], def: "재단 함", pic: true, custom: CUT_OTHER, hint: "재단 함은 고르신 크기대로 깔끔하게 잘라 드려요. 2등분 · 4등분처럼 나눠 자르실 때는 \"그 외 재단\"에 적어 주세요." },
       { k: "qty", label: "수량", type: "num", def: 50, min: 1, step: 1, unit: "장" },
     ],
   },
@@ -255,7 +263,7 @@ export const PRODUCTS: Product[] = [
       { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "단면", hint: "기본은 단면이에요. 양면은 주문 글에 표시돼요." },
       { k: "paper", label: "종이", type: "pick", opts: Object.keys(POSTER_PAPERS), def: "스노우" },
       { k: "weight", label: "두께 (평량)", type: "pick", opts: POSTER_PAPERS["스노우"], def: "150g", optsOf: posterWeights },
-      { k: "coat", label: "코팅", type: "pick", opts: COATS, def: COATS[1], block: posterCoat, custom: OTHER, hint: "포스터는 단면 무광코팅 금액이 바로 나와요(유광·양면 코팅은 상담). 코팅은 190g 이상만 가능해요. (B3 이상은 랑데뷰 수량 제한 없음)" },
+      { k: "coat", label: "코팅", type: "pick", opts: COATS, def: COATS[1], block: posterCoat, custom: OTHER, hint: "포스터는 단면 무광코팅 금액이 바로 나와요(유광·양면 코팅은 상담). 코팅은 190g 이상 스노우지만 가능하고, 랑데뷰 종이는 코팅을 하지 않아요." },
       { k: "kinds", label: "종류 (디자인 가짓수)", type: "num", def: 1, min: 1, step: 1, unit: "종" },
       { k: "qty", label: "종류당 수량", type: "num", def: 1, min: 1, step: 1, unit: "장" },
     ],

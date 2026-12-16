@@ -1,10 +1,10 @@
-// 포폴 극소량 (/portfolio/) — 1~3권 책 만드는 분들을 위한 정액 주문 코너. 사장님이 정한 가격을 그대로 보여줌.
+// 포폴 극소량 (/portfolio/) — 1~4권 책 만드는 분들을 위한 정액 주문 코너. 사장님이 정한 가격을 그대로 보여줌.
 import { perfectPaused, PF_NOTE } from "./pause";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Ico } from "./App";
 import { Shell } from "./ServicePage";
-import { PICS, PIC_LABEL, RECV_IMG, PicRow, artOf } from "./OrderPage";
+import { PICS, PIC_LABEL, RECV_IMG, PicRow, artOf, PasteDone } from "./OrderPage";
 import { FileGuide, CommonGuide } from "./FileGuide";
 import { CONTACT, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 
@@ -15,21 +15,22 @@ const KINDS: { id: Kind; name: string; sub: string }[] = [
   { id: "spring", name: "스프링", sub: "200쪽 이하" },
 ];
 const SIZES = ["A4", "A5", "B5", "B6"];
-const SIZE_MM: Record<string, string> = { A4: "210×297", A5: "148×210", B5: "176×250", B6: "125×176" };
+const SIZE_MM: Record<string, string> = { A4: "210×297", A5: "148×210", B5: "182×257", B6: "128×182" };
 
-// 합계 가격 (1권 · 2권 · 3권 모두 합친 금액)
-const TOTAL: Record<string, [number, number, number]> = {
-  perfect: [30000, 40000, 50000],
-  saddle: [25000, 30000, 35000],
-  spring: [25000, 30000, 35000],
-  springFull: [30000, 40000, 50000],
+// 합계 가격 (1권 · 2권 · 3권 · 4권 모두 합친 금액). 4권은 기존 방식(무선·풀페이지 +10,000 / 중철·스프링 +5,000)을 그대로 이어 정함
+const TOTAL: Record<string, [number, number, number, number]> = {
+  perfect: [30000, 40000, 50000, 60000],
+  saddle: [25000, 30000, 35000, 40000],
+  spring: [25000, 30000, 35000, 40000],
+  springFull: [30000, 40000, 50000, 60000],
 };
 const EXTRA_STAR = 3000; // 무선 별사이즈 (한 번만)
 const EXTRA_PAPER_MID = 3000; // 무선 내지: 스노우 100g · 120g (한 번만)
 const EXTRA_PAPER = 5000; // 무선 내지: 그 밖의 종이 (한 번만)
+const EXTRA_RDV160 = 8000; // 무선 내지: 랑데뷰 160g (한 번만)
 const EXTRA_COVER2 = 2000; // 무선 표지 양면 (한 번만)
 const EXTRA_SADDLE_LONG = 3000; // 중철 32쪽 초과 (한 번만)
-const OVER100: [number, number, number] = [5000, 3000, 2000]; // 추가 구간: 1권 합계 5천 / 2권 권당 3천 / 3권 권당 2천 (무선·스프링)
+const OVER100: [number, number, number, number] = [5000, 3000, 2000, 2000]; // 추가 구간: 1권 합계 5천 / 2권 권당 3천 / 3·4권 권당 2천 (무선·스프링)
 // 추가 구간 시작: 양면은 101쪽부터, 단면은 51쪽부터
 export const overFrom = (side: string) => (side === "단면" ? 51 : 101);
 export const SADDLE_SPLIT = 32; // 금액 구간
@@ -39,8 +40,9 @@ const PAGE_MAX = 200;
 
 const BASE_PAPER = "모조 100g";
 const PERFECT_MID = ["스노우 100g", "스노우 120g"];
-const PERFECT_OTHER = ["모조 150g", "스노우 150g", "랑데뷰 130g", "랑데뷰 160g"];
-const PERFECT_CHANGE = [...PERFECT_MID, ...PERFECT_OTHER];
+const PERFECT_OTHER = ["모조 150g", "스노우 150g", "랑데뷰 130g"];
+const PERFECT_RDV160 = "랑데뷰 160g";
+const PERFECT_CHANGE = [...PERFECT_MID, ...PERFECT_OTHER, PERFECT_RDV160];
 const SADDLE_ALL = ["스노우 100g", "스노우 120g", "모조 150g", "스노우 150g", "스노우 200g", "스노우 250g", "랑데뷰 130g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"];
 const SADDLE_LONG = ["스노우 100g", "스노우 120g"];
 const SPRING_FULL = ["스노우 100g", "스노우 120g"];
@@ -48,7 +50,17 @@ const PARCEL_FEE = 3500;
 
 const qtyArt = (n: number): ReactNode => (
   <>
-    {Array.from({ length: n }).map((_, i) => {
+    {n >= 4 &&
+      Array.from({ length: n }).map((_, i) => {
+        const x = 3 + i * 15;
+        return (
+          <g key={i}>
+            <path className="w" d={`M${x} 12h13v34h-13z`} />
+            <path className="b" d={`M${x} 12h4v34h-4z`} />
+          </g>
+        );
+      })}
+    {n < 4 && Array.from({ length: n }).map((_, i) => {
       const x = 5 + i * (n === 1 ? 0 : n === 2 ? 28 : 19) + (n === 1 ? 20 : n === 2 ? 4 : 0);
       return (
         <g key={i}>
@@ -90,7 +102,7 @@ export function miniCheck(v: MiniIn): { errs: string[]; star: boolean } {
 }
 
 export function miniPrice(v: MiniIn): { rows: [string, number][]; total: number; unit: number } {
-  const i = Math.min(3, Math.max(1, v.qty)) - 1;
+  const i = Math.min(4, Math.max(1, v.qty)) - 1;
   const rows: [string, number][] = [];
   const key = v.kind === "spring" && v.full ? "springFull" : v.kind;
   const sum = TOTAL[key][i];
@@ -101,6 +113,7 @@ export function miniPrice(v: MiniIn): { rows: [string, number][]; total: number;
     if (v.cover === "양면") rows.push(["표지 양면 (권수 상관없이 한 번)", EXTRA_COVER2]);
     if (v.size === "별사이즈") rows.push(["별사이즈 (권수 상관없이 한 번)", EXTRA_STAR]);
     if (PERFECT_MID.includes(v.paper)) rows.push(["내지 종이 (권수 상관없이 한 번)", EXTRA_PAPER_MID]);
+    else if (v.paper === PERFECT_RDV160) rows.push(["내지 종이 랑데뷰 160g (권수 상관없이 한 번)", EXTRA_RDV160]);
     else if (PERFECT_OTHER.includes(v.paper)) rows.push(["내지 종이 (권수 상관없이 한 번)", EXTRA_PAPER]);
   }
   if (v.kind === "saddle" && v.pages > SADDLE_SPLIT) rows.push([`${SADDLE_SPLIT}쪽 초과 (한 번만)`, EXTRA_SADDLE_LONG]);
@@ -179,6 +192,7 @@ export default function MiniView() {
   const [phone, setPhone] = useState("");
   const [memo, setMemo] = useState("");
   const [ask, setAsk] = useState(false);
+  const [paste, setPaste] = useState(false);
   const [late, setLate] = useState(false);
   useEffect(() => {
     const d = new Date(Date.now() + 9 * 3600e3);
@@ -287,9 +301,9 @@ export default function MiniView() {
             <h1 className="serif">
               급한 포트폴리오,
               <br />
-              <strong>당일 포폴 1~3권</strong>
+              <strong>당일 포폴 1~4권</strong>
             </h1>
-            <p className="sp-lead">포트폴리오 · 졸업작품처럼 무선 · 중철 · 스프링 책을 1권, 2권, 3권만 급하게 만들고 싶은 분을 위한 당일 인쇄 코너예요. 고르면 금액이 바로 계산되고 카톡 주문 글이 만들어집니다.</p>
+            <p className="sp-lead">포트폴리오 · 졸업작품처럼 무선 · 중철 · 스프링 책을 1권부터 4권까지만 급하게 만들고 싶은 분을 위한 당일 인쇄 코너예요. 고르면 금액이 바로 계산되고 카톡 주문 글이 만들어집니다.</p>
           </div>
         </div>
       </section>
@@ -362,7 +376,7 @@ export default function MiniView() {
               </div>
               <div className="od-field">
                 <span className="od-lab">권수</span>
-                <PicRow label="권수" value={String(qty)} onPick={(k) => setQty(Number(k))} items={[1, 2, 3].map((n) => ({ key: String(n), label: `${n}권`, sub: won(TOTAL[kind === "spring" && full ? "springFull" : kind][n - 1]) + " (합계)", art: qtyArt(n) }))} />
+                <PicRow label="권수" value={String(qty)} onPick={(k) => setQty(Number(k))} items={[1, 2, 3, 4].map((n) => ({ key: String(n), label: `${n}권`, sub: won(TOTAL[kind === "spring" && full ? "springFull" : kind][n - 1]) + " (합계)", art: qtyArt(n) }))} />
               </div>
             </div>
 
@@ -456,6 +470,7 @@ export default function MiniView() {
             </div>
           </div>
 
+          {paste && <PasteDone onClose={() => setPaste(false)} />}
           {ask &&
             typeof document !== "undefined" &&
             createPortal(
@@ -491,6 +506,7 @@ export default function MiniView() {
                         copy("kakao");
                         window.open(CONTACT.kakao, "_blank", "noopener");
                         setAsk(false);
+                        setPaste(true);
                       }}
                     >
                       확인했습니다 · 카톡 열기
@@ -539,7 +555,7 @@ export default function MiniView() {
                 <li>
                   <b>카톡</b>은 내용이 복사된 채로 상담창이 열려요. 채팅창에 붙여넣고, PDF 파일도 같은 채팅창에 함께 보내 주세요.
                 </li>
-                <li>1~3권 소량만 받는 코너예요. 4권 이상은 <a href="/order/">주문서</a>로 주문해 주세요.</li>
+                <li>1~4권 소량만 받는 코너예요. 5권 이상은 <a href="/order/">주문서</a>로 주문해 주세요.</li>
               </ul>
             </div>
           </aside>
