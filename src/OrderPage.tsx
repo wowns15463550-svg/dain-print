@@ -858,14 +858,7 @@ export default function OrderView() {
                       </button>
                     )}
                   </div>
-                  <div className="od-field">
-                    <span className="od-lab">무엇을 만드세요?</span>
-                    <PicRow
-                      label="품목"
-                      value={it.pid}
-                      onPick={(id) => upd(it.key, () => ({ key: it.key, pid: id, vals: defaults(prod(id)) }))}
-                      items={PRODUCTS.map((pp) => ({ key: pp.id, label: PROD_LABEL[pp.id] ?? pp.name, sub: pfOn && pp.id === "perfect" ? "점검 중" : PROD_SUB[pp.id], art: PICS["p:" + pp.id], off: pfOn && pp.id === "perfect" }))}
-                    />
+                  {idx === 0 && (
                     <a className="od-mini-card" href="/portfolio/">
                       <svg viewBox="0 0 64 56" aria-hidden="true">{PICS["p:perfect"]}</svg>
                       <span>
@@ -874,6 +867,15 @@ export default function OrderView() {
                       </span>
                       <Arrow />
                     </a>
+                  )}
+                  <div className="od-field">
+                    <span className="od-lab">무엇을 만드세요?</span>
+                    <PicRow
+                      label="품목"
+                      value={it.pid}
+                      onPick={(id) => upd(it.key, () => ({ key: it.key, pid: id, vals: defaults(prod(id)) }))}
+                      items={PRODUCTS.map((pp) => ({ key: pp.id, label: PROD_LABEL[pp.id] ?? pp.name, sub: pfOn && pp.id === "perfect" ? "점검 중" : PROD_SUB[pp.id], art: PICS["p:" + pp.id], off: pfOn && pp.id === "perfect" }))}
+                    />
                   </div>
                   {p.note && <p className="od-note">{p.note}</p>}
                   {pfOn && it.pid === "perfect" && (

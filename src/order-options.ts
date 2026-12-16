@@ -112,6 +112,10 @@ const bindField = (leftOk: boolean, all = false): Field => ({
   offOf: (v) => (all || (leftOk && (["A5", "B6"].includes(String(v.size)) || (v.size === STAR && fitsA5(v)))) ? [] : [SIDE_BIND]),
 });
 export const COATS = ["없음", "무광코팅", OTHER];
+// 중철 용지: 24쪽까지만 종이를 바꿀 수 있고(랑데뷰 240g은 너무 두꺼워 뺌), 그 위는 모조·스노우(얇은 것)만
+export const SADDLE_CHANGE_MAX = 24;
+const SADDLE_PAPERS = ["모조 100g", "모조 150g", "스노우지 100g", "스노우지 120g", "스노우지 150g", "스노우지 200g", "스노우지 250g", "랑데뷰 130g", "랑데뷰 160g", "랑데뷰 190g"];
+const SADDLE_THIN = ["모조 100g", "스노우지 100g", "스노우지 120g"];
 const SHEET_PAPERS = ["스노우지 150g", "스노우지 200g", "스노우지 250g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"];
 
 // 코팅 조건: 190g 이상만 / 랑데뷰 종이는 코팅 불가 (2026-12-17 사장님: 앞으로도 하지 않음)
@@ -197,7 +201,7 @@ export const PRODUCTS: Product[] = [
       orientField(true),
       bindField(true),
       { k: "pages", label: "쪽수 (표지 포함)", type: "num", def: 8, min: 8, step: 4, unit: "쪽", mult4: true, noSpine: true },
-      { k: "paper", label: "용지", type: "pick", opts: ["모조 100g", "모조 150g", "스노우지 100g", "스노우지 120g", "스노우지 150g", "스노우지 200g", "스노우지 250g", "랑데뷰 130g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"], def: "모조 100g" },
+      { k: "paper", label: "용지", type: "pick", opts: SADDLE_PAPERS, optsOf: (v) => (Number(v.pages) > SADDLE_CHANGE_MAX ? SADDLE_THIN : SADDLE_PAPERS), def: "모조 100g", hint: `표지·내지는 같은 종이예요. 종이는 ${SADDLE_CHANGE_MAX}쪽까지만 골라 바꿀 수 있고, ${SADDLE_CHANGE_MAX + 4}쪽부터는 모조지 · 스노우지(100~120g)만 가능해요.` },
       { k: "qty", label: "권수", type: "num", def: 10, min: 5, step: 1, unit: "권", hint: "4권 이하는 극소량 포폴에서 주문해 주세요", minWhy: "4권 이하는 극소량 포폴로 가야 해요." },
       { k: "coat", label: "표지 코팅", type: "pick", opts: COATS, def: COATS[1], block: saddleCoat, custom: OTHER, hint: "코팅은 190g 이상 스노우지만 가능해요. 랑데뷰 종이는 코팅을 하지 않아요." },
     ],

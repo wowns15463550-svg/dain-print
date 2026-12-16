@@ -591,11 +591,6 @@ export default function App() {
                 </a>
               ))}
             </div>
-            <a className="index-mini-bar" href="/portfolio/">
-              <b>극소량 포폴</b>
-              <span>무선 · 스프링 · 중철 1~4권 · 당일 포폴 (평일 11시 전 접수)</span>
-              <Arrow />
-            </a>
           </nav>
         </section>
 

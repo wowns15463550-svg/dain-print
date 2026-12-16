@@ -34,7 +34,7 @@ const OVER100: [number, number, number, number] = [5000, 3000, 2000, 2000]; // �
 // 추가 구간 시작: 양면은 101쪽부터, 단면은 51쪽부터
 export const overFrom = (side: string) => (side === "단면" ? 51 : 101);
 export const SADDLE_SPLIT = 32; // 금액 구간
-export const SADDLE_PAPER_LIMIT = 28; // 두꺼운 종이는 28쪽 이하만
+export const SADDLE_PAPER_LIMIT = 24; // 종이를 바꿀 수 있는 건 24쪽까지 (2026-12-17)
 const SADDLE_MAX = 48;
 const PAGE_MAX = 200;
 
@@ -43,7 +43,7 @@ const PERFECT_MID = ["스노우 100g", "스노우 120g"];
 const PERFECT_OTHER = ["모조 150g", "스노우 150g", "랑데뷰 130g"];
 const PERFECT_RDV160 = "랑데뷰 160g";
 const PERFECT_CHANGE = [...PERFECT_MID, ...PERFECT_OTHER, PERFECT_RDV160];
-const SADDLE_ALL = ["스노우 100g", "스노우 120g", "모조 150g", "스노우 150g", "스노우 200g", "스노우 250g", "랑데뷰 130g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"];
+const SADDLE_ALL = ["스노우 100g", "스노우 120g", "모조 150g", "스노우 150g", "스노우 200g", "스노우 250g", "랑데뷰 130g", "랑데뷰 160g", "랑데뷰 190g"];
 const SADDLE_LONG = ["스노우 100g", "스노우 120g"];
 const SPRING_FULL = ["스노우 100g", "스노우 120g"];
 const PARCEL_FEE = 3500;
