@@ -237,11 +237,12 @@ export default function MiniView() {
     const changed = paper !== base;
     const star = (on: boolean, t: string) => (on ? "★" + t : t);
     const recvName = recv.replace(/ \(.*\)$/, "");
+    if (recv.startsWith("택배")) L.push("📦📦📦 택배 발송 📦📦📦", "");
     L.push(`[주문·당일 포폴 극소량] ${name || "성함"} · ${phone || "연락처"}`);
     L.push(`★당일 포폴★ · ${(dueTxt.trim() || dueTime) === "상관없음" ? "받는 시간 상관없음" : (dueTxt.trim() || dueTime) + " 까지"} · ${star(recv.startsWith("택배"), recvName)}`);
     if (recv !== "방문 픽업" && addr.trim()) L.push(`주소: ${addr.trim()}`);
     const sp: string[] = ["당일 포폴 (극소량) — 11시 전 접수 기준"];
-    if (recv.startsWith("택배")) sp.push("★택배 — 당일 출고 어려울 수 있음");
+    if (recv.startsWith("택배")) sp.push("📦★택배 발송★ — 당일 출고 어려울 수 있음");
     if (size === "별사이즈") sp.push(`★별사이즈 ${starW}×${starH}mm (가로×세로)`);
     if (kind === "spring" && full) sp.push("★스프링 풀페이지");
     if (kind === "perfect" && cover === "양면") sp.push("★무선 표지 양면");

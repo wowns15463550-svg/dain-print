@@ -656,8 +656,9 @@ export default function OrderView() {
     const L: string[] = [];
     const dd = sameDay ? today : due;
     const when = dd ? `${dd.slice(5).replace("-", ".")}(${dayName(dd)})${dueTime === "상관없음" ? "" : " " + dueTime}` : "급하지 않음";
+    if (recv.startsWith("택배")) L.push("📦📦📦 택배 발송 📦📦📦", "");
     L.push(`[주문] ${name || "성함"} · ${phone || "연락처"}`);
-    L.push(`${sameDay ? "★당일★ " : ""}${when} · ${recv.replace(/ \(.*\)$/, "")}`);
+    L.push(`${sameDay ? "★당일★ " : ""}${when} · ${recv.startsWith("택배") ? "📦★택배 발송★" : recv.replace(/ \(.*\)$/, "")}`);
     if (recv !== "방문 픽업" && addr.trim()) L.push(`주소: ${addr.trim()}`);
     if (quote.any) {
       L.push("", `💰 예상 금액 : ${won(quote.total)}${quote.allKnown ? "" : " (금액이 나온 품목만)"}`);
