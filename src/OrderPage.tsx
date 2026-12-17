@@ -624,7 +624,7 @@ export default function OrderView() {
     if (due < today) warns.push("지난 날짜를 고르셨어요.");
     if (wd === 0 || wd === 6) warns.push("주말은 쉽니다. 주말 작업이 꼭 필요하면 미리 상의해 주세요 (협의 시 주말 출근 수당).");
     if (due === today) {
-      const slow = items.some((it) => SLOW_IDS.includes(it.pid) || (it.pid === "sheet" && it.vals.fold !== "없음"));
+      const slow = items.some((it) => SLOW_IDS.includes(it.pid) || it.pid === "sheet");
       const base = "당일 인쇄는 평일 11시까지 접수된 건만 가능하고, 기기 결함이나 대량 작업이 있을 때는 불가할 수 있어요.\n먼저 전화나 카톡으로 가능 여부를 확인해 주세요.";
       warns.push(
         slow
@@ -640,7 +640,8 @@ export default function OrderView() {
   useEffect(() => setPfOn(perfectPaused()), []);
   const pfBad = pfOn && items.some((it) => it.pid === "perfect");
   const FEW = ["perfect", "spring", "saddle"];
-  const fewBad = items.some((it) => FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 5);
+  const fewBad = items.some((it) => FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 5)
+    || items.some((it) => it.pid === "single" && (Number(it.vals.qty) || 0) < 50);
   const starBad = items.map((it) => starCheck(it.pid, it.vals)).find((c) => !c.ok);
   // 예상 금액 (전단지·명함·포스터만 — 사장님이 공개하기로 한 품목)
   const quote = useMemo(() => {
@@ -1019,7 +1020,8 @@ export default function OrderView() {
               {missing && <p className="od-warn">성함과 연락처를 적어 주세요.</p>}
               {starBad && <p className="od-warn od-warn-box">별사이즈 확인이 필요해요. {starBad.msg}</p>}
               {pfBad && <p className="od-warn od-warn-box">무선제본은 지금 주문을 받지 않아요. 다른 품목으로 바꿔 주세요.</p>}
-              {fewBad && <p className="od-warn od-warn-box">4권 이하는 <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.</p>}
+              {items.some((it) => FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 5) && <p className="od-warn od-warn-box">4권 이하는 <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.</p>}
+              {items.some((it) => it.pid === "single" && (Number(it.vals.qty) || 0) < 50) && <p className="od-warn od-warn-box">낱장 인쇄는 50장부터 주문하실 수 있어요.</p>}
               <div className="od-send">
                 <button
                   type="button"

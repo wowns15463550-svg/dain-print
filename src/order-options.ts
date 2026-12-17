@@ -227,7 +227,7 @@ export const PRODUCTS: Product[] = [
       { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "양면" },
       { k: "paper", label: "용지", type: "pick", opts: SHEET_PAPERS, def: "스노우지 200g" },
       { k: "coat", label: "코팅", type: "pick", opts: COATS, def: COATS[1], block: sheetCoat, custom: OTHER, hint: "코팅은 190g 이상 스노우지만 가능해요. 랑데뷰 종이는 코팅을 하지 않아요." },
-      { k: "fold", label: "접지", type: "pick", opts: ["없음", "반접지", "3단 접지", FOLD_OTHER], def: "없음", pic: true, custom: FOLD_OTHER, hint: "펼쳤을 때 가로 450mm 이하만 접지해요. 오시를 넣고 접어 드리고, A4 3단은 97 · 100 · 100mm예요." },
+      { k: "fold", label: "접지", type: "pick", opts: ["반접지", "3단 접지", FOLD_OTHER], def: "3단 접지", pic: true, custom: FOLD_OTHER, hint: "펼쳤을 때 가로 450mm 이하만 접지해요. 오시를 넣고 접어 드리고, A4 3단은 97 · 100 · 100mm예요." },
       { k: "qty", label: "수량", type: "num", def: 50, min: 1, step: 1, unit: "장" },
     ],
   },
@@ -241,7 +241,7 @@ export const PRODUCTS: Product[] = [
       { k: "paper", label: "용지", type: "pick", opts: SHEET_PAPERS, def: "스노우지 200g" },
       { k: "coat", label: "코팅", type: "pick", opts: COATS, def: COATS[1], block: sheetCoat, custom: OTHER, hint: "코팅은 190g 이상 스노우지만 가능해요. 랑데뷰 종이는 코팅을 하지 않아요." },
       { k: "cut", label: "재단", type: "pick", opts: ["재단 함", "재단 안 함", CUT_OTHER], def: "재단 함", pic: true, custom: CUT_OTHER, hint: "재단 함은 고르신 크기대로 깔끔하게 잘라 드려요. 2등분 · 4등분처럼 나눠 자르실 때는 \"그 외 재단\"에 적어 주세요." },
-      { k: "qty", label: "수량", type: "num", def: 50, min: 1, step: 1, unit: "장" },
+      { k: "qty", label: "수량", type: "num", def: 50, min: 50, step: 1, unit: "장", hint: "50장부터 받아요", minWhy: "낱장 인쇄는 50장부터 주문하실 수 있어요." },
     ],
   },
   {
