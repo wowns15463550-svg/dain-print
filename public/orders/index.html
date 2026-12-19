@@ -320,6 +320,7 @@ svg.ki.big{width:30px;height:30px;stroke-width:1.7}
 .bulk .selall{display:inline-flex;align-items:center;gap:8px;font-weight:700}
 .bulk .selall i{width:18px;height:18px;border:2px solid #9ca3af;border-radius:4px;display:inline-block;position:relative}
 .bulk .selall.on i{background:var(--kp);border-color:var(--kp)}
+.card.p{border-left-color:var(--kp)}
 .bulk .selall.on i:after{content:"";position:absolute;left:4px;top:0;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .bulk .selinfo,.bulk .note{padding-left:2px}
 .sel input{width:20px;height:20px;accent-color:var(--kp)}
@@ -351,6 +352,16 @@ td.cpy.cpd{background:#dcfce7!important;box-shadow:inset 0 0 0 2px #16a34a}
 td.cpy.cpd:after{content:"복사됨 ✓";position:absolute;right:6px;top:4px;font-size:11px;font-weight:800;color:#fff;background:#16a34a;border-radius:4px;padding:0 5px}
 @media(max-width:700px){.cjbtn{padding:6px 10px 6px 6px;font-size:12.5px}.cjbtn em{display:none}td.cpy:hover:after{display:none}}
 @media print{td.cpy:after{display:none!important}}
+
+/* 2.3 · 택배 = CJ 주황, 퀵 = 보라, CJ 버튼은 일괄 바 맨 오른쪽 */
+:root{--kp:#ec5a24;--kpb:#fff1ea;--kq:#7c3aed;--kqb:#f3eefe}
+.grp.p{background:linear-gradient(90deg,#ec5a24,#f58220)}
+.bulk .cjbtn{margin-left:auto;background:linear-gradient(90deg,#ec5a24,#f58220);color:#fff;padding:9px 16px 9px 9px;box-shadow:0 2px 6px rgba(236,90,36,.35)}
+.bulk .cjbtn:hover{background:linear-gradient(90deg,#d94c18,#e97412);filter:none}
+.bulk .cjbtn em{color:#fff;background:rgba(0,0,0,.18);border-radius:999px;padding:1px 9px}
+.bulk .cjbtn .cjm{background:#fff;color:#ec5a24}
+.bulk .selall.on i{background:var(--kp);border-color:var(--kp)}
+@media(max-width:700px){.bulk .cjbtn{margin-left:0;flex:1 1 100%;justify-content:center}.bulk .cjbtn em{display:inline}}
 </style>
 </head>
 <body>
@@ -652,11 +663,11 @@ function render(){
       if(!a.length)return;
       var only=flt!=="all"&&k==="p";
       var sn0=k==="p"?a.filter(function(x){return sel[x.id]}).length:0;
-      h+='<div class="grp '+k+'">'+ki(k)+NAMES[k]+' <span class="gc">'+a.length+'건</span>'+(k==="p"?'<button class="cjbtn" data-a="xl"><i class="cjm">CJ</i>송장 엑셀 다운로드 <em>'+(sn0||a.length)+'건'+(sn0?' 선택':'')+'</em></button>':'')+'</div>';
+      h+='<div class="grp '+k+'">'+ki(k)+NAMES[k]+' <span class="gc">'+a.length+'건</span>'+'</div>';
       if(k==="p"){
         var miss=a.filter(function(x){var r=rc(x);return!r.z||!r.a}).length;
         var sn=a.filter(function(x){return sel[x.id]}).length;
-        h+='<div class="bulk"><button class="g selall'+(sn===a.length?" on":"")+'" data-a="selall"><i></i>'+(sn===a.length?'전체 해제':'전체 선택')+'</button><button class="g" data-a="dnall">'+(sn?'선택한 택배 완료 ('+sn+'건)':'보이는 택배 모두 완료')+'</button><div class="selinfo">'+(sn?'체크한 '+sn+'건만 송장 엑셀에 들어가요 (오른쪽 위 CJ 버튼)':'각 카드의 체크 칸을 누르면 그 주문만 골라 받을 수 있어요')+'</div>'+(miss?'<div class="note">주소·우편번호가 누락된 택배가 '+miss+'건 있습니다 (\'주소확인\' 표시 확인)</div>':'')+'</div>';
+        h+='<div class="bulk"><button class="g selall'+(sn===a.length?" on":"")+'" data-a="selall"><i></i>'+(sn===a.length?'전체 해제':'전체 선택')+'</button><button class="g" data-a="dnall">'+(sn?'선택한 택배 완료 ('+sn+'건)':'보이는 택배 모두 완료')+'</button><button class="cjbtn" data-a="xl"><i class="cjm">CJ</i>송장 엑셀 다운로드 <em>'+(sn||a.length)+'건'+(sn?' 선택':'')+'</em></button><div class="selinfo">'+(sn?'체크한 '+sn+'건만 송장 엑셀에 들어가요 (오른쪽 CJ 버튼)':'각 카드의 체크 칸을 누르면 그 주문만 골라 받을 수 있어요')+'</div>'+(miss?'<div class="note">주소·우편번호가 누락된 택배가 '+miss+'건 있습니다 (\'주소확인\' 표시 확인)</div>':'')+'</div>';
       }
       a.forEach(function(x){h+=cardHtml(x,k)});
     });
