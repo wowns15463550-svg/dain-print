@@ -295,6 +295,8 @@ export default function MiniView() {
   };
   const bad = errs.length > 0;
   const missing = !name.trim() || !phone.trim();
+  const noAddr = recv !== "방문 픽업" && !addr.trim();
+  const needInfo = missing || noAddr;
 
   return (
     <>
@@ -555,12 +557,13 @@ export default function MiniView() {
               ))}
               <h2 className="mi-h2">주문 내용</h2>
               <pre>{text}</pre>
-              {missing && <p className="od-warn">성함과 연락처를 적어 주세요.</p>}
+              {missing && <p className="od-warn od-warn-box">성함과 연락처를 적어 주세요. (적어야 보낼 수 있어요)</p>}
+              {!missing && noAddr && <p className="od-warn od-warn-box">{recv.startsWith("택배") ? "택배" : "퀵"}는 받으실 주소가 필요해요. 위에서 '주소 찾기'로 주소를 골라 주세요.</p>}
               <div className="od-send">
-                <button type="button" className="btn btn-kakao" disabled={bad} onClick={() => setAsk(true)}>
+                <button type="button" className="btn btn-kakao" disabled={bad || needInfo} onClick={() => setAsk(true)}>
                   <Ico k="talk" /> {copied === "kakao" ? "복사됨 · 채팅창에 붙여넣기" : "카톡으로 보내기"}
                 </button>
-                <button type="button" className="btn od-copy" disabled={bad} onClick={() => copy("copy")}>
+                <button type="button" className="btn od-copy" disabled={bad || needInfo} onClick={() => copy("copy")}>
                   {copied === "copy" ? "복사됐어요" : "내용만 복사"}
                 </button>
               </div>

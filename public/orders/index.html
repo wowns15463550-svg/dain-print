@@ -168,6 +168,7 @@ body.pip .hd{padding:9px 10px}
   <div class="top">
     <h1>📋 주문 정리</h1>
     <button class="g sm" id="pipbtn" style="display:none">📌 위젯으로 띄우기</button>
+    <button class="g sm" id="sndbtn" style="display:none">🔔 새 주문 알림 켜기</button>
   </div>
   <p class="sub">카톡으로 온 주문 글을 붙여넣으면 택배·퀵·방문으로 자동 정리돼요. 이 기기에만 저장돼요(다른 사람은 못 봐요).</p>
 
@@ -622,6 +623,36 @@ $("imp").onclick=function(){
   try{var a=JSON.parse(t);if(!Array.isArray(a))throw 0;a.forEach(function(r){if(!local.some(function(x){return x.id===r.id}))local.push(r)});save();render();toast("불러왔어요")}catch(e){toast("백업 글이 올바르지 않아요")}
 };
 
+
+// ── 새 주문 알림(소리 + 데스크톱 알림 + 탭 제목 깜빡임)
+var SND="dain-snd",actx=null,flashT=null;
+function sndOn(){return localStorage.getItem(SND)==="1"}
+function sndBtn(){var b=$("sndbtn");if(!b)return;b.style.display="";b.textContent=sndOn()?"🔔 새 주문 알림 켜짐":"🔕 새 주문 알림 켜기";b.className=sndOn()?"sm":"g sm"}
+function beep(){
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    if(actx.state==="suspended")actx.resume();
+    [0,0.22,0.44].forEach(function(d,i){
+      var o=actx.createOscillator(),g=actx.createGain();o.type="sine";o.frequency.value=i===2?1175:880;
+      g.gain.setValueAtTime(0.0001,actx.currentTime+d);g.gain.exponentialRampToValueAtTime(0.4,actx.currentTime+d+0.02);g.gain.exponentialRampToValueAtTime(0.0001,actx.currentTime+d+0.2);
+      o.connect(g);g.connect(actx.destination);o.start(actx.currentTime+d);o.stop(actx.currentTime+d+0.22);
+    });
+  }catch(e){}
+}
+function newOrderAlert(k){
+  toast("새 주문 "+k+"건 들어왔어요");
+  if(!sndOn())return;
+  beep();
+  try{if(window.Notification&&Notification.permission==="granted"){new Notification("새 주문 "+k+"건",{body:"주문 정리 창을 확인하세요",tag:"dain-new"})}}catch(e){}
+  clearInterval(flashT);var base=document.title,on=0,c=0;
+  flashT=setInterval(function(){c++;document.title=(on=!on)?"🔴 새 주문 "+k+"건!":base;if(c>40||document.hasFocus()){clearInterval(flashT);document.title=base}},900);
+}
+$("sndbtn").onclick=function(){
+  if(sndOn()){localStorage.setItem(SND,"0");sndBtn();toast("알림을 껐어요");return}
+  localStorage.setItem(SND,"1");sndBtn();beep();
+  try{if(window.Notification&&Notification.permission==="default")Notification.requestPermission()}catch(e){}
+  toast("알림을 켰어요 · 소리가 들리면 정상이에요");
+};
 // ── 구글 시트 연결
 function call(act,id,v,t){
   if(!HOOK)return;
@@ -633,11 +664,11 @@ function sync(){
     if(!j.ok){if(j.err==="pin"){localStorage.removeItem("dain-pin");toast("비밀번호가 달라요")}return}
     srv=j.list.map(function(o){var x=parse(o.raw,o.at);x.id=o.id;x.srv=true;x.done=o.done;x.at=o.at;x.doneAt=o.done?(o.doneAt||doneAt[o.id]||o.at):0;return x});
     var n=srv.filter(function(x){return!x.done}).length;
-    if(lastN>=0&&n>lastN)toast("새 주문 "+(n-lastN)+"건 들어왔어요");
+    if(lastN>=0&&n>lastN)newOrderAlert(n-lastN);
     lastN=n;render();
   }).catch(function(){});
 }
-if(HOOK){document.querySelector(".sub").textContent="손님이 카톡 보내기를 누르면 자동으로 들어와요. 택배·퀵·방문으로 정리돼요.";sync();setInterval(sync,30000);window.addEventListener("focus",sync)}
+if(HOOK){sndBtn();document.querySelector(".sub").textContent="손님이 카톡 보내기를 누르면 자동으로 들어와요. 택배·퀵·방문으로 정리돼요. (완료 내역은 최근 60일만 불러와요 · 더 오래된 건 구글 시트에 그대로 있어요)";sync();setInterval(sync,30000);window.addEventListener("focus",sync)}
 
 // ── 위젯(항상 위에 뜨는 작은 창, 크롬 116 이상)
 var pb=document.getElementById("pipbtn");

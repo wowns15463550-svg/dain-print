@@ -4,6 +4,7 @@
 // 3) 배포 → 새 배포 → 유형 '웹 앱' → 실행 계정 '나' → 액세스 '모든 사용자' → 배포 → 웹 앱 URL 복사
 var PIN = "1234";            // ← 바꾸세요 (주문 정리 창 비밀번호)
 var SHEET = "주문";
+var KEEP_DAYS = 60;         // 완료한 주문은 최근 며칠 것만 정리 창에 불러올지
 
 function sh_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -17,7 +18,12 @@ function out_(o) {
 // 손님이 카톡 보내기를 누르면 들어오는 곳
 function doPost(e) {
   var t = (e.postData && e.postData.contents) || "";
-  if (t.indexOf("[주문") < 0 || t.length > 8000) return out_({ ok: false });
+  // 가짜 주문 걸러내기: [주문]으로 시작 + 연락처 모양 + 적당한 길이 + 짧은 시간에 너무 많이 오면 막기
+  if (t.indexOf("[주문") !== 0 || t.length < 40 || t.length > 8000) return out_({ ok: false });
+  if (!/0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{4}/.test(t)) return out_({ ok: false });
+  var cache = CacheService.getScriptCache(), cnt = Number(cache.get("cnt") || 0);
+  if (cnt >= 40) return out_({ ok: false, err: "busy" });   // 10분에 40건 넘으면 잠시 거절
+  cache.put("cnt", String(cnt + 1), 600);
   var lock = LockService.getScriptLock(); lock.waitLock(5000);
   try {
     var s = sh_(), n = s.getLastRow();
@@ -42,5 +48,12 @@ function doGet(e) {
     }
   }
   var rows = s.getLastRow() < 2 ? [] : s.getRange(2, 1, s.getLastRow() - 1, 4).getValues();
+  // 속도 유지: 진행 중인 주문 + 최근 KEEP_DAYS일 안에 완료한 주문만 보냄 (오래된 건 시트에 그대로 남아 있음)
+  var cut = Date.now() - KEEP_DAYS * 86400000;
+  rows = rows.filter(function (r) {
+    if (r[3] === "") return true;
+    var t = Number(r[3]) || new Date(r[1]).getTime();
+    return t >= cut;
+  });
   return out_({ ok: true, list: rows.map(function (r) { return { id: String(r[0]), at: new Date(r[1]).getTime(), raw: String(r[2]), done: r[3] !== "", doneAt: Number(r[3]) || 0 }; }) });
 }

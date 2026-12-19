@@ -708,6 +708,8 @@ export default function OrderView() {
     window.setTimeout(() => setCopied(""), 2500);
   };
   const missing = !name.trim() || !phone.trim();
+  const noAddr = recv !== "방문 픽업" && !addr.trim();
+  const needInfo = missing || noAddr;
 
   return (
     <>
@@ -1028,7 +1030,8 @@ export default function OrderView() {
                 </div>
               )}
               <pre>{text}</pre>
-              {missing && <p className="od-warn">성함과 연락처를 적어 주세요.</p>}
+              {missing && <p className="od-warn od-warn-box">성함과 연락처를 적어 주세요. (적어야 보낼 수 있어요)</p>}
+              {!missing && noAddr && <p className="od-warn od-warn-box">{recv.startsWith("택배") ? "택배" : "퀵"}는 받으실 주소가 필요해요. 위에서 '주소 찾기'로 주소를 골라 주세요.</p>}
               {starBad && <p className="od-warn od-warn-box">별사이즈 확인이 필요해요. {starBad.msg}</p>}
               {pfBad && <p className="od-warn od-warn-box">무선제본은 지금 주문을 받지 않아요. 다른 품목으로 바꿔 주세요.</p>}
               {items.some((it) => FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 5) && <p className="od-warn od-warn-box">4권 이하는 <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.</p>}
@@ -1037,12 +1040,12 @@ export default function OrderView() {
                 <button
                   type="button"
                   className="btn btn-kakao"
-                  disabled={!!starBad || fewBad || pfBad}
+                  disabled={!!starBad || fewBad || pfBad || needInfo}
                   onClick={() => setAsk("kakao")}
                 >
                   <Ico k="talk" /> {copied === "kakao" ? "복사됨 · 채팅창에 붙여넣기" : "카톡으로 보내기"}
                 </button>
-                <button type="button" className="btn od-copy" disabled={!!starBad || fewBad || pfBad} onClick={() => copy("copy")}>
+                <button type="button" className="btn od-copy" disabled={!!starBad || fewBad || pfBad || needInfo} onClick={() => copy("copy")}>
                   {copied === "copy" ? "복사됐어요" : "내용만 복사"}
                 </button>
               </div>
