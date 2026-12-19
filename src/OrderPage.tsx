@@ -1,7 +1,7 @@
 // 주문서 도우미 (/order/) — 손님이 사양을 고르면 주문 글이 자동으로 완성됩니다. 가격은 보여주지 않습니다.
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { sendOrder } from "./order-hook";
-import { AddrInput } from "./AddrInput";
+import { AddrInput, fmtPhone, phoneOk } from "./AddrInput";
 import { createPortal } from "react-dom";
 import { Arrow, Ico } from "./App";
 import { Shell } from "./ServicePage";
@@ -707,7 +707,8 @@ export default function OrderView() {
     setCopied(tag);
     window.setTimeout(() => setCopied(""), 2500);
   };
-  const missing = !name.trim() || !phone.trim();
+  const phoneBad = !!phone.trim() && !phoneOk(phone);
+  const missing = !name.trim() || !phoneOk(phone);
   const noAddr = recv !== "방문 픽업" && !addr.trim();
   const needInfo = missing || noAddr;
 
@@ -948,7 +949,7 @@ export default function OrderView() {
                 </label>
                 <label className="od-field">
                   <span className="od-lab">연락처 *</span>
-                  <input className="od-in" value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} placeholder="010-0000-0000" />
+                  <input className="od-in" value={phone} inputMode="tel" onChange={(e) => setPhone(fmtPhone(e.target.value))} maxLength={13} placeholder="010-0000-0000" />
                 </label>
               </div>
               {recv !== "방문 픽업" && (
@@ -1030,7 +1031,7 @@ export default function OrderView() {
                 </div>
               )}
               <pre>{text}</pre>
-              {missing && <p className="od-warn od-warn-box">성함과 연락처를 적어 주세요. (적어야 보낼 수 있어요)</p>}
+              {missing && <p className="od-warn od-warn-box">{!name.trim() ? "성함을 적어 주세요." : phoneBad ? "연락처는 010으로 시작하는 휴대폰 번호 11자리를 적어 주세요. (예: 010-1234-5678)" : "연락처를 적어 주세요. (010으로 시작하는 11자리)"}</p>}
               {!missing && noAddr && <p className="od-warn od-warn-box">{recv.startsWith("택배") ? "택배" : "퀵"}는 받으실 주소가 필요해요. 위에서 '주소 찾기'로 주소를 골라 주세요.</p>}
               {starBad && <p className="od-warn od-warn-box">별사이즈 확인이 필요해요. {starBad.msg}</p>}
               {pfBad && <p className="od-warn od-warn-box">무선제본은 지금 주문을 받지 않아요. 다른 품목으로 바꿔 주세요.</p>}

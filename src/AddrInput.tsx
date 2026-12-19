@@ -68,3 +68,12 @@ export function AddrInput({ addr, setAddr, addr2, setAddr2, rcv, setRcv }: { add
     </div>
   );
 }
+
+// 연락처: 010 + 8자리(총 11자리)만. 입력하는 동안 010-0000-0000 모양으로 자동 정리
+export function fmtPhone(v: string) {
+  const d = v.replace(/\D/g, "").slice(0, 11);
+  if (d.length <= 3) return d;
+  if (d.length <= 7) return `${d.slice(0, 3)}-${d.slice(3)}`;
+  return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+}
+export const phoneOk = (v: string) => /^010\d{8}$/.test(v.replace(/\D/g, ""));

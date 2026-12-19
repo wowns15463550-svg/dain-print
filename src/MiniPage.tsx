@@ -1,7 +1,7 @@
 // 포폴 극소량 (/portfolio/) — 1~4권 책 만드는 분들을 위한 정액 주문 코너. 사장님이 정한 가격을 그대로 보여줌.
 import { perfectPaused, PF_NOTE } from "./pause";
 import { sendOrder } from "./order-hook";
-import { AddrInput } from "./AddrInput";
+import { AddrInput, fmtPhone, phoneOk } from "./AddrInput";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Ico } from "./App";
@@ -294,7 +294,8 @@ export default function MiniView() {
     window.setTimeout(() => setCopied(""), 2500);
   };
   const bad = errs.length > 0;
-  const missing = !name.trim() || !phone.trim();
+  const phoneBad = !!phone.trim() && !phoneOk(phone);
+  const missing = !name.trim() || !phoneOk(phone);
   const noAddr = recv !== "방문 픽업" && !addr.trim();
   const needInfo = missing || noAddr;
 
@@ -469,7 +470,7 @@ export default function MiniView() {
                 </label>
                 <label className="od-field">
                   <span className="od-lab">연락처 *</span>
-                  <input className="od-in" value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} placeholder="010-0000-0000" />
+                  <input className="od-in" value={phone} inputMode="tel" onChange={(e) => setPhone(fmtPhone(e.target.value))} maxLength={13} placeholder="010-0000-0000" />
                 </label>
               </div>
               {recv !== "방문 픽업" && (
@@ -557,7 +558,7 @@ export default function MiniView() {
               ))}
               <h2 className="mi-h2">주문 내용</h2>
               <pre>{text}</pre>
-              {missing && <p className="od-warn od-warn-box">성함과 연락처를 적어 주세요. (적어야 보낼 수 있어요)</p>}
+              {missing && <p className="od-warn od-warn-box">{!name.trim() ? "성함을 적어 주세요." : phoneBad ? "연락처는 010으로 시작하는 휴대폰 번호 11자리를 적어 주세요. (예: 010-1234-5678)" : "연락처를 적어 주세요. (010으로 시작하는 11자리)"}</p>}
               {!missing && noAddr && <p className="od-warn od-warn-box">{recv.startsWith("택배") ? "택배" : "퀵"}는 받으실 주소가 필요해요. 위에서 '주소 찾기'로 주소를 골라 주세요.</p>}
               <div className="od-send">
                 <button type="button" className="btn btn-kakao" disabled={bad || needInfo} onClick={() => setAsk(true)}>
