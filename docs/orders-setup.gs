@@ -36,11 +36,11 @@ function doGet(e) {
     var n = s.getLastRow();
     for (var r = 2; r <= n; r++) {
       if (String(s.getRange(r, 1).getValue()) === p.id) {
-        if (p.act === "del") s.deleteRow(r); else s.getRange(r, 4).setValue(p.v === "1" ? "Y" : "");
+        if (p.act === "del") s.deleteRow(r); else s.getRange(r, 4).setValue(p.v === "1" ? (p.t || "Y") : "");
         break;
       }
     }
   }
   var rows = s.getLastRow() < 2 ? [] : s.getRange(2, 1, s.getLastRow() - 1, 4).getValues();
-  return out_({ ok: true, list: rows.map(function (r) { return { id: String(r[0]), at: new Date(r[1]).getTime(), raw: String(r[2]), done: r[3] === "Y" }; }) });
+  return out_({ ok: true, list: rows.map(function (r) { return { id: String(r[0]), at: new Date(r[1]).getTime(), raw: String(r[2]), done: r[3] !== "", doneAt: Number(r[3]) || 0 }; }) });
 }
