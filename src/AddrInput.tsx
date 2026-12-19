@@ -15,7 +15,7 @@ export function loadPostcode(): Promise<void> {
   if (!loading) {
     loading = new Promise<void>((res, rej) => {
       const s = document.createElement("script");
-      s.src = "https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
+      s.src = "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
       s.onload = () => res();
       s.onerror = () => {
         loading = null;
