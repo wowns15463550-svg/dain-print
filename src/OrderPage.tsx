@@ -1030,7 +1030,7 @@ export default function OrderView() {
                   ))}
                 </div>
               )}
-              <pre>{text}</pre>
+              <pre className="od-text" onCopy={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>{text}</pre>
               {missing && <p className="od-warn od-warn-box">{!name.trim() ? "성함을 적어 주세요." : phoneBad ? "연락처는 010으로 시작하는 휴대폰 번호 11자리를 적어 주세요. (예: 010-1234-5678)" : "연락처를 적어 주세요. (010으로 시작하는 11자리)"}</p>}
               {!missing && noAddr && <p className="od-warn od-warn-box">{recv.startsWith("택배") ? "택배" : "퀵"}는 받으실 주소가 필요해요. 위에서 '주소 찾기'로 주소를 골라 주세요.</p>}
               {starBad && <p className="od-warn od-warn-box">별사이즈 확인이 필요해요. {starBad.msg}</p>}
@@ -1045,9 +1045,6 @@ export default function OrderView() {
                   onClick={() => setAsk("kakao")}
                 >
                   <Ico k="talk" /> {copied === "kakao" ? "복사됨 · 채팅창에 붙여넣기" : "카톡으로 보내기"}
-                </button>
-                <button type="button" className="btn od-copy" disabled={!!starBad || fewBad || pfBad || needInfo} onClick={() => copy("copy")}>
-                  {copied === "copy" ? "복사됐어요" : "내용만 복사"}
                 </button>
               </div>
               <ul className="od-tips">

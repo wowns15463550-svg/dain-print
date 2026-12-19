@@ -1566,3 +1566,5 @@ html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) body:has(.hero
 .nm-go:hover{background:#b81f15;border-color:#b81f15}
 .nm-ask{margin-top:12px;background:none;border:0;color:#6b7280;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px}
 .nm-x{position:absolute;top:8px;right:10px;width:36px;height:36px;border:0;background:none;font-size:24px;color:#9ca3af;cursor:pointer;line-height:1}
+/* 주문 글은 '카톡으로 보내기'로만 (2026-12-20) — 화면 글 드래그 복사 막기 */
+.od-text{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
