@@ -543,6 +543,7 @@ function cjXlsx(){
     row[6]=today;row[7]=today;row[8]=today;row[9]=today+" 09:00:00";row[10]=title;row[11]=opt||"-";row[12]=title+(opt?", "+opt:"");row[15]=title+(opt?","+opt:"");
     var amt=+(String(x.amt||"").replace(/[^\d]/g,""))||0;
     row[5]="분리배송불가";row[13]=String(100000+i);row[14]=String(200000+i);row[18]=String(amt);row[19]="무료";row[20]="0";row[21]="0";row[23]=String(amt?Math.round(amt/qty):0);row[38]="홈페이지";row[39]="판매자 배송";
+    var det=title+(opt?" / "+opt:"");row[16]=det;row[17]=det;row[31]=det;row[37]=det;
     row[22]=String(qty);row[24]=x.name;row[25]=x.phone;row[26]=r.n;row[27]=r.p;row[28]=r.z;row[29]=r.a;row[30]=r.m;
     rows.push(row);
   });
