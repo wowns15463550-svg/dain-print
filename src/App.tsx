@@ -982,7 +982,7 @@ export default function App() {
                 <dt>전화</dt>
                 <dd>
                   {CONTACT.phone}
-                  <small>카톡 상담도 받습니다</small>
+                  <small>주문은 주문서로 받습니다</small>
                 </dd>
                 <dt>카카오톡</dt>
                 <dd>
@@ -991,8 +991,8 @@ export default function App() {
                 </dd>
               </dl>
               <div className="visit-acts">
-                <a className="btn" href={CONTACT.kakao} target="_blank" rel="noreferrer">
-                  카카오톡 상담
+                <a className="btn btn-accent" href="/order/">
+                  주문하기
                 </a>
                 <a className="btn btn-accent" href={`tel:${tel}`}>
                   <Phone /> 전화하기
@@ -1069,10 +1069,6 @@ export default function App() {
       </footer>
 
       <nav className={solid ? "qm" : "qm top"} aria-label="빠른 문의" hidden={menu || visit || bankPop || !!zoom}>
-        <a className="qm-i qm-kakao" href={CONTACT.kakao} target="_blank" rel="noreferrer">
-          <Ico k="talk" />
-          <span>카톡상담</span>
-        </a>
         <a className="qm-i qm-tel" href={`tel:${tel}`}>
           <Phone />
           <span>전화</span>
@@ -1187,7 +1183,7 @@ export default function App() {
                 <dt>전화</dt>
                 <dd>
                   <a href={`tel:${tel}`}>{CONTACT.phone}</a>
-                  <small>카톡 상담도 받습니다</small>
+                  <small>주문은 주문서로 받습니다</small>
                 </dd>
                 <dt>카카오톡</dt>
                 <dd>

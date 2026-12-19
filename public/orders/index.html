@@ -274,6 +274,66 @@ body.pip .pg{padding:8px 8px 0}
   .tb th,.tb td{border:1.5px solid #222}
   svg.ic{filter:none;opacity:1}
 }
+
+/* ═══ 2.1 · 강조 (종류별 색·그림, 중요한 것만 진하게) ═══ */
+:root{--kp:#2557d6;--kpb:#eaf0ff;--kq:#e8710a;--kqb:#fff3e6;--kv:#0f9d6b;--kvb:#e6f7ef}
+svg.ki{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-3px}
+svg.ki.big{width:30px;height:30px;stroke-width:1.7}
+/* 요약 칸: 그림 + 숫자, 색으로 구분 */
+.sum button{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-top:4px solid #cbd5e1;color:#4b5563}
+.sum button span{display:block;line-height:1.25}
+.sum button b{font-size:26px}
+.sum .kall{font-style:normal;font-size:24px;font-weight:700;width:30px;text-align:center;color:#475569}
+.sum .k-p{border-top-color:var(--kp)}.sum .k-p svg{color:var(--kp)}
+.sum .k-q{border-top-color:var(--kq)}.sum .k-q svg{color:var(--kq)}
+.sum .k-v{border-top-color:var(--kv)}.sum .k-v svg{color:var(--kv)}
+.sum .k-all{border-top-color:var(--navy)}
+.sum button.on{box-shadow:none;color:#fff}
+.sum button.on b,.sum button.on svg,.sum button.on .kall{color:#fff}
+.sum .k-all.on{background:var(--navy);border-color:var(--navy)}
+.sum .k-p.on{background:var(--kp);border-color:var(--kp)}
+.sum .k-q.on{background:var(--kq);border-color:var(--kq)}
+.sum .k-v.on{background:var(--kv);border-color:var(--kv)}
+/* 그룹 머리: 색 띠 */
+.grp{font-size:15px;font-weight:800;gap:8px;padding:8px 12px;border:0;border-radius:8px;margin:22px 0 8px}
+.grp .gc{margin-left:auto;font-size:13px;font-weight:700;background:rgba(255,255,255,.7);border-radius:999px;padding:1px 10px}
+.grp.p{background:var(--kpb);color:var(--kp)}.grp.q{background:var(--kqb);color:var(--kq)}.grp.v{background:var(--kvb);color:var(--kv)}
+.grp.d{background:#eef0f4;color:#374151}
+/* 카드: 왼쪽 굵은 색 선 + 종류 칩 */
+.card.p,.card.q,.card.v{border-left-width:5px}
+.card.q{border-left-color:var(--kq)}.card.v{border-left-color:var(--kv)}
+.kc{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:2px 8px 2px 6px;border-radius:999px;margin-right:8px;vertical-align:2px}
+.kc svg.ki{width:14px;height:14px;vertical-align:0}
+.kc.p{background:var(--kpb);color:var(--kp)}.kc.q{background:var(--kqb);color:var(--kq)}.kc.v{background:var(--kvb);color:var(--kv)}
+.hd .n{font-size:16px;font-weight:800}
+.hd .rt{font-size:14px;font-weight:700;color:var(--ink)}
+.hd .rt .m{font-size:13px}
+.tag.rush{background:#dc2626;color:#fff;border-color:#dc2626;font-weight:800}
+.tag.dl.hot{animation:dlb 1.2s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.tag.dl.hot{animation:none}}
+.hotbar{background:#dc2626;color:#fff;border:0;font-size:14px;font-weight:700;padding:11px 14px}
+.card.done{opacity:.78}
+.card.done .kc{filter:grayscale(1)}
+/* 택배 일괄 바: 전체 선택 · 송장 받기 크게 */
+.bulk{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;align-items:center}
+.bulk button.ok{background:var(--kp);font-size:14px;font-weight:700;padding:11px 18px}
+.bulk .selall{display:inline-flex;align-items:center;gap:8px;font-weight:700}
+.bulk .selall i{width:18px;height:18px;border:2px solid #9ca3af;border-radius:4px;display:inline-block;position:relative}
+.bulk .selall.on i{background:var(--kp);border-color:var(--kp)}
+.bulk .selall.on i:after{content:"";position:absolute;left:4px;top:0;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.bulk .selinfo,.bulk .note{padding-left:2px}
+.sel input{width:20px;height:20px;accent-color:var(--kp)}
+/* 열린 카드 주요 버튼 */
+.copyrow button[data-a="dn"].ok{background:var(--kv);font-weight:800;padding:9px 18px}
+.copyrow button[data-a="ca"],.copyrow button[data-a="cp"]{background:var(--navy)}
+@media(max-width:700px){
+  .sum button{flex-direction:column;align-items:flex-start;gap:4px;padding:9px 10px}
+  .sum button b{font-size:21px}
+  svg.ki.big{width:22px;height:22px}.sum .kall{font-size:18px;width:auto}
+  .bulk button{flex:1 1 auto}
+  .bulk .selall{flex:0 0 auto}
+  .kc{padding:2px 6px 2px 5px;margin-right:6px}
+}
 </style>
 </head>
 <body>
@@ -385,7 +445,11 @@ function add(t){
 }
 
 // ── 전표 그리기
-var NAMES={p:"택배",q:"퀵",v:"방문 픽업"},KN={p:"택배",q:"퀵",v:"방문"};
+var NAMES={p:"택배",q:"퀵",v:"방문 픽업"};
+var KI={p:'<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9M7.5 5.2l9 4.6"/>',q:'<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6l2-6h-4l-2 6M17 11l-1.5-4H13M3 11h6v3"/>',v:'<path d="M4 10v10h16V10M3 10l2-6h14l2 6zM9 20v-5h6v5"/>'};
+function ki(k,c){return '<svg class="ki'+(c?" "+c:"")+'" viewBox="0 0 24 24" aria-hidden="true">'+(KI[k]||"")+'</svg>'}
+function kchip(k){return '<span class="kc '+k+'">'+ki(k)+({p:"택배",q:"퀵",v:"방문"}[k]||"")+'</span>'}
+var KN={p:"택배",q:"퀵",v:"방문"};
 function ck(on,t){return '<span class="ck '+(on?"on":"")+'">'+(on?"■ ":"□ ")+t+'</span>'}
 function ln(x1,x2,ys){return ys.map(function(y){return '<path class="ln" d="M'+x1+' '+y+'h'+(x2-x1)+'"/>'}).join("")}
 function dots(cx,ys,cl){return ys.map(function(y){return '<circle cx="'+cx+'" cy="'+y+'" r="1.7" fill="'+(cl||"#6B7280")+'"/>'}).join("")}
@@ -539,8 +603,8 @@ function addrTag(x){
 function cardHtml(x,k){
   var o=x.id===openId;
   return '<div class="card '+k+(x.done?" done":"")+(o?" open":"")+'" data-id="'+x.id+'">'
-    +'<div class="hd" data-a="tg"><div>'+(k==="p"&&!x.done?'<span class="sel" data-a="sel"><input type="checkbox" aria-label="송장에 포함"'+(sel[x.id]?" checked":"")+'></span>':'')+'<span class="n">'+esc(x.name)+'</span>'+(x.rush?'<span class="tag">당일</span>':'')+dlTag(x)+dayTag(x)+addrTag(x)+'<div class="m">'+esc(brief(x))+'</div></div>'
-    +'<div class="rt">'+(x.done?NAMES[x.kind]+'<div class="m">'+tlabel(doneTs(x))+' 완료</div>':esc(x.date))+(x.amt?'<div class="m">'+esc(x.amt)+'</div>':'')+'</div></div>'
+    +'<div class="hd" data-a="tg"><div>'+(k==="p"&&!x.done?'<span class="sel" data-a="sel"><input type="checkbox" aria-label="송장에 포함"'+(sel[x.id]?" checked":"")+'></span>':'')+kchip(x.kind)+'<span class="n">'+esc(x.name)+'</span>'+(x.rush?'<span class="tag rush">당일</span>':'')+dlTag(x)+dayTag(x)+addrTag(x)+'<div class="m">'+esc(brief(x))+'</div></div>'
+    +'<div class="rt">'+(x.done?'<div class="m">'+tlabel(doneTs(x))+' 완료</div>':esc(x.date))+(x.amt?'<div class="m">'+esc(x.amt)+'</div>':'')+'</div></div>'
     +(o?detHtml(x):'')+'</div>';
 }
 function detHtml(x){
@@ -562,7 +626,7 @@ function render(){
   function cnt(k){return open.filter(function(x){return x.kind===k}).length}
   var shown=view==="open"?open:dn;
   function cn(k){return shown.filter(function(x){return k==="all"||x.kind===k}).length}
-  $("sum").innerHTML=[["all","전체",""],["p","택배","p"],["q","퀵","q"],["v","방문","v"]].map(function(o){return '<button data-k="'+o[0]+'" class="'+(flt===o[0]?"on":"")+'"><b>'+cn(o[0])+'</b>'+o[1]+'</button>'}).join("");
+  $("sum").innerHTML=[["all","전체"],["p","택배"],["q","퀵"],["v","방문 픽업"]].map(function(o){return '<button data-k="'+o[0]+'" class="k-'+o[0]+(flt===o[0]?" on":"")+'">'+(o[0]==="all"?'<i class="kall">≡</i>':ki(o[0],"big"))+'<span><b>'+cn(o[0])+'</b>'+o[1]+'</span></button>'}).join("");
   $("tabs").innerHTML='<button data-t="open" class="'+(view==="open"?"on":"")+'">진행 중 '+open.length+'</button><button data-t="done" class="'+(view==="done"?"on":"")+'">완료 내역 '+dn.length+'</button>';
   var h="";
   if(view==="open"){
@@ -572,11 +636,11 @@ function render(){
       var a=open.filter(function(x){return x.kind===k&&pass(x)}).sort(function(a,b){return a.sort.localeCompare(b.sort)||(dueTs(a)||9e15)-(dueTs(b)||9e15)||a.at-b.at});
       if(!a.length)return;
       var only=flt!=="all"&&k==="p";
-      h+='<div class="grp '+k+'">'+NAMES[k]+' <span style="font-weight:600;font-size:14px">남은 '+a.length+'건</span>'+(k==="p"&&!only?'<button class="g sm" data-a="xl" style="margin-left:auto">CJ 송장 엑셀'+(a.filter(function(x){return sel[x.id]}).length?' ('+a.filter(function(x){return sel[x.id]}).length+'건 선택)':'')+'</button>':'')+'</div>';
-      if(only){
+      h+='<div class="grp '+k+'">'+ki(k)+NAMES[k]+' <span class="gc">'+a.length+'건</span></div>';
+      if(k==="p"){
         var miss=a.filter(function(x){var r=rc(x);return!r.z||!r.a}).length;
         var sn=a.filter(function(x){return sel[x.id]}).length;
-        h+='<div class="bulk"><button class="ok" data-a="xl">송장 엑셀 받기 ('+(sn||a.length)+'건'+(sn?' · 선택':'')+')</button><button class="g" data-a="dnall">'+(sn?'선택한 택배 완료 ('+sn+'건)':'보이는 택배 모두 완료')+'</button><button class="g sm" data-a="selall">'+(sn===a.length?'선택 해제':'전체 선택')+'</button><div class="selinfo">'+(sn?'체크한 '+sn+'건만 송장 엑셀에 들어가요':'각 카드의 체크 칸을 누르면 그 주문만 골라 받을 수 있어요')+'</div>'+(miss?'<div class="note">주소·우편번호가 누락된 택배가 '+miss+'건 있습니다 (\'주소확인\' 표시 확인)</div>':'')+'</div>';
+        h+='<div class="bulk"><button class="g selall'+(sn===a.length?" on":"")+'" data-a="selall"><i></i>'+(sn===a.length?'전체 해제':'전체 선택')+'</button><button class="ok" data-a="xl">송장 엑셀 받기 ('+(sn||a.length)+'건'+(sn?' · 선택':'')+')</button><button class="g" data-a="dnall">'+(sn?'선택한 택배 완료 ('+sn+'건)':'보이는 택배 모두 완료')+'</button><div class="selinfo">'+(sn?'체크한 '+sn+'건만 송장 엑셀에 들어가요':'각 카드의 체크 칸을 누르면 그 주문만 골라 받을 수 있어요')+'</div>'+(miss?'<div class="note">주소·우편번호가 누락된 택배가 '+miss+'건 있습니다 (\'주소확인\' 표시 확인)</div>':'')+'</div>';
       }
       a.forEach(function(x){h+=cardHtml(x,k)});
     });

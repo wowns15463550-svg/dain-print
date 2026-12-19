@@ -58,10 +58,6 @@ export function Shell({ children }: { children: ReactNode }) {
       </footer>
 
       <nav className="qm" aria-label="빠른 문의">
-        <a className="qm-i qm-kakao" href={CONTACT.kakao} target="_blank" rel="noreferrer">
-          <Ico k="talk" />
-          <span>카톡상담</span>
-        </a>
         <a className="qm-i qm-tel" href={`tel:${tel}`}>
           <Phone />
           <span>전화</span>
@@ -116,10 +112,7 @@ export default function ServiceView({ p }: { p: ServicePage }) {
               </h1>
               <p className="sp-lead">{p.lead}</p>
               <div className="sp-cta">
-                <a className="btn btn-accent" href={CONTACT.kakao} target="_blank" rel="noreferrer">
-                  <Ico k="talk" /> 카톡으로 문의하기
-                </a>
-                <a className="btn" href={`/order/?item=${p.slug}`}>
+                <a className="btn btn-accent" href={`/order/?item=${p.slug}`}>
                   주문하기 <Arrow />
                 </a>
               </div>
@@ -283,7 +276,7 @@ export default function ServiceView({ p }: { p: ServicePage }) {
               <li>
                 <b>파일 보내기</b>
                 <span>
-                  PDF 파일과 사양을 카톡으로 보내주세요. 
+                  주문서를 작성해 카톡으로 보내시고, PDF 파일도 같은 채팅창에 보내주세요.
                 </span>
               </li>
               <li>
@@ -305,8 +298,8 @@ export default function ServiceView({ p }: { p: ServicePage }) {
               <b>오전에 주문하시면</b> 파일에 문제가 없을 때 보통 오후 5시쯤 나옵니다. (중철제본 · 접지 작업 제외, 명함은 접수 후 2~3시간) 세금계산서 · 현금영수증은 견적 요청 때 미리 말씀해 주세요.
             </p>
             <div className="sp-cta">
-              <a className="btn btn-accent" href={CONTACT.kakao} target="_blank" rel="noreferrer">
-                <Ico k="talk" /> 카톡 상담
+              <a className="btn btn-accent" href={`/order/?item=${p.slug}`}>
+                주문하기 <Arrow />
               </a>
               <a className="btn" href={`tel:${tel}`}>
                 <Phone /> {CONTACT.phone}

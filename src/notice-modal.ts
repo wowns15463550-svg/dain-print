@@ -1,29 +1,28 @@
-// 카톡으로 연락하는 버튼을 누르면 먼저 '인쇄 데이터 유의사항' 안내창을 보여 준다.
+// 카톡 채널로 가는 링크를 누르면 먼저 "주문은 주문서로" 안내창을 보여 준다(2026-12-20 사장님).
+// 큰 버튼 = 주문서 작성하기, 작은 글씨 = 단순 문의만(카톡 열기).
 // 모든 페이지(chat.js)에서 클릭을 가로채므로 품목 페이지 같은 정적 페이지에서도 동작한다.
-import { CONTACT, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
+// 주문서·극소량 포폴의 '카톡으로 보내기'는 버튼(window.open)이라 여기 걸리지 않는다.
+import { CONTACT } from "./site-data";
 
-const PAGE_PRODUCT: Record<string, string> = { "perfect-binding": "perfect", "saddle-stitch": "saddle", "spring-binding": "spring" };
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const list = (items: string[]) => `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
+const ORDER_SLUGS = ["perfect-binding", "saddle-stitch", "spring-binding", "form-stapling", "flyer-leaflet", "business-card", "postcard-invitation", "poster"];
 
-function open(href: string, kind: "kakao" | "mail") {
+function open(href: string) {
   document.getElementById("nm-modal")?.remove();
   const slug = location.pathname.split("/").filter(Boolean)[0] ?? "";
-  const pn = PRODUCT_NOTES[PAGE_PRODUCT[slug]];
+  const orderUrl = ORDER_SLUGS.includes(slug) ? `/order/?item=${slug}` : "/order/";
   const box = document.createElement("div");
   box.id = "nm-modal";
-  box.className = "od-modal";
+  box.className = "od-modal nm-order";
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-modal", "true");
-  box.setAttribute("aria-label", "인쇄 데이터 유의사항");
+  box.setAttribute("aria-label", "주문은 주문서로 접수해 주세요");
   box.innerHTML = `<div class="od-modal-in">
-<h3>⚠️ 인쇄 데이터 유의사항</h3>
-<p class="od-modal-lead">보내시기 전에 파일을 한 번만 확인해 주세요.</p>
-<section><h4>${esc(ORDER_INFO.title)}</h4>${list(ORDER_INFO.items)}</section>
-${pn ? `<section class="od-modal-spring"><h4>${esc(pn.title)}</h4>${list(pn.items)}</section>` : ""}
-${PRINT_NOTES.map((g) => `<section><h4>${esc(g.title)}</h4>${list(g.items)}</section>`).join("")}
-<p class="od-modal-end">${esc(PRINT_NO_REPRINT)}</p>
-<div class="od-modal-btn"><button type="button" class="btn" data-nm="close">돌아가기</button><button type="button" class="btn btn-accent" data-nm="go">확인했습니다 · 카톡 열기</button></div>
+<h3>주문은 주문서로 접수해 주세요</h3>
+<p class="od-modal-lead">카톡으로 바로 말씀하시면 빠지는 내용이 생겨 확인이 늦어집니다.<br>주문서에서 고르기만 하면 필요한 내용이 정리되어 카톡으로 그대로 보내집니다.</p>
+<ol class="nm-steps"><li><b>1</b>주문서에서 품목 · 크기 · 수량 고르기</li><li><b>2</b>'카톡으로 보내기' 누르고 붙여넣기</li><li><b>3</b>같은 채팅창에 PDF 파일 보내기</li></ol>
+<a class="btn btn-accent nm-go" href="${orderUrl}">주문서 작성하기 →</a>
+<button type="button" class="nm-ask" data-nm="ask">주문이 아닌 단순 문의만 할게요 (카톡 열기)</button>
+<button type="button" class="nm-x" data-nm="close" aria-label="닫기">×</button>
 </div>`;
   const close = () => {
     box.remove();
@@ -34,7 +33,7 @@ ${PRINT_NOTES.map((g) => `<section><h4>${esc(g.title)}</h4>${list(g.items)}</sec
   box.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     if (t === box || t.closest('[data-nm="close"]')) close();
-    else if (t.closest('[data-nm="go"]')) {
+    else if (t.closest('[data-nm="ask"]')) {
       window.open(href, "_blank", "noopener");
       close();
     }
@@ -42,7 +41,7 @@ ${PRINT_NOTES.map((g) => `<section><h4>${esc(g.title)}</h4>${list(g.items)}</sec
   document.body.appendChild(box);
   document.body.style.overflow = "hidden";
   window.addEventListener("keydown", onKey);
-  box.querySelector<HTMLButtonElement>('[data-nm="go"]')?.focus();
+  box.querySelector<HTMLAnchorElement>(".nm-go")?.focus();
 }
 
 document.addEventListener(
@@ -50,12 +49,11 @@ document.addEventListener(
   (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
     const a = (e.target as HTMLElement).closest?.("a[href]") as HTMLAnchorElement | null;
-    if (!a || a.closest(".dc-panel, .od-modal")) return;
+    if (!a || a.closest(".od-modal")) return;
     const href = a.getAttribute("href") ?? "";
-    const kind = href === CONTACT.kakao ? "kakao" : null;
-    if (!kind) return;
+    if (href !== CONTACT.kakao) return;
     e.preventDefault();
-    open(href, kind);
+    open(href);
   },
   true,
 );
