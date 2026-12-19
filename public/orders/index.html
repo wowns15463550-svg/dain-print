@@ -547,7 +547,7 @@ function cjXlsx(){
   var d=doc(),el=d.createElement("a");el.href=URL.createObjectURL(makeXlsx(rows));
   el.download="DeliveryList"+today+"_다인.xlsx";d.body.appendChild(el);el.click();el.remove();
   setTimeout(function(){URL.revokeObjectURL(el.href)},3000);
-  try{(pipWin||window).navigator.clipboard.writeText("인쇄물")}catch(e){}
+  try{(pipWin||window).navigator.clipboard.writeText("인쇄물").catch(function(){})}catch(e){}
   toast("송장 엑셀 "+a.length+"건 받았어요 · CJ 화면 '품목상세명'에 붙여넣기(인쇄물 복사됨)"+(miss?" · 주소 없는 "+miss+"건 확인!":""));
 }
 // ── 주소 찾기 (다음 우편번호)
