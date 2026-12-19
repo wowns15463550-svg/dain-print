@@ -334,6 +334,23 @@ svg.ki.big{width:30px;height:30px;stroke-width:1.7}
   .bulk .selall{flex:0 0 auto}
   .kc{padding:2px 6px 2px 5px;margin-right:6px}
 }
+
+/* 2.2 · CJ 송장 버튼·눌러서 복사·잘 보이는 머리 */
+.grp{padding:10px 12px;color:#fff!important}
+.grp.p{background:var(--kp)}.grp.q{background:var(--kq)}.grp.v{background:var(--kv)}.grp.d{background:#475569}
+.grp svg.ki{color:#fff}
+.grp .gc{margin-left:8px;background:rgba(255,255,255,.25);color:#fff!important;font-size:13px!important;font-weight:800!important}
+.cjbtn{margin-left:auto;display:inline-flex;align-items:center;gap:8px;background:#fff;color:#111827;border:0;border-radius:8px;padding:8px 14px 8px 8px;font-size:14px;font-weight:800;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.cjbtn:hover{background:#fff7ed;filter:none}
+.cjbtn em{font-style:normal;font-weight:700;color:#e8710a}
+.cjm{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:30px;height:24px;border-radius:5px;background:#111827;color:#fff;font-size:12.5px;font-weight:900;letter-spacing:-.02em}
+td.cpy{cursor:copy;position:relative;transition:background .12s}
+td.cpy:hover{background:#fff7d6!important;box-shadow:inset 0 0 0 2px #f2b705}
+td.cpy:hover:after{content:"누르면 복사";position:absolute;right:6px;top:4px;font-size:11px;font-weight:700;color:#8a6100;background:#ffe9a3;border-radius:4px;padding:0 5px}
+td.cpy.cpd{background:#dcfce7!important;box-shadow:inset 0 0 0 2px #16a34a}
+td.cpy.cpd:after{content:"복사됨 ✓";position:absolute;right:6px;top:4px;font-size:11px;font-weight:800;color:#fff;background:#16a34a;border-radius:4px;padding:0 5px}
+@media(max-width:700px){.cjbtn{padding:6px 10px 6px 6px;font-size:12.5px}.cjbtn em{display:none}td.cpy:hover:after{display:none}}
+@media print{td.cpy:after{display:none!important}}
 </style>
 </head>
 <body>
@@ -514,10 +531,10 @@ function slipHtml(x){
   var s=parseSlip(x.raw),r=rc(x),rk=x.kind==="p"?"택배":x.kind==="q"?"퀵":"방문";
   var cg='<colgroup><col style="width:62px"><col><col><col><col></colgroup>';
   var h='<div class="slip"><table class="tb"><colgroup><col style="width:62px"><col><col style="width:62px"><col></colgroup>'
-    +'<tr><th>성함</th><td class="nm">'+esc(x.name)+'</td><th>연락처</th><td class="ph">'+esc(x.phone)+'</td></tr>'
+    +'<tr><th>성함</th><td class="nm cpy" data-a="cn" title="눌러서 복사">'+esc(x.name)+'</td><th>연락처</th><td class="ph cpy" data-a="cp" title="눌러서 복사">'+esc(x.phone)+'</td></tr>'
     +'<tr><th>받는 방법</th><td>'+ic(rk)+'<b>'+rk+'</b></td><th>날짜</th><td><b>'+esc(x.date||"미정")+'</b>'+(x.rush?' <span class="tag">당일</span>':'')+'</td></tr>';
   if(x.kind!=="v"&&(r.a||r.z)){
-    h+='<tr><th>주소</th><td colspan="3"><b>'+esc(r.a)+'</b>'+(r.z?'<small>우편번호 '+esc(r.z)+'</small>':'<small class="bad">우편번호 없음</small>')
+    h+='<tr><th>주소</th><td colspan="3" class="cpy" data-a="ca" title="눌러서 복사"><b>'+esc(r.a)+'</b>'+(r.z?'<small>우편번호 '+esc(r.z)+'</small>':'<small class="bad">우편번호 없음</small>')
       +((r.n!==x.name||r.p!==x.phone)?'<small>받는 분 '+esc(r.n)+' · '+esc(r.p)+'</small>':'')+(r.m?'<small>배송 메모 '+esc(r.m)+'</small>':'')+'</td></tr>';
   }
   h+='</table>';
@@ -610,12 +627,10 @@ function cardHtml(x,k){
 function detHtml(x){
   return '<div class="det">'
     +'<div class="copyrow">'
-    +(x.addr?'<button data-a="ca">주소 복사</button>':'')
-    +'<button data-a="cp">번호 복사</button>'
     +'<button data-a="dn" class="'+(x.done?"g":"ok")+'">'+(x.done?"되돌리기":"완료 처리")+'</button></div>'
     +slipHtml(x)
     +(x.kind==="p"?fixHtml(x):'')
-    +'<div class="copyrow"><button data-a="cl" class="g sm">이름·번호·주소 복사</button><button data-a="cr" class="g sm">주문 글 복사</button><button data-a="pr" class="g sm">인쇄</button><button data-a="rm" class="r sm">'+(x._sure&&Date.now()-x._sure<4000?"정말 삭제":"삭제")+'</button></div>'
+    +'<div class="copyrow"><button data-a="cr" class="g sm">주문 글 복사</button><button data-a="pr" class="g sm">인쇄</button><button data-a="rm" class="r sm">'+(x._sure&&Date.now()-x._sure<4000?"정말 삭제":"삭제")+'</button></div>'
     +'<details class="raw"><summary>주문 글 원문 보기</summary><pre>'+esc(x.raw)+'</pre></details>'
     +'</div>';
 }
@@ -636,11 +651,12 @@ function render(){
       var a=open.filter(function(x){return x.kind===k&&pass(x)}).sort(function(a,b){return a.sort.localeCompare(b.sort)||(dueTs(a)||9e15)-(dueTs(b)||9e15)||a.at-b.at});
       if(!a.length)return;
       var only=flt!=="all"&&k==="p";
-      h+='<div class="grp '+k+'">'+ki(k)+NAMES[k]+' <span class="gc">'+a.length+'건</span></div>';
+      var sn0=k==="p"?a.filter(function(x){return sel[x.id]}).length:0;
+      h+='<div class="grp '+k+'">'+ki(k)+NAMES[k]+' <span class="gc">'+a.length+'건</span>'+(k==="p"?'<button class="cjbtn" data-a="xl"><i class="cjm">CJ</i>송장 엑셀 다운로드 <em>'+(sn0||a.length)+'건'+(sn0?' 선택':'')+'</em></button>':'')+'</div>';
       if(k==="p"){
         var miss=a.filter(function(x){var r=rc(x);return!r.z||!r.a}).length;
         var sn=a.filter(function(x){return sel[x.id]}).length;
-        h+='<div class="bulk"><button class="g selall'+(sn===a.length?" on":"")+'" data-a="selall"><i></i>'+(sn===a.length?'전체 해제':'전체 선택')+'</button><button class="ok" data-a="xl">송장 엑셀 받기 ('+(sn||a.length)+'건'+(sn?' · 선택':'')+')</button><button class="g" data-a="dnall">'+(sn?'선택한 택배 완료 ('+sn+'건)':'보이는 택배 모두 완료')+'</button><div class="selinfo">'+(sn?'체크한 '+sn+'건만 송장 엑셀에 들어가요':'각 카드의 체크 칸을 누르면 그 주문만 골라 받을 수 있어요')+'</div>'+(miss?'<div class="note">주소·우편번호가 누락된 택배가 '+miss+'건 있습니다 (\'주소확인\' 표시 확인)</div>':'')+'</div>';
+        h+='<div class="bulk"><button class="g selall'+(sn===a.length?" on":"")+'" data-a="selall"><i></i>'+(sn===a.length?'전체 해제':'전체 선택')+'</button><button class="g" data-a="dnall">'+(sn?'선택한 택배 완료 ('+sn+'건)':'보이는 택배 모두 완료')+'</button><div class="selinfo">'+(sn?'체크한 '+sn+'건만 송장 엑셀에 들어가요 (오른쪽 위 CJ 버튼)':'각 카드의 체크 칸을 누르면 그 주문만 골라 받을 수 있어요')+'</div>'+(miss?'<div class="note">주소·우편번호가 누락된 택배가 '+miss+'건 있습니다 (\'주소확인\' 표시 확인)</div>':'')+'</div>';
       }
       a.forEach(function(x){h+=cardHtml(x,k)});
     });
@@ -780,6 +796,7 @@ function findAddr(card,x){
 }
 
 // ── 눌렀을 때
+function flash(el){el.classList.add("cpd");setTimeout(function(){el.classList.remove("cpd")},900)}
 function onClick(e){
   var t=e.target.closest("[data-t]");
   if(t){var v=t.getAttribute("data-t");if(v==="xls"){xlsx();return}view=v;openId=null;render();return}
@@ -798,8 +815,9 @@ function onClick(e){
   var a=b.getAttribute("data-a");
   if(a==="sel"){if(sel[x.id])delete sel[x.id];else sel[x.id]=1;render();return}
   if(a==="tg"){openId=openId===x.id?null:x.id;render();return}
-  if(a==="ca")copy(x.addr,"주소 복사됨");
-  if(a==="cp")copy(x.phone,"번호 복사됨");
+  if(a==="ca"){var ra=rc(x);copy(ra.a||x.addr,"주소 복사됨");flash(b);return}
+  if(a==="cp"){copy(x.phone,"번호 복사됨");flash(b);return}
+  if(a==="cn"){copy(x.name,"이름 복사됨");flash(b);return}
   if(a==="cl"){var r=rc(x);copy(r.n+"\n"+r.p+"\n"+(r.z?"("+r.z+") ":"")+r.a,"이름·번호·주소 복사됨")}
   if(a==="fa"){findAddr(c,x);return}
   if(a==="fs"){var f=fix[x.id]||(fix[x.id]={});c.querySelectorAll("[data-f]").forEach(function(i){f[i.getAttribute("data-f")]=i.value.trim()});saveFix();render();toast("저장했어요");return}
