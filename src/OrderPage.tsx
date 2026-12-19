@@ -1,5 +1,6 @@
 // 주문서 도우미 (/order/) — 손님이 사양을 고르면 주문 글이 자동으로 완성됩니다. 가격은 보여주지 않습니다.
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { sendOrder } from "./order-hook";
 import { createPortal } from "react-dom";
 import { Arrow, Ico } from "./App";
 import { Shell } from "./ServicePage";
@@ -688,6 +689,7 @@ export default function OrderView() {
   }, [items, quote, name, phone, due, sameDay, today, dueTime, recv, addr, memo]);
 
   const copy = async (tag: string) => {
+    if (tag === "kakao") sendOrder(text);
     try {
       await navigator.clipboard.writeText(text);
     } catch {

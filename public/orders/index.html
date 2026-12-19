@@ -72,8 +72,11 @@ details summary{cursor:pointer;color:#1e4bd2;font-weight:700}
 (function(){
 var KEY="dain-orders";
 function load(){try{return JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){return[]}}
-function save(a){try{localStorage.setItem(KEY,JSON.stringify(a))}catch(e){}}
-var data=load(), openId=null;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(local))}catch(e){}}
+var HOOK="";
+var local=load(), srv=[], data=local, openId=null, lastN=-1;
+function all(){return local.concat(srv)}
+function pin(){var p=localStorage.getItem("dain-pin");if(!p){p=prompt("비밀번호(PIN)를 입력하세요");if(p)localStorage.setItem("dain-pin",p)}return p||""}
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(function(){e.style.display="none"},1600)}
 function copy(t,msg){
@@ -100,6 +103,7 @@ function split(t){
   return out.map(function(a){return a.join("\n").trim()}).filter(Boolean);
 }
 function parse(raw){
+  raw=raw.replace(/^\s*📦📦📦[^\n]*\n+/,"");
   var lines=raw.split("\n"),h=lines[0]||"",m=h.match(/^\[(주문[^\]]*)\]\s*(.*?)\s*·\s*(.*)$/);
   var name=m?m[2]:"(이름 없음)",phone=m?m[3]:"";
   var l2=lines[1]||"";
@@ -118,15 +122,15 @@ function add(t){
   var arr=split(t),n=0,dup=0;
   if(!arr.length){toast("주문 글을 못 찾았어요 ([주문] 으로 시작해야 해요)");return}
   arr.forEach(function(r){
-    if(data.some(function(x){return x.raw===r})){dup++;return}
-    data.push(parse(r));n++;
+    if(all().some(function(x){return x.raw===r})){dup++;return}
+    local.push(parse(r));n++;
   });
-  save(data);render();
+  save();render();
   toast(n+"건 추가"+(dup?" · 중복 "+dup+"건 제외":""));
 }
 var NAMES={p:"📦 택배",q:"🛵 퀵",v:"🏪 방문 픽업"};
 function render(){
-  var open=data.filter(function(x){return!x.done});
+  data=all();var open=data.filter(function(x){return!x.done});
   function cnt(k){return open.filter(function(x){return x.kind===k}).length}
   $("sum").innerHTML='<div class="p"><b>'+cnt("p")+'</b>📦 택배</div><div class="q"><b>'+cnt("q")+'</b>🛵 퀵</div><div class="v"><b>'+cnt("v")+'</b>🏪 방문</div>';
   var h="";
@@ -163,8 +167,8 @@ $("list").addEventListener("click",function(e){
   if(a==="cp")copy(x.phone,"번호 복사됨");
   if(a==="cl")copy(x.name+"\n"+x.phone+"\n"+x.addr,"이름·번호·주소 복사됨");
   if(a==="cr")copy(x.raw,"주문 글 복사됨");
-  if(a==="dn"){x.done=!x.done;save(data);render();toast(x.done?"완료 처리":"되돌렸어요")}
-  if(a==="rm"&&confirm(x.name+" 주문을 삭제할까요?")){data=data.filter(function(d){return d!==x});save(data);render()}
+  if(a==="dn"){x.done=!x.done;if(x.srv)call("done",x.id,x.done?"1":"0");else save();render();toast(x.done?"완료 처리":"되돌렸어요")}
+  if(a==="rm"&&confirm(x.name+" 주문을 삭제할까요?")){if(x.srv){srv=srv.filter(function(d){return d!==x});call("del",x.id)}else{local=local.filter(function(d){return d!==x});save()}render()}
 });
 $("paste").onclick=function(){
   if(navigator.clipboard&&navigator.clipboard.readText){
@@ -172,12 +176,29 @@ $("paste").onclick=function(){
   }else{document.querySelector("details").open=true;$("ta").focus()}
 };
 $("addbtn").onclick=function(){add($("ta").value);$("ta").value=""};
-$("exp").onclick=function(){copy(JSON.stringify(data),"백업 복사됨")};
+$("exp").onclick=function(){copy(JSON.stringify(local),"백업 복사됨")};
 $("imp").onclick=function(){
   var t=prompt("백업 글을 붙여넣으세요");if(!t)return;
-  try{var a=JSON.parse(t);if(!Array.isArray(a))throw 0;a.forEach(function(r){if(!data.some(function(x){return x.id===r.id}))data.push(r)});save(data);render();toast("불러왔어요")}catch(e){toast("백업 글이 올바르지 않아요")}
+  try{var a=JSON.parse(t);if(!Array.isArray(a))throw 0;a.forEach(function(r){if(!local.some(function(x){return x.id===r.id}))local.push(r)});save();render();toast("불러왔어요")}catch(e){toast("백업 글이 올바르지 않아요")}
 };
-$("clr").onclick=function(){if(confirm("완료한 주문을 모두 지울까요?")){data=data.filter(function(x){return!x.done});save(data);render()}};
+$("clr").onclick=function(){if(confirm("완료한 주문을 모두 지울까요?")){local=local.filter(function(x){return!x.done});save();render()}};
+function call(act,id,v){
+  if(!HOOK)return;
+  fetch(HOOK+"?pin="+encodeURIComponent(pin())+"&act="+act+"&id="+encodeURIComponent(id)+(v!=null?"&v="+v:"")).catch(function(){});
+}
+function sync(){
+  if(!HOOK)return;
+  fetch(HOOK+"?pin="+encodeURIComponent(pin())).then(function(r){return r.json()}).then(function(j){
+    if(!j.ok){if(j.err==="pin"){localStorage.removeItem("dain-pin");toast("비밀번호가 달라요")}return}
+    srv=j.list.map(function(o){var x=parse(o.raw);x.id=o.id;x.srv=true;x.done=o.done;x.at=o.at;return x});
+    var n=srv.filter(function(x){return!x.done}).length;
+    if(lastN>=0&&n>lastN)toast("새 주문 "+(n-lastN)+"건 들어왔어요");
+    lastN=n;render();
+    var p=all().filter(function(x){return!x.done&&x.kind==="p"}).length;
+    document.title=(p?"(택배 "+p+") ":"")+"주문 정리 · 다인인쇄소";
+  }).catch(function(){});
+}
+if(HOOK){document.querySelector(".sub").textContent="손님이 카톡 보내기를 누르면 자동으로 들어와요. 택배·퀵·방문으로 정리돼요.";sync();setInterval(sync,30000);window.addEventListener("focus",sync)}
 render();
 })();
 </script>

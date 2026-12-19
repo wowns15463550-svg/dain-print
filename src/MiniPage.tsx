@@ -1,5 +1,6 @@
 // 포폴 극소량 (/portfolio/) — 1~4권 책 만드는 분들을 위한 정액 주문 코너. 사장님이 정한 가격을 그대로 보여줌.
 import { perfectPaused, PF_NOTE } from "./pause";
+import { sendOrder } from "./order-hook";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Ico } from "./App";
@@ -273,6 +274,7 @@ export default function MiniView() {
   }, [cover, name, phone, dueTime, dueTxt, recv, addr, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total]);
 
   const copy = async (tag: string) => {
+    if (tag === "kakao") sendOrder(text);
     try {
       await navigator.clipboard.writeText(text);
     } catch {
