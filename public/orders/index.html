@@ -399,7 +399,7 @@ function makeXlsx(rows){
     ["_rels/.rels",X+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
     ["xl/workbook.xml",X+'<workbook '+NS+' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Delivery" sheetId="1" r:id="rId1"/></sheets></workbook>'],
     ["xl/_rels/workbook.xml.rels",X+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>'],
-    ["xl/worksheets/sheet1.xml",X+'<worksheet '+NS+'><dimension ref="A1:'+colL(CJH.length-1)+rows.length+'"/><sheetData>'+sd+'</sheetData><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>'],
+    ["xl/worksheets/sheet1.xml",X+'<worksheet '+NS+'><dimension ref="A1:'+colL(CJH.length-1)+rows.length+'"/><cols>'+CJH.map(function(h,i){var w=[4,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6][i];return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+({0:6,2:16,3:12,6:12,7:12,8:12,9:19,10:30,11:26,12:36,22:8,24:10,25:15,26:10,27:15,28:9,29:44,30:20}[i]||12)+'" customWidth="1"/>'}).join("")+'</cols><sheetData>'+sd+'</sheetData><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>'],
     ["xl/styles.xml",STYLES],
     ["xl/sharedStrings.xml",X+'<sst '+NS+' count="'+sst.length+'" uniqueCount="'+sst.length+'">'+sst.map(function(v){return '<si><t xml:space="preserve">'+xesc(v)+'</t></si>'}).join("")+'</sst>']
   ]);
@@ -413,12 +413,14 @@ function cjXlsx(){
   a.forEach(function(x,i){
     var r=rc(x),s=parseSlip(x.raw),it=s.items[0]||{title:x.title,rows:[]};
     if(!r.z||!r.a)miss++;
-    var title="인쇄 · "+it.title.replace(/^[①-⑩]\s*/,"")+(s.items.length>1?" 외 "+(s.items.length-1)+"건":"");
-    var opt=it.rows.map(function(q){return q[0]+" "+q[1].replace(/★/g,"")}).join(", ");
+    var nm=it.title.replace(/^[①-⑩]\s*/,"").replace(/\s*\(.*?\)\s*/g,"");
+    var title="인쇄물 - "+nm+(s.items.length>1?" 외 "+(s.items.length-1)+"건":"");
+    var pick=[];it.rows.forEach(function(q){if(/^(크기|페이지|권수|수량|부수)$/.test(q[0]))pick.push(q[1].replace(/★/g,"").replace(/\s*\(.*?\)/g,""))});
+    var opt=pick.join(" / ");
     var qty=1;it.rows.forEach(function(q){if(/^(권수|수량|부수)$/.test(q[0])){var m=q[1].match(/\d+/);if(m)qty=+m[0]}});
     var row=[];for(var c=0;c<CJH.length;c++)row.push("");
     row[0]=String(i+1);row[2]="D"+today.replace(/-/g,"")+("0"+(i+1)).slice(-2);row[3]="CJ 대한통운";
-    row[7]=today;row[9]=dtime(x.at||now);row[10]=title;row[11]=opt;row[12]=title+", "+opt;row[15]=title+","+opt;
+    row[6]=today;row[7]=today;row[8]=today;row[9]=today+" 09:00:00";row[10]=title;row[11]=opt||"-";row[12]=title+(opt?", "+opt:"");row[15]=title+(opt?","+opt:"");
     row[22]=String(qty);row[24]=x.name;row[25]=x.phone;row[26]=r.n;row[27]=r.p;row[28]=r.z;row[29]=r.a;row[30]=r.m;
     rows.push(row);
   });
