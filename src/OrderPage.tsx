@@ -1,6 +1,7 @@
 // 주문서 도우미 (/order/) — 손님이 사양을 고르면 주문 글이 자동으로 완성됩니다. 가격은 보여주지 않습니다.
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { sendOrder } from "./order-hook";
+import { AddrInput } from "./AddrInput";
 import { createPortal } from "react-dom";
 import { Arrow, Ico } from "./App";
 import { Shell } from "./ServicePage";
@@ -565,6 +566,8 @@ export default function OrderView() {
   const [dueTime, setDueTime] = useState("상관없음");
   const [recv, setRecv] = useState("방문 픽업");
   const [addr, setAddr] = useState("");
+  const [addr2, setAddr2] = useState("");
+  const [rcv, setRcv] = useState("");
   const [memo, setMemo] = useState("");
   const [copied, setCopied] = useState("");
   const [ask, setAsk] = useState<"" | "kakao">("");
@@ -660,7 +663,8 @@ export default function OrderView() {
     if (recv.startsWith("택배")) L.push("📦📦📦 택배 발송 📦📦📦", "");
     L.push(`[주문] ${name || "성함"} · ${phone || "연락처"}`);
     L.push(`${sameDay ? "★당일★ " : ""}${when} · ${recv.startsWith("택배") ? "📦★택배 발송★" : recv.replace(/ \(.*\)$/, "")}`);
-    if (recv !== "방문 픽업" && addr.trim()) L.push(`주소: ${addr.trim()}`);
+    if (recv !== "방문 픽업" && (addr.trim() || addr2.trim())) L.push(`주소: ${[addr.trim(), addr2.trim()].filter(Boolean).join(" ")}`);
+    if (recv !== "방문 픽업" && rcv.trim()) L.push(`받는 분: ${rcv.trim()}`);
     if (quote.any) {
       L.push("", `💰 예상 금액 : ${won(quote.total)}${quote.allKnown ? "" : " (금액이 나온 품목만)"}`);
       L.push("   (현금가 기준 · 카드 결제 시 부가세 10% 별도)");
@@ -686,7 +690,7 @@ export default function OrderView() {
       if (pr && pr.amount != null && items.length > 1) L.push(`금액 : ${won(pr.amount)}`);
     });
     return L.join("\n");
-  }, [items, quote, name, phone, due, sameDay, today, dueTime, recv, addr, memo]);
+  }, [items, quote, name, phone, due, sameDay, today, dueTime, recv, addr, addr2, rcv, memo]);
 
   const copy = async (tag: string) => {
     if (tag === "kakao") sendOrder(text);
@@ -925,7 +929,7 @@ export default function OrderView() {
                 <span className="od-lab">받는 방법</span>
                 <PicRow big label="받는 방법" value={recv} onPick={setRecv} items={["방문 픽업", "택배 (CJ대한통운)", "퀵 (서울 근교)"].map((o) => ({ key: o, label: PIC_LABEL[o] ?? o, img: RECV_IMG[o], off: late && sameDay && o.startsWith("택배"), sub: late && sameDay && o.startsWith("택배") ? "당일 마감" : undefined }))} />
                 {recv !== "방문 픽업" ? (
-                  <input className="od-in" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="받으실 주소 · 받는 분 · 연락처" />
+                  <AddrInput addr={addr} setAddr={setAddr} addr2={addr2} setAddr2={setAddr2} rcv={rcv} setRcv={setRcv} />
                 ) : (
                   <div className="od-shop">
                     <img src="/assets/shop-front.webp" alt="다인인쇄소(다인시스템) 매장 외관 — 파란 다인시스템 간판" width={84} height={112} loading="lazy" />

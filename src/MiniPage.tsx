@@ -1,6 +1,7 @@
 // 포폴 극소량 (/portfolio/) — 1~4권 책 만드는 분들을 위한 정액 주문 코너. 사장님이 정한 가격을 그대로 보여줌.
 import { perfectPaused, PF_NOTE } from "./pause";
 import { sendOrder } from "./order-hook";
+import { AddrInput } from "./AddrInput";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Ico } from "./App";
@@ -187,6 +188,8 @@ export default function MiniView() {
   const [side, setSide] = useState("양면");
   const [recv, setRecv] = useState("방문 픽업");
   const [addr, setAddr] = useState("");
+  const [addr2, setAddr2] = useState("");
+  const [rcv, setRcv] = useState("");
   const [dueTime, setDueTime] = useState("상관없음");
   const [dueTxt, setDueTxt] = useState("");
   const [name, setName] = useState("");
@@ -241,7 +244,8 @@ export default function MiniView() {
     if (recv.startsWith("택배")) L.push("📦📦📦 택배 발송 📦📦📦", "");
     L.push(`[주문·당일 포폴 극소량] ${name || "성함"} · ${phone || "연락처"}`);
     L.push(`★당일 포폴★ · ${(dueTxt.trim() || dueTime) === "상관없음" ? "받는 시간 상관없음" : (dueTxt.trim() || dueTime) + " 까지"} · ${star(recv.startsWith("택배"), recvName)}`);
-    if (recv !== "방문 픽업" && addr.trim()) L.push(`주소: ${addr.trim()}`);
+    if (recv !== "방문 픽업" && (addr.trim() || addr2.trim())) L.push(`주소: ${[addr.trim(), addr2.trim()].filter(Boolean).join(" ")}`);
+    if (recv !== "방문 픽업" && rcv.trim()) L.push(`받는 분: ${rcv.trim()}`);
     const sp: string[] = ["당일 포폴 (극소량) — 11시 전 접수 기준"];
     if (recv.startsWith("택배")) sp.push("📦★택배 발송★ — 당일 출고 어려울 수 있음");
     if (size === "별사이즈") sp.push(`★별사이즈 ${starW}×${starH}mm (가로×세로)`);
@@ -271,7 +275,7 @@ export default function MiniView() {
     if (recv.startsWith("택배")) L.push(`택배비 : ${won(PARCEL_FEE)} 포함`);
     L.push(`금액 : ${won(price.total)} (현금가 기준 · 카드결제 시 부가세 10% 별도)`);
     return L.join("\n");
-  }, [cover, name, phone, dueTime, dueTxt, recv, addr, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total]);
+  }, [cover, name, phone, dueTime, dueTxt, recv, addr, addr2, rcv, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total]);
 
   const copy = async (tag: string) => {
     if (tag === "kakao") sendOrder(text);
@@ -437,7 +441,7 @@ export default function MiniView() {
               <div className="od-field">
                 <span className="od-lab">받는 방법</span>
                 <PicRow big label="받는 방법" value={recv} onPick={setRecv} items={["방문 픽업", "택배 (CJ대한통운)", "퀵 (서울 근교)"].map((o) => ({ key: o, label: PIC_LABEL[o] ?? o, img: RECV_IMG[o], off: late && o.startsWith("택배"), sub: late && o.startsWith("택배") ? "당일 마감" : undefined }))} />
-                {recv !== "방문 픽업" && <input className="od-in" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="받으실 주소 · 받는 분 · 연락처" />}
+                {recv !== "방문 픽업" && <AddrInput addr={addr} setAddr={setAddr} addr2={addr2} setAddr2={setAddr2} rcv={rcv} setRcv={setRcv} />}
                 {recv.startsWith("택배") && (
                   <p className="mi-parcel">
                     <b>택배는 당일 출고가 어려울 수 있어요.</b> 택배비 {won(PARCEL_FEE)}이 더해지고, 발송 후 1~2일(하루 더 걸릴 수 있어요)이라 급하면 <b>퀵</b>을 권해요.

@@ -1543,3 +1543,10 @@ html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) body:has(.hero
 .od-paste-pdf{margin:14px 0 0;padding:10px 12px;border-radius:10px;background:#f3f4f6;font-size:14px;font-weight:700}
 .od-paste .od-modal-btn{justify-content:center}
 .od-paste .btn{text-decoration:none}
+
+/* 주소 찾기 (택배·퀵) */
+.od-addr{display:grid;gap:8px;margin-top:10px}
+.od-addr-row{display:flex;gap:8px}
+.od-addr-row .od-in{flex:1;min-width:0}
+.od-find{flex:none;min-height:46px;padding:0 18px;border:0;background:#0E1830;color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;border-radius:0;white-space:nowrap}
+.od-find:hover{background:#1E4BD2}
