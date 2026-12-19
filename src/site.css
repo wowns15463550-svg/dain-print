@@ -1550,3 +1550,4 @@ html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) body:has(.hero
 .od-addr-row .od-in{flex:1;min-width:0}
 .od-find{flex:none;min-height:46px;padding:0 18px;border:0;background:#0E1830;color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;border-radius:0;white-space:nowrap}
 .od-find:hover{background:#1E4BD2}
+.od-addr-ro{cursor:pointer;background:#F4F5F7}

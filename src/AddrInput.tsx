@@ -51,18 +51,18 @@ export function AddrInput({ addr, setAddr, addr2, setAddr2, rcv, setRcv }: { add
     setErr("");
     searchAddress(
       (r) => setAddr(`(${r.zip}) ${r.addr}`),
-      () => setErr("주소 검색을 열지 못했어요. 주소를 직접 적어 주세요."),
+      () => setErr("주소 검색을 열지 못했어요. 인터넷을 확인하고 주소 찾기를 다시 눌러 주세요."),
     );
   };
   return (
     <div className="od-addr">
       <div className="od-addr-row">
-        <input className="od-in" value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="주소 찾기를 눌러 검색하세요 (예: 마른내로4길 27)" aria-label="주소" />
+        <input className="od-in od-addr-ro" value={addr} readOnly onClick={find} onFocus={(e) => { if (!addr) { e.currentTarget.blur(); find(); } }} placeholder="주소 찾기를 눌러 검색하세요 (예: 마른내로4길 27)" aria-label="주소 (주소 찾기로만 입력)" />
         <button type="button" className="od-find" onClick={find}>
           주소 찾기
         </button>
       </div>
-      <input className="od-in" value={addr2} onChange={(e) => setAddr2(e.target.value)} placeholder="상세주소 (동 · 호수 · 층 등)" aria-label="상세주소" />
+      <input className="od-in" value={addr2} onChange={(e) => setAddr2(e.target.value)} disabled={!addr} placeholder={addr ? "상세주소 (동 · 호수 · 층 등)" : "먼저 주소 찾기를 눌러 주세요"} aria-label="상세주소" />
       <input className="od-in" value={rcv} onChange={(e) => setRcv(e.target.value)} placeholder="받는 분 · 연락처 (주문하시는 분과 다를 때만)" aria-label="받는 분 · 연락처" />
       {err && <small className="od-hint">{err}</small>}
     </div>
