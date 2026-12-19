@@ -24,8 +24,8 @@ const TOTAL: Record<string, [number, number, number, number]> = {
   perfect: [30000, 40000, 50000, 60000],
   saddle: [25000, 30000, 35000, 40000],
   spring: [25000, 30000, 35000, 40000],
-  springFull: [30000, 40000, 50000, 60000],
 };
+const EXTRA_SPRING_FULL = 3000; // 스프링 모조 100g(풀페이지)로 바꿀 때 권당
 const EXTRA_STAR = 3000; // 무선 별사이즈 (한 번만)
 const EXTRA_PAPER_MID = 3000; // 무선 내지: 스노우 100g · 120g (한 번만)
 const EXTRA_PAPER = 5000; // 무선 내지: 그 밖의 종이 (한 번만)
@@ -47,7 +47,6 @@ const PERFECT_RDV160 = "랑데뷰 160g";
 const PERFECT_CHANGE = [...PERFECT_MID, ...PERFECT_OTHER, PERFECT_RDV160];
 const SADDLE_ALL = ["스노우 100g", "스노우 120g", "모조 150g", "스노우 150g", "스노우 200g", "스노우 250g", "랑데뷰 130g", "랑데뷰 160g", "랑데뷰 190g"];
 const SADDLE_LONG = ["스노우 100g", "스노우 120g"];
-const SPRING_FULL = ["스노우 100g", "스노우 120g"];
 const PARCEL_FEE = 3500;
 
 const qtyArt = (n: number): ReactNode => (
@@ -86,6 +85,7 @@ export function miniCheck(v: MiniIn): { errs: string[]; star: boolean } {
     if (v.pages > SADDLE_MAX) errs.push(`중철은 최대 ${SADDLE_MAX}쪽까지 가능해요.`);
     if (v.pages > SADDLE_PAPER_LIMIT && v.paper !== BASE_PAPER && !SADDLE_LONG.includes(v.paper)) errs.push(`${SADDLE_PAPER_LIMIT}쪽을 넘으면 모조 100g · 스노우 100g · 120g만 가능해요.`);
   } else {
+    if (v.kind === "spring" && v.size !== "A4") errs.push("스프링은 A4만 가능해요.");
     if (v.pages < 1) errs.push("쪽수를 적어 주세요.");
     if (v.pages > PAGE_MAX) errs.push(`${v.kind === "perfect" ? "무선제본" : "스프링"}은 ${PAGE_MAX}쪽 이하만 이 코너에서 가능해요.`);
   }
@@ -106,10 +106,10 @@ export function miniCheck(v: MiniIn): { errs: string[]; star: boolean } {
 export function miniPrice(v: MiniIn): { rows: [string, number][]; total: number; unit: number } {
   const i = Math.min(4, Math.max(1, v.qty)) - 1;
   const rows: [string, number][] = [];
-  const key = v.kind === "spring" && v.full ? "springFull" : v.kind;
-  const sum = TOTAL[key][i];
+  const sum = TOTAL[v.kind][i];
   const unit = Math.round(sum / v.qty);
-  rows.push([`${KINDS.find((k) => k.id === v.kind)!.name}${v.kind === "spring" && v.full ? " (풀페이지)" : ""} ${v.qty}권`, sum]);
+  rows.push([`${KINDS.find((k) => k.id === v.kind)!.name}${v.qty}권`, sum]);
+  if (v.kind === "spring" && v.full) rows.push([`모조 100g로 변경 ${won(EXTRA_SPRING_FULL)} × ${v.qty}권`, EXTRA_SPRING_FULL * v.qty]);
   if (v.kind !== "saddle" && v.pages >= overFrom(v.side || "양면")) rows.push([`${overFrom(v.side || "양면")}쪽 이상 ${won(OVER100[i])} × ${v.qty}권`, OVER100[i] * v.qty]);
   if (v.kind === "perfect") {
     if (v.cover === "양면") rows.push(["표지 양면 (권수 상관없이 한 번)", EXTRA_COVER2]);
@@ -124,7 +124,7 @@ export function miniPrice(v: MiniIn): { rows: [string, number][]; total: number;
 }
 
 // 기본 종이 하나 + "다른 종이"에서 고르는 목록
-const otherPapers = (v: { kind: Kind; pages: number }) => (v.kind === "perfect" ? PERFECT_CHANGE : v.kind === "saddle" ? (v.pages > SADDLE_PAPER_LIMIT ? SADDLE_LONG : SADDLE_ALL) : SPRING_FULL);
+const otherPapers = (v: { kind: Kind; pages: number }) => (v.kind === "perfect" ? PERFECT_CHANGE : v.kind === "saddle" ? (v.pages > SADDLE_PAPER_LIMIT ? SADDLE_LONG : SADDLE_ALL) : []);
 const defPaper = (k: Kind, full = false) => (k === "spring" && !full ? "복사용지 80g" : BASE_PAPER);
 
 export function MiniRoot() {
@@ -215,6 +215,7 @@ export default function MiniView() {
     setKind(k);
     setFull(false);
     setPaper(defPaper(k));
+    if (k === "spring") setSize("A4");
     if (k === "spring") setPages((p) => Math.min(Math.max(p, 1), PAGE_MAX));
     if (k === "saddle") setPages((p) => Math.min(SADDLE_MAX, Math.max(8, Math.round(p / 4) * 4)));
     if (k !== "perfect" && size === "별사이즈") setSize("A5");
@@ -249,9 +250,9 @@ export default function MiniView() {
     const sp: string[] = ["당일 포폴 (극소량) — 11시 전 접수 기준"];
     if (recv.startsWith("택배")) sp.push("📦★택배 발송★ — 당일 출고 어려울 수 있음");
     if (size === "별사이즈") sp.push(`★별사이즈 ${starW}×${starH}mm (가로×세로)`);
-    if (kind === "spring" && full) sp.push("★스프링 풀페이지");
+    if (kind === "spring" && full) sp.push("★스프링 모조 100g (풀페이지)");
     if (kind === "perfect" && cover === "양면") sp.push("★무선 표지 양면");
-    if (kind !== "spring" || full) if (changed) sp.push(`★내지 종이 변경: ${paper}`);
+    if (kind !== "spring") if (changed) sp.push(`★내지 종이 변경: ${paper}`);
     if (kind !== "saddle" && side === "단면") sp.push("★내지 단면");
     if (kind !== "saddle" && pages >= overFrom(side)) sp.push(`${pages}쪽 (${overFrom(side)}쪽 이상)`);
     if (kind === "saddle" && pages > SADDLE_SPLIT) sp.push(`중철 ${SADDLE_SPLIT}쪽 초과 (${pages}쪽)`);
@@ -261,7 +262,7 @@ export default function MiniView() {
     const kn = KINDS.find((k) => k.id === kind)!.name;
     L.push("", "━━━━━━━━━━", `${kn} (포폴 극소량)`);
     L.push(`크기 : ${size === "별사이즈" ? `★별사이즈 ${starW}×${starH}mm` : `${size} (${SIZE_MM[size]})`}`);
-    const paperTxt = star(changed && (kind !== "spring" || full), paper);
+    const paperTxt = star(kind === "spring" ? full : changed, paper);
     if (kind === "perfect") {
       L.push(`내지 : ${paperTxt} · ${star(side === "단면", side)} · ${color}`, `표지 : 스노우지 250g · ${cover === "양면" ? "★양면" : "단면"} · 무광코팅`, `페이지 : ${pages}p`);
       L.push("파일 : 표지 따로 · 내지 따로 (내지 1쪽은 표지 넘겼을 때 오른쪽부터)");
@@ -351,7 +352,7 @@ export default function MiniView() {
                   label="크기"
                   value={size}
                   onPick={setSize}
-                  items={[...SIZES, ...(kind === "perfect" ? ["별사이즈"] : [])].map((o) => ({ key: o, label: o, sub: o === "별사이즈" ? "직접 입력" : SIZE_MM[o], art: artOf("size", o, SIZES) }))}
+                  items={[...(kind === "spring" ? ["A4"] : SIZES), ...(kind === "perfect" ? ["별사이즈"] : [])].map((o) => ({ key: o, label: o, sub: o === "별사이즈" ? "직접 입력" : SIZE_MM[o], art: artOf("size", o, SIZES) }))}
                 />
                 {size === "별사이즈" && (
                   <div className="mi-star">
@@ -383,7 +384,7 @@ export default function MiniView() {
               </div>
               <div className="od-field">
                 <span className="od-lab">권수</span>
-                <PicRow label="권수" value={String(qty)} onPick={(k) => setQty(Number(k))} items={[1, 2, 3, 4].map((n) => ({ key: String(n), label: `${n}권`, sub: won(TOTAL[kind === "spring" && full ? "springFull" : kind][n - 1]) + " (합계)", art: qtyArt(n) }))} />
+                <PicRow label="권수" value={String(qty)} onPick={(k) => setQty(Number(k))} items={[1, 2, 3, 4].map((n) => ({ key: String(n), label: `${n}권`, sub: won(TOTAL[kind][n - 1] + (kind === "spring" && full ? EXTRA_SPRING_FULL * n : 0)) + " (합계)", art: qtyArt(n) }))} />
               </div>
             </div>
 
@@ -410,11 +411,11 @@ export default function MiniView() {
               {kind === "spring" && (
                 <div className="od-field">
                   <span className="od-lab">내지 방식</span>
-                  <Chips label="스프링 방식" value={full ? "full" : "basic"} onPick={(k) => pickFull(k === "full")} opts={[{ k: "basic", t: "기본", s: "복사용지 80g" }, { k: "full", t: "풀페이지", s: "용지 선택" }]} />
-                  <small className="od-hint">기본(복사용지)은 전체적으로 흰 여백이 생겨요. 가장자리까지 꽉 찬 풀페이지가 필요하면 풀페이지를 골라 주세요.</small>
+                  <Chips label="스프링 방식" value={full ? "full" : "basic"} onPick={(k) => pickFull(k === "full")} opts={[{ k: "basic", t: "복사용지 80g", s: "기본 · 추가금 없음" }, { k: "full", t: "모조 100g", s: "권당 +3,000원" }]} />
+                  <small className="od-hint">스프링은 A4만 가능하고, 표지와 내지 모두 같은 종이로 들어가요. 기본(복사용지)은 전체적으로 흰 여백이 생겨요. 가장자리까지 꽉 찬 풀페이지가 필요하면 모조 100g를 골라 주세요(권당 3,000원 추가).</small>
                 </div>
               )}
-              {(kind !== "spring" || full) && (
+              {kind !== "spring" && (
                 <div className="od-field">
                   <span className="od-lab">{kind === "perfect" ? "내지 종이" : "종이 (표지·내지 같게)"}</span>
                   <PaperSelect base={BASE_PAPER} others={others} value={paper} onPick={setPaper} />
