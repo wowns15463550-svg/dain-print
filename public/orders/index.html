@@ -73,7 +73,7 @@ details summary{cursor:pointer;color:#1e4bd2;font-weight:700}
 var KEY="dain-orders";
 function load(){try{return JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){return[]}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(local))}catch(e){}}
-var HOOK="";
+var HOOK="https://script.google.com/macros/s/AKfycbx-diyRU_DdHyVuNf_ZY3VYT_uXtoI2e1EjLlDBN7iJ44rq7xR2dGeIKrUGJrdWxYX3tw/exec";
 var local=load(), srv=[], data=local, openId=null, lastN=-1;
 function all(){return local.concat(srv)}
 function pin(){var p=localStorage.getItem("dain-pin");if(!p){p=prompt("비밀번호(PIN)를 입력하세요");if(p)localStorage.setItem("dain-pin",p)}return p||""}
