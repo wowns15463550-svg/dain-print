@@ -539,18 +539,16 @@ function cjXlsx(){
     var opt=pick.join(" / ");
     var qty=1;it.rows.forEach(function(q){if(/^(권수|수량|부수)$/.test(q[0])){var m=q[1].match(/\d+/);if(m)qty=+m[0]}});
     var row=[];for(var c=0;c<CJH.length;c++)row.push("");
-    row[0]=String(i+1);row[2]="D"+today.replace(/-/g,"")+("0"+(i+1)).slice(-2);row[3]="CJ 대한통운";
-    row[6]=today;row[7]=today;row[8]=today;row[9]=today+" 09:00:00";row[10]=title;row[11]=opt||"-";row[12]=title+(opt?", "+opt:"");row[15]=title+(opt?","+opt:"");
-    var amt=+(String(x.amt||"").replace(/[^\d]/g,""))||0;
-    row[5]="분리배송불가";row[13]=String(100000+i);row[14]=String(200000+i);row[18]=String(amt);row[19]="무료";row[20]="0";row[21]="0";row[23]=String(amt?Math.round(amt/qty):0);row[38]="홈페이지";row[39]="판매자 배송";
-    var det=title+(opt?" / "+opt:"");row[16]=det;row[17]=det;row[31]=det;row[37]=det;
-    row[22]=String(qty);row[24]=x.name;row[25]=x.phone;row[26]=r.n;row[27]=r.p;row[28]=r.z;row[29]=r.a;row[30]=r.m;
+    // CJ LAYOUT(쿠팡택배송장) 연결 칸만 채움: K 품목명 · L 내품명 · W 내품수량 · AA 받는분성명 · AB 전화 · AD 주소 · AE 배송메세지1 (AC 우편번호는 참고용)
+    row[0]=String(i+1);row[10]=title;row[11]=opt||"-";row[22]=String(qty);
+    row[26]=r.n;row[27]=r.p;row[28]=r.z;row[29]=r.a;row[30]=r.m;
     rows.push(row);
   });
   var d=doc(),el=d.createElement("a");el.href=URL.createObjectURL(makeXlsx(rows));
   el.download="DeliveryList"+today+"_다인.xlsx";d.body.appendChild(el);el.click();el.remove();
   setTimeout(function(){URL.revokeObjectURL(el.href)},3000);
-  toast("송장 엑셀 "+a.length+"건 받았어요"+(miss?" · 주소·우편번호 없는 "+miss+"건 확인!":""));
+  try{(pipWin||window).navigator.clipboard.writeText("인쇄물")}catch(e){}
+  toast("송장 엑셀 "+a.length+"건 받았어요 · CJ 화면 '품목상세명'에 붙여넣기(인쇄물 복사됨)"+(miss?" · 주소 없는 "+miss+"건 확인!":""));
 }
 // ── 주소 찾기 (다음 우편번호)
 function findAddr(card,x){
