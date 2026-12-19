@@ -441,7 +441,6 @@ export default function MiniView() {
               <div className="od-field">
                 <span className="od-lab">받는 방법</span>
                 <PicRow big label="받는 방법" value={recv} onPick={setRecv} items={["방문 픽업", "택배 (CJ대한통운)", "퀵 (서울 근교)"].map((o) => ({ key: o, label: PIC_LABEL[o] ?? o, img: RECV_IMG[o], off: late && o.startsWith("택배"), sub: late && o.startsWith("택배") ? "당일 마감" : undefined }))} />
-                {recv !== "방문 픽업" && <AddrInput addr={addr} setAddr={setAddr} addr2={addr2} setAddr2={setAddr2} rcv={rcv} setRcv={setRcv} />}
                 {recv.startsWith("택배") && (
                   <p className="mi-parcel">
                     <b>택배는 당일 출고가 어려울 수 있어요.</b> 택배비 {won(PARCEL_FEE)}이 더해지고, 발송 후 1~2일(하루 더 걸릴 수 있어요)이라 급하면 <b>퀵</b>을 권해요.
@@ -470,6 +469,12 @@ export default function MiniView() {
                   <input className="od-in" value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} placeholder="010-0000-0000" />
                 </label>
               </div>
+              {recv !== "방문 픽업" && (
+                <div className="od-field">
+                  <span className="od-lab">받으실 주소 *</span>
+                  <AddrInput addr={addr} setAddr={setAddr} addr2={addr2} setAddr2={setAddr2} rcv={rcv} setRcv={setRcv} />
+                </div>
+              )}
               <label className="od-field">
                 <span className="od-lab">요청사항</span>
                 <textarea className="od-in" rows={3} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="" />

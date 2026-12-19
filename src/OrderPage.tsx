@@ -928,9 +928,7 @@ export default function OrderView() {
               <div className="od-field">
                 <span className="od-lab">받는 방법</span>
                 <PicRow big label="받는 방법" value={recv} onPick={setRecv} items={["방문 픽업", "택배 (CJ대한통운)", "퀵 (서울 근교)"].map((o) => ({ key: o, label: PIC_LABEL[o] ?? o, img: RECV_IMG[o], off: late && sameDay && o.startsWith("택배"), sub: late && sameDay && o.startsWith("택배") ? "당일 마감" : undefined }))} />
-                {recv !== "방문 픽업" ? (
-                  <AddrInput addr={addr} setAddr={setAddr} addr2={addr2} setAddr2={setAddr2} rcv={rcv} setRcv={setRcv} />
-                ) : (
+                {recv === "방문 픽업" && (
                   <div className="od-shop">
                     <img src="/assets/shop-front.webp" alt="다인인쇄소(다인시스템) 매장 외관 — 파란 다인시스템 간판" width={84} height={112} loading="lazy" />
                     <div>
@@ -951,6 +949,12 @@ export default function OrderView() {
                   <input className="od-in" value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} placeholder="010-0000-0000" />
                 </label>
               </div>
+              {recv !== "방문 픽업" && (
+                <div className="od-field">
+                  <span className="od-lab">받으실 주소 *</span>
+                  <AddrInput addr={addr} setAddr={setAddr} addr2={addr2} setAddr2={setAddr2} rcv={rcv} setRcv={setRcv} />
+                </div>
+              )}
               <label className="od-field">
                 <span className="od-lab">요청사항</span>
                 <textarea className="od-in" rows={3} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="" />
