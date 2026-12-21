@@ -9,7 +9,8 @@ var KEEP_DAYS = 60;         // 완료한 주문은 최근 며칠 것만 정리 �
 function sh_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var s = ss.getSheetByName(SHEET) || ss.insertSheet(SHEET);
-  if (s.getLastRow() === 0) s.appendRow(["번호", "접수시각", "주문 글", "완료"]);
+  if (s.getLastRow() === 0) s.appendRow(["번호", "접수시각", "주문 글", "완료", "메모", "입금"]);
+  if (s.getRange(1, 5).getValue() === "") s.getRange(1, 5, 1, 2).setValues([["메모", "입금"]]); // 예전 시트에 칸 추가
   return s;
 }
 function out_(o) {
@@ -38,16 +39,20 @@ function doGet(e) {
   var p = e.parameter || {};
   if (p.pin !== PIN) return out_({ ok: false, err: "pin" });
   var s = sh_();
-  if (p.act === "done" || p.act === "del") {
-    var n = s.getLastRow();
-    for (var r = 2; r <= n; r++) {
-      if (String(s.getRange(r, 1).getValue()) === p.id) {
-        if (p.act === "del") s.deleteRow(r); else s.getRange(r, 4).setValue(p.v === "1" ? (p.t || "Y") : "");
+  if (p.act === "done" || p.act === "del" || p.act === "memo" || p.act === "pay") {
+    var n = s.getLastRow(), ids = n >= 2 ? s.getRange(2, 1, n - 1, 1).getValues() : [];
+    for (var i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]) === p.id) {
+        var r = i + 2;
+        if (p.act === "del") s.deleteRow(r);
+        else if (p.act === "done") s.getRange(r, 4).setValue(p.v === "1" ? (p.t || "Y") : "");
+        else if (p.act === "memo") s.getRange(r, 5).setValue(String(p.v || "").slice(0, 1000));   // 사장님 메모
+        else s.getRange(r, 6).setValue(String(p.v || "").slice(0, 300));                       // 입금 확인 {amt, ts, by}
         break;
       }
     }
   }
-  var rows = s.getLastRow() < 2 ? [] : s.getRange(2, 1, s.getLastRow() - 1, 4).getValues();
+  var rows = s.getLastRow() < 2 ? [] : s.getRange(2, 1, s.getLastRow() - 1, 6).getValues();
   // 속도 유지: 진행 중인 주문 + 최근 KEEP_DAYS일 안에 완료한 주문만 보냄 (오래된 건 시트에 그대로 남아 있음)
   var cut = Date.now() - KEEP_DAYS * 86400000;
   rows = rows.filter(function (r) {
@@ -55,5 +60,5 @@ function doGet(e) {
     var t = Number(r[3]) || new Date(r[1]).getTime();
     return t >= cut;
   });
-  return out_({ ok: true, list: rows.map(function (r) { return { id: String(r[0]), at: new Date(r[1]).getTime(), raw: String(r[2]), done: r[3] !== "", doneAt: Number(r[3]) || 0 }; }) });
+  return out_({ ok: true, ver: 2, list: rows.map(function (r) { return { id: String(r[0]), at: new Date(r[1]).getTime(), raw: String(r[2]), done: r[3] !== "", doneAt: Number(r[3]) || 0, memo: String(r[4] || ""), paid: String(r[5] || "") }; }) });
 }
