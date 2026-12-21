@@ -12,7 +12,7 @@ import { CONTACT, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } fro
 
 type Kind = "perfect" | "saddle" | "spring";
 const KINDS: { id: Kind; name: string; sub: string }[] = [
-  { id: "perfect", name: "무선제본", sub: "(떡제본) 200쪽 이하" },
+  { id: "perfect", name: "무선제본", sub: "(떡제본) 350쪽 이하" },
   { id: "saddle", name: "중철", sub: "48쪽 이하" },
   { id: "spring", name: "스프링", sub: "200쪽 이하" },
 ];
@@ -32,13 +32,18 @@ const EXTRA_PAPER = 5000; // 무선 내지: 그 밖의 종이 (한 번만)
 const EXTRA_RDV160 = 8000; // 무선 내지: 랑데뷰 160g (한 번만)
 const EXTRA_COVER2 = 2000; // 무선 표지 양면 (한 번만)
 const EXTRA_SADDLE_LONG = 3000; // 중철 32쪽 초과 (한 번만)
-const OVER100: [number, number, number, number] = [5000, 3000, 2000, 2000]; // 추가 구간: 1권 합계 5천 / 2권 권당 3천 / 3·4권 권당 2천 (무선·스프링)
+const OVER100: [number, number, number, number] = [5000, 3000, 2500, 2000]; // 추가 구간(권당): 1권 5천 / 2권 3천 / 3권 2,500 / 4권 2천 (무선·스프링, 2026-12-21 3권 2천→2,500)
+// 무선 201~350쪽: 101쪽 추가금의 2배 (합계 1권 1만 / 2권 1.2만 / 3권 1.5만 / 4권 1.6만, 2026-12-21 사장님) — 101쪽 추가금 대신 붙음
+const OVER200: [number, number, number, number] = [10000, 6000, 5000, 4000];
+export const over2From = (side: string) => (side === "단면" ? 101 : 201);
 // 추가 구간 시작: 양면은 101쪽부터, 단면은 51쪽부터
 export const overFrom = (side: string) => (side === "단면" ? 51 : 101);
 export const SADDLE_SPLIT = 32; // 금액 구간
 export const SADDLE_PAPER_LIMIT = 24; // 종이를 바꿀 수 있는 건 24쪽까지 (2026-12-17)
 const SADDLE_MAX = 48;
-const PAGE_MAX = 200;
+const PAGE_MAX = 200; // 스프링
+const PERFECT_MAX = 350; // 무선 (2026-12-21)
+const maxOf = (k: string, side = "양면") => (k === "perfect" ? (side === "단면" ? PERFECT_MAX / 2 : PERFECT_MAX) : PAGE_MAX); // 무선 단면은 같은 두께인 175쪽까지
 
 const BASE_PAPER = "모조 100g";
 const PERFECT_MID = ["스노우 100g", "스노우 120g"];
@@ -87,7 +92,7 @@ export function miniCheck(v: MiniIn): { errs: string[]; star: boolean } {
   } else {
     if (v.kind === "spring" && v.size !== "A4") errs.push("스프링은 A4만 가능해요.");
     if (v.pages < 1) errs.push("쪽수를 적어 주세요.");
-    if (v.pages > PAGE_MAX) errs.push(`${v.kind === "perfect" ? "무선제본" : "스프링"}은 ${PAGE_MAX}쪽 이하만 이 코너에서 가능해요.`);
+    if (v.pages > maxOf(v.kind, v.side)) errs.push(`${v.kind === "perfect" ? "무선제본" : "스프링"}은 ${v.kind === "perfect" && v.side === "단면" ? "내지 단면일 때 " : ""}${maxOf(v.kind, v.side)}쪽 이하만 이 코너에서 가능해요.`);
   }
   if (star) {
     const w = v.starW,
@@ -110,7 +115,9 @@ export function miniPrice(v: MiniIn): { rows: [string, number][]; total: number;
   const unit = Math.round(sum / v.qty);
   rows.push([`${KINDS.find((k) => k.id === v.kind)!.name}${v.qty}권`, sum]);
   if (v.kind === "spring" && v.full) rows.push([`모조 100g로 변경 ${won(EXTRA_SPRING_FULL)} × ${v.qty}권`, EXTRA_SPRING_FULL * v.qty]);
-  if (v.kind !== "saddle" && v.pages >= overFrom(v.side || "양면")) rows.push([`${overFrom(v.side || "양면")}쪽 이상 ${won(OVER100[i])} × ${v.qty}권`, OVER100[i] * v.qty]);
+  const sd = v.side || "양면";
+  if (v.kind === "perfect" && v.pages >= over2From(sd)) rows.push([`${over2From(sd)}쪽 이상 ${won(OVER200[i])} × ${v.qty}권`, OVER200[i] * v.qty]);
+  else if (v.kind !== "saddle" && v.pages >= overFrom(sd)) rows.push([`${overFrom(sd)}쪽 이상 ${won(OVER100[i])} × ${v.qty}권`, OVER100[i] * v.qty]);
   if (v.kind === "perfect") {
     if (v.cover === "양면") rows.push(["표지 양면 (권수 상관없이 한 번)", EXTRA_COVER2]);
     if (v.size === "별사이즈") rows.push(["별사이즈 (권수 상관없이 한 번)", EXTRA_STAR]);
@@ -216,7 +223,7 @@ export default function MiniView() {
     setFull(false);
     setPaper(defPaper(k));
     if (k === "spring") setSize("A4");
-    if (k === "spring") setPages((p) => Math.min(Math.max(p, 1), PAGE_MAX));
+    if (k !== "saddle") setPages((p) => Math.min(Math.max(p, 1), maxOf(k)));
     if (k === "saddle") setPages((p) => Math.min(SADDLE_MAX, Math.max(8, Math.round(p / 4) * 4)));
     if (k !== "perfect" && size === "별사이즈") setSize("A5");
   };
@@ -231,7 +238,7 @@ export default function MiniView() {
     setPaper(defPaper("spring", f));
   };
   const setPg = (n: number) => {
-    const x = Math.max(0, Math.min(200, n || 0));
+    const x = Math.max(0, Math.min(maxOf(kind), n || 0));
     setPages(x);
     if (kind === "saddle" && x > SADDLE_PAPER_LIMIT && paper !== BASE_PAPER && !SADDLE_LONG.includes(paper)) setPaper(BASE_PAPER);
   };
@@ -254,7 +261,8 @@ export default function MiniView() {
     if (kind === "perfect" && cover === "양면") sp.push("★무선 표지 양면");
     if (kind !== "spring") if (changed) sp.push(`★내지 종이 변경: ${paper}`);
     if (kind !== "saddle" && side === "단면") sp.push("★내지 단면");
-    if (kind !== "saddle" && pages >= overFrom(side)) sp.push(`${pages}쪽 (${overFrom(side)}쪽 이상)`);
+    if (kind === "perfect" && pages >= over2From(side)) sp.push(`★${pages}쪽 (${over2From(side)}쪽 이상)`);
+    else if (kind !== "saddle" && pages >= overFrom(side)) sp.push(`${pages}쪽 (${overFrom(side)}쪽 이상)`);
     if (kind === "saddle" && pages > SADDLE_SPLIT) sp.push(`중철 ${SADDLE_SPLIT}쪽 초과 (${pages}쪽)`);
     if (memo.trim()) sp.push(`요청: ${memo.trim()}`);
     L.push("", "⚠️ 특이사항");
@@ -382,7 +390,7 @@ export default function MiniView() {
                   </button>
                 </div>
                 <small className="od-hint">
-                  {kind === "saddle" ? `8쪽부터 4의 배수, 최대 ${SADDLE_MAX}쪽` : `최대 ${PAGE_MAX}쪽`}
+                  {kind === "saddle" ? `8쪽부터 4의 배수, 최대 ${SADDLE_MAX}쪽` : `최대 ${maxOf(kind, side)}쪽`}
                 </small>
               </div>
               <div className="od-field">
