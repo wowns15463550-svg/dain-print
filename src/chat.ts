@@ -1,5 +1,6 @@
 // 다인 AI 챗봇 — 모든 페이지 오른쪽 아래. 서버 없이 chat-kb.ts에 적힌 확인된 답만 보여줍니다.
 // 로봇 표정: 되는 답 = 웃음, 안 되는 답 = 울음, 모르는 질문 = 갸우뚱
+import { todayHoliday } from "./holidays";
 import "./notice-modal";
 import { checkFile } from "./filecheck";
 import { CONTACT } from "./site-data";
@@ -385,9 +386,10 @@ else mount();
   const k = new Date(Date.now() + 9 * 3600e3);
   const d = k.getUTCDay();
   const m = k.getUTCHours() * 60 + k.getUTCMinutes();
-  if (d >= 1 && d <= 5 && (m < 9 * 60 + 30 || m >= 19 * 60)) document.documentElement.dataset.off = "1";
+  const hol = !!todayHoliday();
+  if (!hol && d >= 1 && d <= 5 && (m < 9 * 60 + 30 || m >= 19 * 60)) document.documentElement.dataset.off = "1";
   // 평일 11시 이후: 당일 접수 마감 표시(머리글 칩·첫 화면 문구 색)
-  if (d >= 1 && d <= 5 && m >= 11 * 60) document.documentElement.dataset.late = "1";
+  if (!hol && d >= 1 && d <= 5 && m >= 11 * 60) document.documentElement.dataset.late = "1";
 }
 
 // 오늘 하루 주문 마감 (업무량 과다) — 날짜(한국 시간)가 CLOSED_DAYS에 있는 날만 켜지고, 다음 날 저절로 풀림
@@ -492,7 +494,7 @@ if (perfectPaused()) {
   const wkd = k.getUTCDay();
   const day = k.toISOString().slice(0, 10);
   const KEYH = "dc-pf-hide";
-  let skip = wkd === 0 || wkd === 6;
+  let skip = wkd === 0 || wkd === 6 || !!todayHoliday();
   try { if (localStorage.getItem(KEYH) === day || sessionStorage.getItem("dc-pf-pop") === "1") skip = true; } catch { /* 저장 불가면 그냥 보여줌 */ }
   if (!skip && !document.documentElement.dataset.closed) {
     const show = () => {
@@ -542,7 +544,8 @@ if (perfectPaused()) {
   const KEYP = "dc-wk-hide";
   let hidden = false;
   try { hidden = localStorage.getItem(KEYP) === day; } catch { /* 저장 불가면 그냥 보여줌 */ }
-  if ((d === 0 || d === 6) && !hidden && !document.documentElement.dataset.closed) {
+  const holName = todayHoliday();
+  if ((d === 0 || d === 6 || holName) && !hidden && !document.documentElement.dataset.closed) {
     const show = () => {
       if (document.getElementById("wk-pop")) return;
       const el = document.createElement("div");
@@ -553,8 +556,8 @@ if (perfectPaused()) {
       el.setAttribute("aria-labelledby", "wk-t");
       el.innerHTML = `<div class="wk-box"><button class="wk-x" type="button" aria-label="닫기">×</button>
 <img class="wk-img" src="/assets/closed-bow-a.webp" alt="다인이와 준이가 꾸벅 인사하는 그림" width="640" height="480">
-<div class="wk-body"><span class="wk-tag">주말 휴무 안내</span><h2 id="wk-t">오늘은 다인인쇄소 휴무일입니다</h2>
-<ul><li>전화 연결에 어려움이 있을 수 있습니다.</li><li>주말에는 보내 주신 데이터(파일) 확인이 어렵습니다.</li><li>월요일 오전까지 받아야 하는 인쇄물은 어렵습니다.</li><li>주말 출근 시 주말 출근비가 추가됩니다.</li><li>주말 작업은 미리 연락 주세요.</li></ul>
+<div class="wk-body"><span class="wk-tag">${holName ? "공휴일 휴무 안내 · " + holName : "주말 휴무 안내"}</span><h2 id="wk-t">오늘은 다인인쇄소 휴무일입니다</h2>
+<ul><li>전화 연결에 어려움이 있을 수 있습니다.</li><li>${holName ? "휴무일" : "주말"}에는 보내 주신 데이터(파일) 확인이 어렵습니다.</li><li>${holName ? "다음 영업일" : "월요일"} 오전까지 받아야 하는 인쇄물은 어렵습니다.</li><li>${holName ? "휴일" : "주말"} 출근 시 출근비가 추가됩니다.</li><li>${holName ? "휴일" : "주말"} 작업은 미리 연락 주세요.</li></ul>
 <p>주문과 파일은 지금 남겨 두셔도 괜찮습니다. 다만 확인과 작업은 평일 영업시간(09:30~19:00)에 순서대로 진행됩니다. 꼭 주말에 필요한 작업이라면 카카오톡으로 먼저 말씀해 주세요. 가능 여부와 주말 출근비를 확인해 안내해 드립니다.</p>
 <div class="wk-act"><a href="${CONTACT.kakao}" target="_blank" rel="noopener">카톡으로 미리 연락</a><button class="ok" type="button">확인했습니다</button></div>
 <button class="wk-skip" type="button">오늘 하루 보지 않기</button></div></div>`;
@@ -582,7 +585,7 @@ if (perfectPaused()) {
 // 주말(한국 시간)에는 화면의 전화번호를 유선(02-2271-0496)으로 바꿔 보여줌
 {
   const wk = new Date(Date.now() + 9 * 3600e3).getUTCDay();
-  if (wk === 0 || wk === 6) {
+  if (wk === 0 || wk === 6 || todayHoliday()) {
     document.documentElement.dataset.wk = "1"; // 머리글 휴무 표시를 '오늘은 휴무일'로 바꿈(CSS)
     const FROM = CONTACT.phone;
     const TO = CONTACT.phoneWeekend;

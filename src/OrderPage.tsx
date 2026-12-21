@@ -1,4 +1,5 @@
 // 주문서 도우미 (/order/) — 손님이 사양을 고르면 주문 글이 자동으로 완성됩니다. 가격은 보여주지 않습니다.
+import { HOLIDAYS, isOffDay } from "./holidays";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { sendOrder } from "./order-hook";
 import { AddrInput, fmtPhone, phoneOk } from "./AddrInput";
@@ -26,7 +27,7 @@ export function workDayKST(): { day: string; shifted: boolean; late: boolean } {
   const k = new Date(Date.now() + 9 * 3600e3);
   let shifted = false;
   if (k.getUTCHours() >= 19) { k.setUTCDate(k.getUTCDate() + 1); shifted = true; }
-  while (k.getUTCDay() === 0 || k.getUTCDay() === 6) { k.setUTCDate(k.getUTCDate() + 1); shifted = true; }
+  while (isOffDay(k.toISOString().slice(0, 10))) { k.setUTCDate(k.getUTCDate() + 1); shifted = true; }
   const h = new Date(Date.now() + 9 * 3600e3).getUTCHours();
   return { day: k.toISOString().slice(0, 10), shifted, late: !shifted && h >= 11 };
 }
@@ -637,6 +638,7 @@ export default function OrderView() {
     const wd = new Date(due + "T12:00:00+09:00").getUTCDay();
     if (due < today) warns.push("지난 날짜를 고르셨어요.");
     if (wd === 0 || wd === 6) warns.push("주말은 쉽니다. 주말 작업이 꼭 필요하면 미리 상의해 주세요 (협의 시 주말 출근 수당).");
+    else if (HOLIDAYS[due]) warns.push(`${HOLIDAYS[due]}(공휴일)은 쉽니다. 꼭 필요하면 미리 상의해 주세요 (협의 시 휴일 출근 수당).`);
     if (due === today) {
       const slow = items.some((it) => SLOW_IDS.includes(it.pid) || it.pid === "sheet");
       const base = "당일 인쇄는 평일 11시까지 접수된 건만 가능하고, 기기 결함이나 대량 작업이 있을 때는 불가할 수 있어요.\n먼저 전화나 카톡으로 가능 여부를 확인해 주세요.";
@@ -685,6 +687,7 @@ export default function OrderView() {
     if (dd) {
       const wd = new Date(dd + "T12:00:00+09:00").getUTCDay();
       if (wd === 0 || wd === 6) special.push("주말 날짜");
+      else if (HOLIDAYS[dd]) special.push(`공휴일 날짜 (${HOLIDAYS[dd]})`);
     }
     items.forEach((it, i) => flags(it).forEach((x) => special.push(items.length > 1 ? `${NUM[i] ?? i + 1} ${x}` : x)));
     if (memo.trim()) special.push(`요청: ${memo.trim()}`);

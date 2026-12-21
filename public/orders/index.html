@@ -525,6 +525,12 @@ body.pip .lay{grid-template-columns:1fr}
 .pop .pm .mk{font-size:11px;padding:2px 6px}
 .pop .px{position:absolute;top:6px;right:8px;background:none;border:0;color:#94a3b8;font-size:20px;padding:0 4px}
 @media print{.pops,.payf{display:none!important}}
+
+/* 공휴일 · 단골 */
+.calg .d .hn{display:block;font-size:9px;line-height:1;color:#d9342b;font-weight:700;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.call h4 .hk{font-style:normal;font-size:11px;color:#d9342b;background:#fdecea;border-radius:4px;padding:1px 6px;margin-left:4px}
+.tag.reg{background:#fff4d6;color:#8a5a00;border:1px solid #f2c94c;cursor:pointer;font-weight:700}
+.tag.reg:hover{background:#f2c94c;color:#3b2a00}
 </style>
 </head>
 <body>
@@ -613,8 +619,14 @@ function parseSlip(raw){
   var q=(raw.match(/예상 금액\s*:\s*([^\n]+)/)||[])[1]||"";
   return{special:special,items:items,quote:q};
 }
+// 공휴일 (주말 아닌 날만 영향, 바뀌면 여기와 src/holidays.ts·구글 스크립트 HOLIDAYS를 같이 고칠 것)
+var HOL={"2026-12-25":"성탄절","2027-01-01":"신정","2027-02-06":"설 연휴","2027-02-07":"설날","2027-02-08":"설 연휴","2027-02-09":"대체공휴일(설)","2027-03-01":"삼일절","2027-05-01":"노동절","2027-05-03":"대체공휴일(노동절)","2027-05-05":"어린이날","2027-05-13":"부처님오신날","2027-06-06":"현충일","2027-07-17":"제헌절","2027-07-19":"대체공휴일(제헌절)","2027-08-15":"광복절","2027-08-16":"대체공휴일(광복절)","2027-09-14":"추석 연휴","2027-09-15":"추석","2027-09-16":"추석 연휴","2027-10-03":"개천절","2027-10-04":"대체공휴일(개천절)","2027-10-09":"한글날","2027-10-11":"대체공휴일(한글날)","2027-12-25":"성탄절","2027-12-27":"대체공휴일(성탄절)"};
+function ymdD(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
+function offDay(d){return d.getDay()===0||d.getDay()===6||!!HOL[ymdD(d)]}
 function workDay(ts){var d=new Date(ts);if(d.getHours()>=19){d.setDate(d.getDate()+1);d.setHours(9,30,0,0)}
-  while(d.getDay()===0||d.getDay()===6){d.setDate(d.getDate()+1);d.setHours(9,30,0,0)}return d}
+  while(offDay(d)){d.setDate(d.getDate()+1);d.setHours(9,30,0,0)}return d}
+// 받는 날 YYYYMMDD (주문 글엔 월.일만 있어 접수 시각으로 해를 정함 — 12월 주문의 1월 날짜는 다음 해)
+function ymd(x){if(!x.sort||x.sort==="9999")return"99999999";var a=new Date(x.at||Date.now()),y=a.getFullYear(),m=+x.sort.slice(0,2),am=a.getMonth()+1;if(m<am-6)y++;else if(m>am+6)y--;return y+x.sort}
 function parse(raw,ts){
   raw=raw.replace(/^\s*📦📦📦[^\n]*\n+/,"");
   var lines=raw.split("\n"),h=lines[0]||"",m=h.match(/^\[(주문[^\]]*)\]\s*(.*?)\s*·\s*(.*)$/);
@@ -783,7 +795,7 @@ function dueTs(x){
     var ap=m[1];
     if(ap==="오후"||ap==="저녁"){if(h<12)h+=12}else if(ap==="오전"||ap==="아침"){if(h===12)h=0}else if(h>=1&&h<=8)h+=12;
   }else if(/오전까지/.test(l)){h=12}else return 0;
-  return new Date(new Date().getFullYear(),+x.sort.slice(0,2)-1,+x.sort.slice(2),h,mi).getTime();
+  return new Date(+ymd(x).slice(0,4),+x.sort.slice(0,2)-1,+x.sort.slice(2),h,mi).getTime();
 }
 function dlTag(x){
   if(x.done||x.kind==="p")return"";
@@ -804,8 +816,8 @@ function dlCheck(initial){
 }
 function dayTag(x){
   if(x.done||!x.sort||x.sort==="9999")return"";
-  var d=new Date(),t=p2(d.getMonth()+1)+p2(d.getDate());
-  var past=x.sort<t&&!(t<"0200"&&x.sort>"1100");
+  var d=new Date(),t=d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate());
+  var past=ymd(x)<t;
   return past?'<span class="tag late">지남</span>':"";
 }
 // ── 중요 표시
@@ -833,6 +845,12 @@ function ptitle(x){
   return '<div class="pt">'+picon(itemKey(t),"pi")+'<b>'+esc(t)+'</b>'+(s.items.length>1?'<em>외 '+(s.items.length-1)+'건</em>':'')+'<span>'+esc(pick.join(" · "))+'</span></div>';
 }
 function payTag(x){var p=paid[x.id];if(!p&&!x.done)return '<span class="tag wait">입금 대기</span>';return p?'<span class="tag paid">입금 확인'+(p.amt?' '+Number(p.amt).toLocaleString()+'원':'')+'</span>':""}
+// 단골: 같은 전화번호로 들어온 주문(중복으로 숨긴 건 빼고) 중 몇 번째인지
+var REG={},REGT={};
+function pdig(x){return String(x.phone||"").replace(/\D/g,"")}
+function calcReg(list){REG={};REGT={};var by={};list.forEach(function(x){if(!x.done&&HID[x.id])return;var k=pdig(x);if(k.length<9)return;(by[k]=by[k]||[]).push(x)});
+  Object.keys(by).forEach(function(k){by[k].sort(function(a,b){return a.at-b.at}).forEach(function(x,i){REG[x.id]=i+1;REGT[x.id]=by[k].length})})}
+function regTag(x){var n=REG[x.id];if(!n||REGT[x.id]<2)return"";return '<span class="tag reg" data-a="reg" title="이 번호의 주문 모두 보기">★ 단골 '+(n>1?n+'번째':'첫 주문')+' · 총 '+REGT[x.id]+'회</span>'}
 function dupTag(x){return DUPN[x.id]?'<span class="tag dupt">중복 '+DUPN[x.id]+'건 정리</span>':""}
 function addrTag(x){
   if(x.done||x.kind!=="p")return"";
@@ -841,7 +859,7 @@ function addrTag(x){
 function cardHtml(x,k){
   var o=x.id===openId;
   return '<div class="card '+k+(x.done?" done":"")+(o?" open":"")+(isNew(x)?" new":"")+'" data-id="'+x.id+'">'
-    +'<div class="hd" data-a="tg"><div class="hl">'+(!x.done?'<span class="sel" data-a="sel"><input type="checkbox" aria-label="선택"'+(sel[x.id]?" checked":"")+'></span>':'')+'<div class="hm"><div class="hn">'+kchip(x.kind)+(isNew(x)?'<span class="newb">NEW</span>':'')+'<span class="n">'+esc(x.name)+'</span>'+(x.rush?'<span class="tag rush">당일</span>':'')+dlTag(x)+dayTag(x)+addrTag(x)+payTag(x)+dupTag(x)+'</div>'+ptitle(x)+'<div class="mks">'+marks(x)+'</div>'+(memo[x.id]?'<div class="memo"><b>메모</b>'+esc(memo[x.id])+'</div>':'')+'</div></div>'
+    +'<div class="hd" data-a="tg"><div class="hl">'+(!x.done?'<span class="sel" data-a="sel"><input type="checkbox" aria-label="선택"'+(sel[x.id]?" checked":"")+'></span>':'')+'<div class="hm"><div class="hn">'+kchip(x.kind)+(isNew(x)?'<span class="newb">NEW</span>':'')+'<span class="n">'+esc(x.name)+'</span>'+(x.rush?'<span class="tag rush">당일</span>':'')+dlTag(x)+dayTag(x)+addrTag(x)+payTag(x)+dupTag(x)+regTag(x)+'</div>'+ptitle(x)+'<div class="mks">'+marks(x)+'</div>'+(memo[x.id]?'<div class="memo"><b>메모</b>'+esc(memo[x.id])+'</div>':'')+'</div></div>'
     +'<div class="rt"><div class="rd">'+(x.done?'<div class="m">'+tlabel(doneTs(x))+' 완료</div>':esc(x.date))+(x.amt?'<div class="m">'+esc(x.amt)+'</div>':'')+'</div>'+(x.done?'':'<button class="qdn" data-a="dn" title="완료 처리">완료</button>')+'</div></div>'
     +(o?detHtml(x):'')+'</div>';
 }
@@ -869,7 +887,7 @@ function calcDup(open){
 var DUP_MS=2*3600000; // 같은 번호로 2시간 안에 다시 들어오면 예전 것을 중복으로 숨김(똑같은 글은 시간 상관없이)
 function render(){
   data=all();
-  var open0=data.filter(function(x){return!x.done});calcDup(data);
+  var open0=data.filter(function(x){return!x.done});calcDup(data);calcReg(data);
   var hidden=open0.filter(function(x){return HID[x.id]});
   var open=open0.filter(function(x){return!HID[x.id]}),dn=data.filter(function(x){return x.done});
   Object.keys(sel).forEach(function(id){if(!open.some(function(x){return x.id===id}))delete sel[id]});
@@ -883,7 +901,7 @@ function render(){
     var hc=hotCount(open);
     $("bar").innerHTML=hc?'<div class="hotbar">1시간 이내 수령 예정 '+hc+'건 (퀵·방문)</div>':"";
     (flt==="all"?["p","q","v"]:[flt]).forEach(function(k){
-      var a=open.filter(function(x){return x.kind===k&&pass(x)}).sort(function(a,b){return a.sort.localeCompare(b.sort)||(dueTs(a)||9e15)-(dueTs(b)||9e15)||a.at-b.at});
+      var a=open.filter(function(x){return x.kind===k&&pass(x)}).sort(function(a,b){return ymd(a).localeCompare(ymd(b))||(dueTs(a)||9e15)-(dueTs(b)||9e15)||a.at-b.at});
       if(!a.length)return;
       var only=flt!=="all"&&k==="p";
       var sn0=k==="p"?a.filter(function(x){return sel[x.id]}).length:0;
@@ -950,11 +968,13 @@ function renderCal(){
     var k=p2(M+1)+p2(d),a=by[k]||[],op=a.filter(function(x){return!x.done}),wd=(first+d-1)%7;
     var dots=["p","q","v"].map(function(t){var n=op.filter(function(x){return x.kind===t}).length;return n?'<em class="'+t+'">'+n+'</em>':""}).join("");
     var dn2=a.length-op.length;
-    h+='<button class="d'+(k===tk?" today":"")+(k===dayF?" on":"")+(wd===0?" su":wd===6?" sa":"")+(a.length?" has":"")+'" data-day="'+k+'"><span>'+d+'</span><div class="dd">'+dots+(dn2?'<em class="dn">✓'+dn2+'</em>':'')+'</div></button>';
+    var hn=HOL[Y+"-"+p2(M+1)+"-"+p2(d)];
+    h+='<button class="d'+(k===tk?" today":"")+(k===dayF?" on":"")+(wd===0||hn?" su":wd===6?" sa":"")+(a.length?" has":"")+'" data-day="'+k+'"'+(hn?' title="'+hn+' (휴무)"':'')+'><span>'+d+'</span>'+(hn?'<small class="hn">'+esc(hn.replace(/대체공휴일\((.+)\)/,"대체"))+'</small>':'')+'<div class="dd">'+dots+(dn2?'<em class="dn">✓'+dn2+'</em>':'')+'</div></button>';
   }
   h+='</div>';
   var key=dayF||tk,list=(by[key]||[]).slice().sort(function(a,b){return(a.done-b.done)||(dueTs(a)||9e15)-(dueTs(b)||9e15)||a.at-b.at});
-  h+='<div class="call"><h4>'+(key===tk?"오늘 · ":"")+dfl(key)+' <small>'+list.length+'건</small>'+(dayF?'<button data-c="clr">전체</button>':'')+'</h4>'
+  var hk=HOL[Y+"-"+key.slice(0,2)+"-"+key.slice(2)];
+  h+='<div class="call"><h4>'+(key===tk?"오늘 · ":"")+dfl(key)+(hk?' <em class="hk">'+esc(hk)+' 휴무</em>':'')+' <small>'+list.length+'건</small>'+(dayF?'<button data-c="clr">전체</button>':'')+'</h4>'
     +(list.length?list.map(function(x){var t=dueTs(x);return '<button class="ce '+x.kind+(x.done?" done":"")+'" data-open="'+x.id+'">'+kicon(x.kind,"xs")+'<b>'+esc(x.name)+'</b><span>'+esc(brief(x))+'</span>'+(x.done?'<i>완료</i>':t?'<i>'+p2(new Date(t).getHours())+':'+p2(new Date(t).getMinutes())+'</i>':'')+'</button>'}).join(""):'<p class="none">잡힌 일정이 없어요</p>')+'</div>';
   // 다가오는 7일
   var up=[];for(var j=1;j<=7;j++){var dd=new Date(now.getFullYear(),now.getMonth(),now.getDate()+j),kk=p2(dd.getMonth()+1)+p2(dd.getDate()),n2=(by[kk]||[]).filter(function(x){return!x.done}).length;if(n2)up.push('<button class="up" data-day="'+kk+'">'+dfl(kk)+' <b>'+n2+'건</b></button>')}
@@ -1192,6 +1212,8 @@ function onClick(e){
   if(a==="undup"){nodup[x.id]=1;saveK("dain-nodup",nodup);render();toast("다시 보이게 했어요");return}
   if(a==="pay"){if(paid[x.id])delete paid[x.id];else paid[x.id]={amt:0,ts:Date.now(),by:"직접"};saveK("dain-paid",paid);putPay(x);render();return}
   if(a==="sel"){if(sel[x.id])delete sel[x.id];else sel[x.id]=1;render();return}
+  if(a==="reg"){view="open";qs=pdig(x);$("srch").value=x.phone;flt="all";dayF="";payF=false;openId=null;
+    if(!all().some(function(y){return!y.done&&pass(y)&&y.id!==x.id}))view="done";render();toast(x.name+" 님 주문 "+REGT[x.id]+"건 — 위 탭에서 진행 중·완료 내역을 바꿔 보세요");return}
   if(a==="tg"){openId=openId===x.id?null:x.id;seenIt(x.id);render();return}
   if(a==="ca"){var ra=rc(x);copy(ra.a||x.addr,"주소 복사됨");flash(b);return}
   if(a==="cp"){copy(x.phone,"번호 복사됨");flash(b);return}
