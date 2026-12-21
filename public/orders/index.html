@@ -365,7 +365,8 @@ td.cpy.cpd:after{content:"복사됨 ✓";position:absolute;right:6px;top:4px;fon
 
 /* ═══ 3버전 · 품목 강조·중요 표시·여러 건 선택·달력·입금 (2026-12-21) ═══ */
 .wrap{max-width:1440px}
-.lay{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
+.lay{display:grid;grid-template-columns:320px minmax(0,1fr);gap:20px;align-items:start}
+.lay>.cal{order:-1}
 .main{min-width:0}
 img.oi{width:18px;height:18px;object-fit:contain;vertical-align:-4px;flex:none;border-radius:4px;mix-blend-mode:multiply}
 img.oi.big{width:40px;height:40px;border-radius:8px}
@@ -480,6 +481,16 @@ svg.ki.fb{display:none}
 body.pip .cal{display:none}
 body.pip .lay{grid-template-columns:1fr}
 @media print{.cal,.selbar,.dups,.qdn{display:none!important}.lay{display:block}}
+
+/* 메모 · 달력 왼쪽 (2026-12-21) */
+.memo{margin-top:7px;background:#fffbe6;border:1px solid #fde68a;border-radius:6px;padding:5px 9px;font-size:13px;color:#713f12;font-weight:600;white-space:pre-wrap}
+.memo b{font-size:11.5px;font-weight:800;color:#92400e;background:#fde68a;border-radius:3px;padding:0 5px;margin-right:6px}
+.memob{margin:12px 0;background:#fffbe6;border:1px solid #fde68a;border-radius:8px;padding:10px}
+.memob label{display:block;font-size:13px;font-weight:800;color:#92400e;margin-bottom:6px}
+.memob label small{font-weight:500;color:#a16207}
+.memob textarea{width:100%;box-sizing:border-box;border:1px solid #fcd34d;border-radius:6px;padding:8px;font:inherit;font-size:14px;background:#fff;resize:vertical}
+.memob button{margin-top:6px}
+@media(max-width:1100px){.lay{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -525,7 +536,7 @@ function load(k,d){try{return JSON.parse(localStorage.getItem(k)||d)}catch(e){re
 function save(){try{localStorage.setItem(KEY,JSON.stringify(local))}catch(e){}}
 function saveDone(){try{localStorage.setItem(DKEY,JSON.stringify(doneAt))}catch(e){}}
 var HOOK="https://script.google.com/macros/s/AKfycbx-diyRU_DdHyVuNf_ZY3VYT_uXtoI2e1EjLlDBN7iJ44rq7xR2dGeIKrUGJrdWxYX3tw/exec";
-var local=load(KEY,"[]"),srv=[],doneAt=load(DKEY,"{}"),data=local,openId=null,lastN=-1,view="open",month="all",flt="all",qs="",bulkSure=0,sel={},alerted={},paid=load("dain-paid","{}"),nodup=load("dain-nodup","{}"),bankLeft=load("dain-bankleft","[]"),HID={},DUPN={},dayF="",calOff=0,delSure=0,dnSure=0;
+var local=load(KEY,"[]"),srv=[],doneAt=load(DKEY,"{}"),data=local,openId=null,lastN=-1,view="open",month="all",flt="all",qs="",bulkSure=0,sel={},alerted={},paid=load("dain-paid","{}"),nodup=load("dain-nodup","{}"),bankLeft=load("dain-bankleft","[]"),HID={},DUPN={},dayF="",calOff=0,delSure=0,dnSure=0,memo=load("dain-memo","{}");
 function saveK(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 var pipWin=null,WD=["일","월","화","수","목","금","토"];
 function doc(){return pipWin?pipWin.document:document}
@@ -715,7 +726,7 @@ function pass(x){
   if(!x.done&&HID[x.id])return false;
   if(dayF&&x.sort!==dayF)return false;
   if(!qs)return true;
-  var r=rc(x),hay=norm([x.name,x.phone,r.n,r.p,r.a,x.addr,x.raw].join("|")),k=norm(qs);
+  var r=rc(x),hay=norm([x.name,x.phone,r.n,r.p,r.a,x.addr,x.raw,memo[x.id]||""].join("|")),k=norm(qs);
   var hd=hay.replace(/[-.]/g,""),kd=k.replace(/[-.]/g,"");
   return hay.indexOf(k)>=0||(kd.length>=3&&hd.indexOf(kd)>=0);
 }
@@ -788,7 +799,7 @@ function addrTag(x){
 function cardHtml(x,k){
   var o=x.id===openId;
   return '<div class="card '+k+(x.done?" done":"")+(o?" open":"")+'" data-id="'+x.id+'">'
-    +'<div class="hd" data-a="tg"><div class="hl">'+(!x.done?'<span class="sel" data-a="sel"><input type="checkbox" aria-label="선택"'+(sel[x.id]?" checked":"")+'></span>':'')+'<div class="hm"><div class="hn">'+kchip(x.kind)+'<span class="n">'+esc(x.name)+'</span>'+(x.rush?'<span class="tag rush">당일</span>':'')+dlTag(x)+dayTag(x)+addrTag(x)+payTag(x)+dupTag(x)+'</div>'+ptitle(x)+'<div class="mks">'+marks(x)+'</div></div></div>'
+    +'<div class="hd" data-a="tg"><div class="hl">'+(!x.done?'<span class="sel" data-a="sel"><input type="checkbox" aria-label="선택"'+(sel[x.id]?" checked":"")+'></span>':'')+'<div class="hm"><div class="hn">'+kchip(x.kind)+'<span class="n">'+esc(x.name)+'</span>'+(x.rush?'<span class="tag rush">당일</span>':'')+dlTag(x)+dayTag(x)+addrTag(x)+payTag(x)+dupTag(x)+'</div>'+ptitle(x)+'<div class="mks">'+marks(x)+'</div>'+(memo[x.id]?'<div class="memo"><b>메모</b>'+esc(memo[x.id])+'</div>':'')+'</div></div>'
     +'<div class="rt"><div class="rd">'+(x.done?'<div class="m">'+tlabel(doneTs(x))+' 완료</div>':esc(x.date))+(x.amt?'<div class="m">'+esc(x.amt)+'</div>':'')+'</div>'+(x.done?'':'<button class="qdn" data-a="dn" title="완료 처리">완료</button>')+'</div></div>'
     +(o?detHtml(x):'')+'</div>';
 }
@@ -796,6 +807,7 @@ function detHtml(x){
   return '<div class="det">'
     +'<div class="copyrow">'
     +'<button data-a="dn" class="'+(x.done?"g":"ok")+'">'+(x.done?"되돌리기":"완료 처리")+'</button><button data-a="pay" class="g">'+(paid[x.id]?"입금 확인 취소":"입금 확인 표시")+'</button></div>'
+    +'<div class="memob"><label>내 메모 <small>(손님에게는 안 보여요)</small></label><textarea data-memo rows="2" placeholder="예) 파일 다시 받음 · 표지 색 확인 중 · 3시 퀵 예약">'+esc(memo[x.id]||"")+'</textarea><button class="g sm" data-a="memo">메모 저장</button></div>'
     +slipHtml(x)
     +(x.kind==="p"?fixHtml(x):'')
     +'<div class="copyrow"><button data-a="cr" class="g sm">주문 글 복사</button><button data-a="pr" class="g sm">인쇄</button><button data-a="rm" class="r sm">'+(x._sure&&Date.now()-x._sure<4000?"정말 삭제":"삭제")+'</button></div>'
@@ -870,6 +882,7 @@ function render(){
   if(pipWin)pipWin.document.title=document.title;
 }
 
+function typing(){var ae=doc().activeElement;return!!(ae&&/TEXTAREA|INPUT/.test(ae.tagName)&&ae.type!=="checkbox"&&ae.closest&&ae.closest("#list"))}
 function delList(ls){
   var ids={};ls.forEach(function(x){ids[x.id]=1;if(x.srv)call("del",x.id)});
   srv=srv.filter(function(d){return!ids[d.id]});local=local.filter(function(d){return!ids[d.id]});save();
@@ -989,13 +1002,13 @@ function q(s){return '"'+String(s==null?"":s).replace(/"/g,'""')+'"'}
 function xlsx(){
   var dn=all().filter(function(x){return x.done&&pass(x)&&(month==="all"||dkey(doneTs(x)).slice(0,7)===month)}).sort(function(a,b){return doneTs(a)-doneTs(b)});
   if(!dn.length){toast("받을 완료 내역이 없어요");return}
-  var head=["완료일","완료시각","받는 방법","날짜(받는 날)","당일","이름","연락처","주소","품목","내용","금액","특이사항","주문 글 전체"];
+  var head=["완료일","완료시각","받는 방법","날짜(받는 날)","당일","이름","연락처","주소","품목","내용","금액","특이사항","메모","주문 글 전체"];
   var rows=[head.map(q).join(",")];
   dn.forEach(function(x){
     var s=parseSlip(x.raw);
     var title=s.items.map(function(i){return i.title}).join(" / ");
     var body=s.items.map(function(i){return i.rows.map(function(r){return r[0]+": "+r[1]}).join(" | ")}).join("\n");
-    rows.push([dkey(doneTs(x)),tlabel(doneTs(x)),KN[x.kind],x.date,x.rush?"당일":"",x.name,x.phone,x.addr,title,body,(x.amt||"").replace(/[^\d]/g,""),s.special.join(" / "),x.raw].map(q).join(","));
+    rows.push([dkey(doneTs(x)),tlabel(doneTs(x)),KN[x.kind],x.date,x.rush?"당일":"",x.name,x.phone,x.addr,title,body,(x.amt||"").replace(/[^\d]/g,""),s.special.join(" / "),memo[x.id]||"",x.raw].map(q).join(","));
   });
   var blob=new Blob(["\ufeff"+rows.join("\r\n")],{type:"text/csv;charset=utf-8"});
   var d=doc(),a=d.createElement("a");a.href=URL.createObjectURL(blob);
@@ -1126,6 +1139,7 @@ function onClick(e){
     dnSure=0;delList(lh);render();toast("중복 "+lh.length+"건 삭제했어요");return}
   var c=b.closest(".card"),x=data.filter(function(d){return d.id===c.getAttribute("data-id")})[0];if(!x)return;
   var a=b.getAttribute("data-a");
+  if(a==="memo"){var ta=c.querySelector("[data-memo]"),v=(ta&&ta.value||"").trim();if(v)memo[x.id]=v;else delete memo[x.id];saveK("dain-memo",memo);render();toast(v?"메모 저장했어요":"메모를 지웠어요");return}
   if(a==="undup"){nodup[x.id]=1;saveK("dain-nodup",nodup);render();toast("다시 보이게 했어요");return}
   if(a==="pay"){if(paid[x.id])delete paid[x.id];else paid[x.id]={amt:0,ts:Date.now(),by:"직접"};saveK("dain-paid",paid);render();return}
   if(a==="sel"){if(sel[x.id])delete sel[x.id];else sel[x.id]=1;render();return}
@@ -1226,7 +1240,7 @@ function sync(){
     if(lastN<0)dlCheck(true);
     var n=srv.filter(function(x){return!x.done}).length;
     if(lastN>=0&&n>lastN)newOrderAlert(n-lastN);
-    lastN=n;render();
+    lastN=n;if(typing())return;render();
   }).catch(function(){});
 }
 if(HOOK){sndBtn();document.querySelector(".sub").textContent="손님이 카톡 보내기를 누르면 자동으로 들어와요. 택배·퀵·방문으로 정리돼요. (완료 내역은 최근 60일만 불러와요 · 더 오래된 건 구글 시트에 그대로 있어요)";sync();setInterval(sync,30000);window.addEventListener("focus",sync)}
