@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Ico } from "./App";
 import { Shell } from "./ServicePage";
-import { PICS, PIC_LABEL, RECV_IMG, PicRow, artOf, PasteDone } from "./OrderPage";
+import { PICS, PIC_LABEL, RECV_IMG, PicRow, artOf, PasteDone, workDayKST } from "./OrderPage";
 import { FileGuide, CommonGuide } from "./FileGuide";
 import { CONTACT, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 
@@ -205,11 +205,14 @@ export default function MiniView() {
   const [ask, setAsk] = useState(false);
   const [paste, setPaste] = useState(false);
   const [late, setLate] = useState(false);
+  // 영업시간 뒤(평일 19시 이후·주말)엔 다음 영업일이 '당일'
+  const [wday, setWday] = useState({ day: "", shifted: false });
   useEffect(() => {
-    const d = new Date(Date.now() + 9 * 3600e3);
-    const wd = d.getUTCDay();
-    setLate(wd >= 1 && wd <= 5 && d.getUTCHours() >= 11);
+    const w = workDayKST();
+    setLate(w.late);
+    setWday({ day: w.day, shifted: w.shifted });
   }, []);
+  const wdLabel = wday.day ? `${wday.day.slice(5).replace("-", ".")}(${"일월화수목금토"[new Date(wday.day + "T12:00:00+09:00").getUTCDay()]})` : "";
   const [copied, setCopied] = useState("");
   const [pfOn, setPfOn] = useState(false);
 
@@ -251,7 +254,7 @@ export default function MiniView() {
     const recvName = recv.replace(/ \(.*\)$/, "");
     if (recv.startsWith("택배")) L.push("📦📦📦 택배 발송 📦📦📦", "");
     L.push(`[주문·당일 포폴 극소량] ${name || "성함"} · ${phone || "연락처"}`);
-    L.push(`★당일 포폴★ · ${(dueTxt.trim() || dueTime) === "상관없음" ? "받는 시간 상관없음" : (dueTxt.trim() || dueTime) + " 까지"} · ${star(recv.startsWith("택배"), recvName)}`);
+    L.push(`★당일 포폴★ ${wdLabel ? wdLabel + " " : ""}· ${(dueTxt.trim() || dueTime) === "상관없음" ? "받는 시간 상관없음" : (dueTxt.trim() || dueTime) + " 까지"} · ${star(recv.startsWith("택배"), recvName)}`);
     if (recv !== "방문 픽업" && (addr.trim() || addr2.trim())) L.push(`주소: ${[addr.trim(), addr2.trim()].filter(Boolean).join(" ")}`);
     if (recv !== "방문 픽업" && rcv.trim()) L.push(`받는 분: ${rcv.trim()}`);
     const sp: string[] = ["당일 포폴 (극소량) — 11시 전 접수 기준"];
@@ -284,7 +287,7 @@ export default function MiniView() {
     if (recv.startsWith("택배")) L.push(`택배비 : ${won(PARCEL_FEE)} 포함`);
     L.push(`금액 : ${won(price.total)} (현금가 기준 · 카드결제 시 부가세 10% 별도)`);
     return L.join("\n");
-  }, [cover, name, phone, dueTime, dueTxt, recv, addr, addr2, rcv, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total]);
+  }, [cover, name, phone, dueTime, dueTxt, recv, addr, addr2, rcv, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total, wdLabel]);
 
   const copy = async (tag: string) => {
     if (tag === "kakao") sendOrder(text);
@@ -341,6 +344,7 @@ export default function MiniView() {
                 <li><b>11시 이후</b>에는 상담 인력도 작업 중이라 연락을 늦게 확인할 수 있어요. 그래도 먼저 연락 주세요. 될 수도 있어요.</li>
                 <li>1권 · 2권처럼 아주 적은 수량은 특히 어려울 수 있어요. 가게 사정에 따라 가능해요.</li>
               </ul>
+              {wday.shifted && wdLabel && <p className="od-warn od-warn-box">지금은 영업시간이 끝났어요. 지금 주문하시면 다음 영업일 {wdLabel} 당일 작업으로 접수돼요.</p>}
               {late && <p className="od-warn od-warn-box">지금은 11시가 지났어요. 원래 11시까지 접수지만 여유가 있으면 가능해요. 11시 이후에는 상담이 어려울 수 있지만 그래도 먼저 연락 주세요. 택배는 고를 수 없어요(방문 픽업·퀵만).</p>}
             </div>
             <div className="od-card">
@@ -468,8 +472,8 @@ export default function MiniView() {
                     </button>
                   ))}
                 </div>
-                <input className="od-in" value={dueTxt} onChange={(e) => setDueTxt(e.target.value.slice(0, 40))} placeholder="직접 적기 (예: 오후 2시 30분)" aria-label="받아야 하는 시간 직접 적기" />
-                <small className="od-hint">당일 인쇄라 오전 출고는 어려워요.</small>
+                <input className="od-in" value={dueTxt} onChange={(e) => setDueTxt(e.target.value.slice(0, 40))} placeholder="직접 적기 (예: 오후 3시 30분)" aria-label="받아야 하는 시간 직접 적기" />
+                <small className="od-hint">당일 인쇄는 <b>오후 3시 이후</b>에 받으실 수 있어요. 오전·점심 출고는 어려워요.</small>
               </div>
               <div className="od-row">
                 <label className="od-field">

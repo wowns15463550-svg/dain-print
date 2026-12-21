@@ -613,6 +613,8 @@ function parseSlip(raw){
   var q=(raw.match(/예상 금액\s*:\s*([^\n]+)/)||[])[1]||"";
   return{special:special,items:items,quote:q};
 }
+function workDay(ts){var d=new Date(ts);if(d.getHours()>=19){d.setDate(d.getDate()+1);d.setHours(9,30,0,0)}
+  while(d.getDay()===0||d.getDay()===6){d.setDate(d.getDate()+1);d.setHours(9,30,0,0)}return d}
 function parse(raw,ts){
   raw=raw.replace(/^\s*📦📦📦[^\n]*\n+/,"");
   var lines=raw.split("\n"),h=lines[0]||"",m=h.match(/^\[(주문[^\]]*)\]\s*(.*?)\s*·\s*(.*)$/);
@@ -622,7 +624,11 @@ function parse(raw,ts){
   var dm=l2.match(/(\d{2})\.(\d{2})\(([^)]+)\)/);
   var date=dm?dm[1]+"."+dm[2]+"("+dm[3]+")":"";
   var sort=dm?(dm[1]+dm[2]):"9999";
-  if(!dm&&/당일/.test(l2)){var t0=new Date(ts||Date.now());date=("0"+(t0.getMonth()+1)).slice(-2)+"."+("0"+t0.getDate()).slice(-2)+"("+WD[t0.getDay()]+")";sort=date.slice(0,2)+date.slice(3,5)}
+  // 당일 주문: 영업시간(평일 19시) 뒤나 주말에 들어오면 다음 영업일이 '당일'
+  if(/당일/.test(l2)){var t0=workDay(ts||Date.now());
+    var old=dm?new Date(t0.getFullYear(),+dm[1]-1,+dm[2]):null;
+    if(old&&t0.getMonth()<2&&+dm[1]>10)old.setFullYear(t0.getFullYear()-1);
+    if(!old||old<new Date(t0.getFullYear(),t0.getMonth(),t0.getDate())){date=("0"+(t0.getMonth()+1)).slice(-2)+"."+("0"+t0.getDate()).slice(-2)+"("+WD[t0.getDay()]+")";sort=date.slice(0,2)+date.slice(3,5)}}
   var am=raw.match(/^주소:\s*(.+)$/m);
   var sp=/당일/.test(l2);
   var title=(raw.match(/━━━━━━━━━━\n(.+)/)||[])[1]||"";

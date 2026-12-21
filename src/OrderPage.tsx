@@ -20,6 +20,16 @@ const newItem = (pid = PRODUCTS[0].id): Item => ({ key: seq++, pid, vals: defaul
 
 // 한국 시간 기준 오늘 (YYYY-MM-DD)
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+// '당일'로 칠 날: 평일 19시 이후나 주말이면 다음 영업일 (공휴일은 구분 못 함)
+export const SAME_TIMES = ["상관없음", "오후 3시", "오후 4시", "오후 5시", "오후 6시", "퇴근 전(7시)"];
+export function workDayKST(): { day: string; shifted: boolean; late: boolean } {
+  const k = new Date(Date.now() + 9 * 3600e3);
+  let shifted = false;
+  if (k.getUTCHours() >= 19) { k.setUTCDate(k.getUTCDate() + 1); shifted = true; }
+  while (k.getUTCDay() === 0 || k.getUTCDay() === 6) { k.setUTCDate(k.getUTCDate() + 1); shifted = true; }
+  const h = new Date(Date.now() + 9 * 3600e3).getUTCHours();
+  return { day: k.toISOString().slice(0, 10), shifted, late: !shifted && h >= 11 };
+}
 const dayName = (d: string) => "일월화수목금토"[new Date(d + "T12:00:00+09:00").getUTCDay()];
 
 // 사장님이 한눈에 보기 쉽게: 품목마다 "항목 : 값" 줄로 정리
@@ -581,15 +591,15 @@ export default function OrderView() {
   const [today, setToday] = useState("");
   // 평일 11시(한국 시간) 이후에는 당일 인쇄 접수를 받지 않음
   const [late, setLate] = useState(false);
+  // 영업시간이 끝난 뒤(평일 19시 이후·주말)엔 '당일' = 다음 영업일
+  const [shifted, setShifted] = useState(false);
 
   // 품목 페이지에서 ?item=spring-binding 처럼 들어오면 그 품목으로 시작
   useEffect(() => {
-    setToday(todayKST());
-    const k = new Date(Date.now() + 9 * 3600e3);
-    const wd = k.getUTCDay();
-    if (wd >= 1 && wd <= 5 && k.getUTCHours() >= 11) {
-      setLate(true);
-    }
+    const w = workDayKST();
+    setToday(w.day);
+    setShifted(w.shifted);
+    setLate(w.late);
     const q = new URLSearchParams(location.search).get("item");
     const p = PRODUCTS.find((x) => x.slug === q || x.id === q);
     if (p) setItems([newItem(p.id)]);
@@ -671,7 +681,7 @@ export default function OrderView() {
       quote.notes.forEach((n) => L.push(`   ※ ${n}`));
     } else if (quote.notes.length) quote.notes.forEach((n) => L.push("", `💰 ${n}`));
     const special: string[] = [];
-    if (sameDay) special.push("당일 필요 (오늘 받아야 함)");
+    if (sameDay) special.push(shifted && today ? `당일 필요 (${today.slice(5).replace("-", ".")}(${dayName(today)}) 받아야 함 · 영업시간 뒤 접수)` : "당일 필요 (오늘 받아야 함)");
     if (dd) {
       const wd = new Date(dd + "T12:00:00+09:00").getUTCDay();
       if (wd === 0 || wd === 6) special.push("주말 날짜");
@@ -690,7 +700,7 @@ export default function OrderView() {
       if (pr && pr.amount != null && items.length > 1) L.push(`금액 : ${won(pr.amount)}`);
     });
     return L.join("\n");
-  }, [items, quote, name, phone, due, sameDay, today, dueTime, recv, addr, addr2, rcv, memo]);
+  }, [items, quote, name, phone, due, sameDay, today, dueTime, recv, addr, addr2, rcv, memo, shifted]);
 
   const copy = async (tag: string) => {
     if (tag === "kakao") sendOrder(text);
@@ -790,9 +800,9 @@ export default function OrderView() {
                   </span>
                   <span className="od-mode-t">
                     <b>당일 인쇄</b>
-                    <small>{late ? "원래 11시까지 · 여유가 있으면 가능해요" : "오늘 필요해요 · 평일 11시까지 접수"}</small>
+                    <small>{shifted && today ? `영업시간이 끝나서 ${today.slice(5).replace("-", ".")}(${dayName(today)}) 기준 · 오후 3시 이후` : late ? "원래 11시까지 · 여유가 있으면 가능해요" : "오늘 필요해요 · 오후 3시 이후 받음"}</small>
                   </span>
-                  <em>오늘 필요</em>
+                  <em>{shifted ? "다음 영업일" : "오늘 필요"}</em>
                 </button>
                 <button type="button" role="radio" aria-checked={!sameDay} className={!sameDay ? "od-mode norm on" : "od-mode norm"} onClick={() => { setSameDay(false); setDueTime("상관없음"); }}>
                   <span className="od-doc">
@@ -824,26 +834,28 @@ export default function OrderView() {
                 <div className="od-field">
                   <span className="od-lab">시간</span>
                   <div className="od-chips od-chips-time">
-                    <button type="button" className={dueTime === "상관없음" ? "on" : undefined} onClick={() => setDueTime("상관없음")}>
-                      상관없음
-                    </button>
+                    {SAME_TIMES.map((o) => (
+                      <button type="button" key={o} className={dueTime === o ? "on" : undefined} onClick={() => setDueTime(o)}>
+                        {o}
+                      </button>
+                    ))}
                     <input
                       className="od-in od-time-in"
-                      value={dueTime === "상관없음" ? "" : dueTime}
+                      value={SAME_TIMES.includes(dueTime) ? "" : dueTime}
                       onChange={(e) => setDueTime(e.target.value.trim() ? e.target.value : "상관없음")}
-                      placeholder="직접 적기 (예: 오후 6시까지)"
+                      placeholder="직접 적기 (예: 오후 3시 30분)"
                       maxLength={40}
                       aria-label="원하는 시간 직접 적기"
                     />
                   </div>
-                  <small className="od-hint">당일 인쇄는 평일 11시까지 접수되고, 오전 출고가 어려워요.</small>
+                  <small className="od-hint">당일 인쇄는 <b>오후 3시 이후</b>에 받으실 수 있어요. 오전·점심 출고는 어려워요.{shifted && today ? ` 지금은 영업시간이 끝나서 ${today.slice(5).replace("-", ".")}(${dayName(today)}) 당일로 접수돼요.` : ""}</small>
                 </div>
               )}
               {!sameDay && due && (
                 <div className="od-field">
                   <span className="od-lab">시간</span>
                   <div className="od-chips">
-                    {["상관없음", "오전까지", "오후 5시쯤", "퇴근 전(7시)"].map((o) => (
+                    {(due === today ? SAME_TIMES : ["상관없음", "오전까지", "오후 5시쯤", "퇴근 전(7시)"]).map((o) => (
                       <button type="button" key={o} className={dueTime === o ? "on" : undefined} onClick={() => setDueTime(o)}>
                         {o}
                       </button>
