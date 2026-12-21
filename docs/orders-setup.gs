@@ -5,6 +5,36 @@
 var PIN = "1234";            // ← 바꾸세요 (주문 정리 창 비밀번호)
 var SHEET = "주문";
 var KEEP_DAYS = 60;         // 완료한 주문은 최근 며칠 것만 정리 창에 불러올지
+var TG_TOKEN = "";          // 텔레그램 봇 토큰 (@BotFather가 준 것). 비우면 텔레그램 알림 꺼짐
+var SITE = "https://www.dainprint.co.kr/orders/";
+
+// ── 텔레그램 ──
+// 처음 한 번: 휴대폰 텔레그램에서 내 봇에게 아무 말이나 보낸 뒤, 위 메뉴에서 '텔레그램연결' 선택 → ▶실행
+function 텔레그램연결() {
+  if (!TG_TOKEN) throw new Error("TG_TOKEN 이 비어 있어요");
+  var r = JSON.parse(UrlFetchApp.fetch("https://api.telegram.org/bot" + TG_TOKEN + "/getUpdates").getContentText());
+  var ms = (r.result || []).filter(function (u) { return u.message && u.message.chat; });
+  if (!ms.length) throw new Error("봇에게 먼저 아무 말이나 보낸 뒤 다시 실행해 주세요");
+  var id = String(ms[ms.length - 1].message.chat.id);
+  PropertiesService.getScriptProperties().setProperty("TG_CHAT", id);
+  tg_("✅ 다인인쇄소 주문 알림이 연결됐어요.\n이제 손님이 주문서를 보내면 여기로 알려 드릴게요.");
+  Logger.log("연결 완료: " + id);
+}
+function tg_(text) {
+  var chat = PropertiesService.getScriptProperties().getProperty("TG_CHAT");
+  if (!TG_TOKEN || !chat) return;
+  UrlFetchApp.fetch("https://api.telegram.org/bot" + TG_TOKEN + "/sendMessage", {
+    method: "post", muteHttpExceptions: true,
+    payload: { chat_id: chat, text: text.slice(0, 3800), disable_web_page_preview: "true" },
+  });
+}
+function tgOrder_(t) {
+  var body = t.replace(/^\s*📦📦📦[^\n]*\n+/, "");
+  var lines = body.split("\n"), l2 = lines[1] || "";
+  var kind = /택배/.test(l2) ? "📦 택배" : /퀵/.test(l2) ? "🛵 퀵" : "🏪 방문";
+  var rush = /당일/.test(l2) ? " · 🚨당일" : "";
+  tg_("🔔 새 주문 · " + kind + rush + "\n\n" + body + "\n\n▶ 주문 관리: " + SITE);
+}
 
 function sh_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -32,6 +62,7 @@ function doPost(e) {
     for (var i = 0; i < vals.length; i++) if (vals[i][0] === t) return out_({ ok: true, dup: true });
     s.appendRow([Utilities.getUuid().slice(0, 8), new Date(), t, ""]);
   } finally { lock.releaseLock(); }
+  try { tgOrder_(t); } catch (err) {}   // 텔레그램이 안 돼도 주문 저장은 그대로
   return out_({ ok: true });
 }
 // 사장님 정리 창이 읽는 곳 (PIN 필요)
