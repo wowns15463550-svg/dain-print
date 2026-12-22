@@ -1568,3 +1568,31 @@ html[data-late]:not([data-off]):not([data-wk]):not([data-closed]) body:has(.hero
 .nm-x{position:absolute;top:8px;right:10px;width:36px;height:36px;border:0;background:none;font-size:24px;color:#9ca3af;cursor:pointer;line-height:1}
 /* 주문 글은 '카톡으로 보내기'로만 (2026-12-20) — 화면 글 드래그 복사 막기 */
 .od-text{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+/* 휴대폰 첫 화면: 영업 칩이 길어 메뉴 버튼이 화면 밖으로 밀리던 것 (2026-12-23) */
+.menu-btn{flex:none}
+@media (max-width:640px){
+  .hdr-closed .wd-l{display:none}
+  html:not([data-off]):not([data-wk]):not([data-closed]):not([data-late]) .hdr-closed .wd-s{display:inline}
+  .hdr-closed{min-width:0}
+}
+@media (max-width:400px){
+  body:has(.hero) .hdr:not(.solid) .wm b,body:has(.hero) .hdr:not(.solid) .wm i{display:none}
+  body:has(.hero) .hdr:not(.solid) .wm span{font-size:18px}
+}
+
+/* 첫 화면·제목 아래 글자 간격: .dn p{margin:0} 에 눌려 서로 붙어 있던 것 (2026-12-23) */
+.dn .hero-badge{margin:0 0 16px}
+.dn .hero-kicker{margin:0 0 8px}
+.dn .hero-sub2{margin:18px 0 0}
+.dn .hero-rule{margin:18px 0 0;color:rgba(255,255,255,.92);text-shadow:0 1px 8px rgba(3,7,18,.8)}
+html[data-late] .dn .hero-rule{color:#FFD58A}
+.dn .sec-title + .sec-lead{margin-top:12px}
+@media (max-width:900px){.dn .hero-badge{margin-bottom:10px}.dn .hero-sub2{margin-top:12px}.dn .hero-rule{margin-top:14px;padding-right:56px}.hero-cta{margin-top:22px}}
+/* 휴대폰: 글·주문 버튼 아래에 영상 자리를 따로 둠 — 버튼이 영상을 가리지 않게 (2026-12-23) */
+@media (max-width:900px){
+  .dn .hero-copy{padding-bottom:58vw}
+  .dn .hero-rule{padding-right:0}
+  .dn .hero-img{height:72vw}
+  .dn .hero-img::after{background:linear-gradient(180deg,#070D1E 0%,rgba(7,13,30,.55) 18%,rgba(7,13,30,0) 40%)}
+}
