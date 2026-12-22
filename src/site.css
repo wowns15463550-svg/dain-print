@@ -1596,3 +1596,13 @@ html[data-late] .dn .hero-rule{color:#FFD58A}
   .dn .hero-img{height:72vw}
   .dn .hero-img::after{background:linear-gradient(180deg,#070D1E 0%,rgba(7,13,30,.55) 18%,rgba(7,13,30,0) 40%)}
 }
+
+/* 파일 검사 · 책 미리보기로 가는 길 (2026-12-23) */
+.ck-pv{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:28px 0 8px;padding:22px 26px;border-radius:12px;background:#0C1730;color:rgba(255,255,255,.82);font-size:15.5px;line-height:1.6;word-break:keep-all;transition:background .25s}
+.ck-pv:hover{background:#1E4BD2}
+.ck-pv b{display:block;font-size:20px;color:#fff;letter-spacing:-.02em}
+.ck-pv em{flex:none;font-style:normal;font-weight:700;color:#fff;white-space:nowrap;display:inline-flex;align-items:center;gap:8px}
+.od-pv{display:block;margin:14px 0;padding:14px 16px;border:1px solid #B9C8F0;border-radius:10px;background:#F3F6FF;color:var(--ink-2);font-size:14px;line-height:1.55;word-break:keep-all}
+.od-pv b{display:block;color:#1E4BD2;font-size:15.5px}
+.od-pv:hover{border-color:#1E4BD2}
+@media (max-width:640px){.ck-pv{flex-direction:column;align-items:flex-start;gap:12px;padding:20px}}

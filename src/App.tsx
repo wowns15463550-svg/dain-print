@@ -90,6 +90,7 @@ const NAV = [
   ["#gallery", "갤러리"],
   ["#equipment", "장비"],
   ["#process", "작업 과정"],
+  ["/preview/", "파일 검사"],
   ["#visit", "오시는 길"],
 ] as const;
 
@@ -854,6 +855,15 @@ export default function App() {
               <h2 className="serif sec-title">인쇄 전 꼭 확인하세요</h2>
               <p className="sec-lead sec-lead-1">카드에 마우스를 올리거나 누르면 자세한 설명이 나옵니다.</p>
             </div>
+            <a className="ck-pv" href="/preview/">
+              <span>
+                <b>내 파일, 책으로 미리 넘겨 보기</b>
+                PDF를 넣으면 완성된 모습을 보여 드리고, 잘리는 글자와 안 맞는 쪽수를 찾아 드립니다.
+              </span>
+              <em>
+                파일 검사하기 <Arrow />
+              </em>
+            </a>
             <div className="ck-grid">
               {CHECKS.map((c, i) => (
                 <button
@@ -1062,6 +1072,7 @@ export default function App() {
               </a>
             ))}
             <a href="/templates/">작업 템플릿</a>
+            <a href="/preview/">파일 검사 · 책 미리보기</a>
             <a href="/order/">주문하기</a>
           </nav>
           <p className="ftr-copy">© 2026 다인인쇄소</p>

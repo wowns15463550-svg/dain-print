@@ -381,6 +381,9 @@ function PaperPick({ f, v, set }: { f: Extract<Field, { type: "pick" }>; v: Vals
 }
 
 // 접지 칸 크기 안내 (A3·A4·A5는 사장님 확인값, B4·B5·B6·A6은 3mm 규칙으로 계산한 소수점 값)
+// 주문서 품목 → 파일 검사 페이지(/preview/)의 품목
+const PV_ITEM: Record<string, string> = { perfect: "perfect", spring: "spring", saddle: "saddle", sheet: "leaflet", flyer: "sheet", card: "sheet", poster: "sheet", single: "sheet", form: "sheet" };
+
 const FOLD_PANELS: Record<string, { front: [string, number][]; back: [string, number][] }> = {
   "A4|3단 접지": {
     front: [["안쪽으로 접히는 면", 97], ["뒷표지", 100], ["앞표지", 100]],
@@ -1052,6 +1055,10 @@ export default function OrderView() {
               {pfBad && <p className="od-warn od-warn-box">무선제본은 지금 주문을 받지 않아요. 다른 품목으로 바꿔 주세요.</p>}
               {items.some((it) => FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 5) && <p className="od-warn od-warn-box">4권 이하는 <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.</p>}
               {items.some((it) => it.pid === "single" && (Number(it.vals.qty) || 0) < 50) && <p className="od-warn od-warn-box">낱장 인쇄는 50장부터 주문하실 수 있어요.</p>}
+              <a className="od-pv" href={`/preview/?item=${PV_ITEM[items[0]?.pid] || "perfect"}`} target="_blank" rel="noopener">
+                <b>보내기 전에 파일을 검사해 보세요</b>
+                <span>완성된 책처럼 넘겨 보고, 잘리는 글자와 쪽수를 확인할 수 있어요.</span>
+              </a>
               <div className="od-send">
                 <button
                   type="button"

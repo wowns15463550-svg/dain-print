@@ -45,7 +45,7 @@ const fmt = (n: number) => String(Math.round(n));
 const sizeLabel = (s: SizeHit) => `${s.name}${s.land ? " 가로" : ""}`;
 
 let pdfjsP: Promise<any> | null = null;
-function loadPdfjs(): Promise<any> {
+export function loadPdfjs(): Promise<any> {
   if (pdfjsP) return pdfjsP;
   pdfjsP = new Promise((res, rej) => {
     const w = window as any;
@@ -75,7 +75,7 @@ const mul = (m: number[], n: number[]) => [
 ];
 
 // 페이지 안 사진들의 가장 낮은 dpi (아이콘처럼 작은 그림은 뺌)
-async function minDpi(page: any, OPS: any): Promise<number | null> {
+export async function minDpi(page: any, OPS: any): Promise<number | null> {
   const ol = await page.getOperatorList();
   let ctm = [1, 0, 0, 1, 0, 0];
   const stack: number[][] = [];

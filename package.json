@@ -15,6 +15,7 @@
     "@types/react-dom": "19.1.9",
     "esbuild": "0.25.9",
     "pdfjs-dist": "^3.11.174",
-    "sharp": "0.34.3"
+    "sharp": "0.34.3",
+    "three": "^0.188.0"
   }
 }

@@ -19,6 +19,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <a href="/#gallery">갤러리</a>
             <a href="/#equipment">장비</a>
             <a href="/templates/">작업 템플릿</a>
+            <a href="/preview/">파일 검사</a>
             <a href="/#visit">오시는 길</a>
           </nav>
           <span className="hdr-tel">{CONTACT.phone}</span>
@@ -38,6 +39,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 </a>
               ))}
               <a href="/templates/">작업 템플릿</a>
+              <a href="/preview/">파일 검사 · 책 미리보기</a>
               <a href="/portfolio/">포폴 극소량</a>
               <a href="/order/">주문하기</a>
             </nav>

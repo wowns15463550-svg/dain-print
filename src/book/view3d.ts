@@ -1,0 +1,625 @@
+// 파일 검사 · 책 미리보기: 3D 책 (넘기기) · 리플렛 (접기) · 낱장
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+/** 한 면의 그림. draw가 없으면 빈 종이 */
+export type Face = { key: string; draw?: (px: number) => Promise<HTMLCanvasElement>; color?: string };
+export type Sheet = { f: Face; b: Face; th: number; cover?: boolean };
+export type BookModel = { kind: "book"; W: number; H: number; sheets: Sheet[]; binding: "perfect" | "spring" | "saddle"; spine?: Face; top: boolean };
+export type FoldModel = { kind: "fold"; W: number; H: number; /** 안쪽면 기준 왼쪽부터 */ panels: number[]; inner: Face; outer: Face; type: string };
+export type Model = BookModel | FoldModel;
+
+const U = 0.01; // mm → 3D 단위
+const NX = 30;
+const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+const cl = (x: number) => Math.min(1, Math.max(0, x));
+
+export class View3D {
+  onChange: (cur: number, total: number) => void = () => {};
+  onBusy: (b: boolean) => void = () => {};
+  private r: any;
+  private scene = new THREE.Scene();
+  private cam = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
+  private ctl: any;
+  private root = new THREE.Group(); // 방향(위로 넘김) 회전
+  private body = new THREE.Group();
+  private tex = new Map<string, { t: any; used: number; avg: string }>();
+  private wait = new Map<string, Promise<any>>();
+  private tick = 0;
+  private raf = 0;
+  private dirty = true;
+  private ro: ResizeObserver;
+  private dead = false;
+  private m: Model | null = null;
+  private gen = 0;
+  private busyN = 0;
+  cur = 0;
+  private anim: { from: number; to: number; p: number; t0: number; ms: number } | null = null;
+  private foldK = 0;
+  private foldTo = 0;
+  private flipK = 0;
+  private flipTo = 0;
+  private parts: any = {};
+  private tween: { p0: any; p1: any; t0: number } | null = null;
+  private still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  private px: number;
+  private keep: number;
+
+  constructor(private el: HTMLElement) {
+    this.r = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    const small = Math.min(innerWidth, innerHeight) < 700;
+    this.px = small ? 1000 : 1500;
+    this.keep = small ? 10 : 18;
+    this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    this.r.shadowMap.enabled = true;
+    this.r.shadowMap.type = THREE.PCFShadowMap;
+    this.r.toneMapping = THREE.NoToneMapping; // 색을 되도록 그대로
+    el.appendChild(this.r.domElement);
+    const amb = new THREE.HemisphereLight("#ffffff", "#e9edf6", 2.05);
+    const key = new THREE.DirectionalLight("#ffffff", 1.35);
+    key.position.set(-3.2, 8, 2.6);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 0.5, far: 24 });
+    key.shadow.radius = 6;
+    key.shadow.bias = -0.0005;
+    key.shadow.normalBias = 0.012;
+    this.scene.add(amb, key);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.22, color: "#0D1526" }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.004;
+    floor.receiveShadow = true;
+    this.scene.add(floor, this.root);
+    this.root.add(this.body);
+    this.ctl = new OrbitControls(this.cam, this.r.domElement);
+    Object.assign(this.ctl, { enableDamping: true, dampingFactor: 0.12, enablePan: false, maxPolarAngle: 1.45, rotateSpeed: 0.7 });
+    this.ctl.addEventListener("change", () => (this.dirty = true));
+    this.r.domElement.addEventListener("wheel", (e: WheelEvent) => { if (!e.ctrlKey && !e.metaKey) e.stopImmediatePropagation(); }, { capture: true, passive: true });
+    // 톡 누르면 넘기기 (끌면 돌리기)
+    let dx = 0, dy = 0, dt = 0;
+    this.r.domElement.addEventListener("pointerdown", (e: PointerEvent) => {
+      dx = e.clientX;
+      dy = e.clientY;
+      dt = performance.now();
+      this.tween = null;
+    });
+    this.r.domElement.addEventListener("pointerup", (e: PointerEvent) => {
+      if (Math.hypot(e.clientX - dx, e.clientY - dy) > 7 || performance.now() - dt > 450 || !this.m) return;
+      if (this.m.kind === "fold") return this.setFold(this.foldTo > 0.5 ? 0 : 1);
+      const b = this.r.domElement.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2), this.cam);
+      const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+      if (!p) return;
+      this.body.worldToLocal(p);
+      p.x >= 0 ? this.next() : this.prev();
+    });
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(el);
+    this.resize();
+    const loop = (now: number) => {
+      if (this.dead) return;
+      this.raf = requestAnimationFrame(loop);
+      this.step(now);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  dispose() {
+    this.dead = true;
+    cancelAnimationFrame(this.raf);
+    this.ro.disconnect();
+    this.tex.forEach((x) => x.t.dispose());
+    this.clear();
+    this.ctl.dispose();
+    this.r.dispose();
+    this.r.domElement.remove();
+  }
+  private resize() {
+    const w = this.el.clientWidth || 1;
+    const h = this.el.clientHeight || 1;
+    this.r.setSize(w, h);
+    this.cam.aspect = w / h;
+    this.cam.updateProjectionMatrix();
+    this.home(false);
+  }
+  /** 처음 보던 자리로 */
+  home(smooth = true, topView = false) {
+    if (!this.m) return;
+    const m = this.m;
+    let w = m.kind === "book" ? m.W * 2 : m.W;
+    let h = m.H;
+    if (m.kind === "book" && m.top) [w, h] = [h, w];
+    w *= U;
+    h *= U;
+    const tan = Math.tan((this.cam.fov * Math.PI) / 360);
+    const d = Math.max((h * 0.55) / tan, (w * 0.55) / tan / this.cam.aspect) + h * 0.3;
+    const pol = topView ? 0.02 : 0.56;
+    const az = topView || m.kind === "fold" ? 0 : -0.035;
+    const to = new THREE.Vector3(Math.sin(pol) * Math.sin(az) * d, Math.cos(pol) * d, Math.sin(pol) * Math.cos(az) * d);
+    this.ctl.minDistance = d * 0.22;
+    this.ctl.maxDistance = d * 1.9;
+    this.ctl.target.set(0, 0, 0);
+    if (smooth && !this.still) this.tween = { p0: this.cam.position.clone(), p1: to, t0: performance.now() };
+    else {
+      this.tween = null;
+      this.cam.position.copy(to);
+      this.ctl.update();
+    }
+    this.dirty = true;
+  }
+  zoom(k: number) {
+    const to = this.cam.position.clone().multiplyScalar(k);
+    const l = Math.min(this.ctl.maxDistance, Math.max(this.ctl.minDistance, to.length()));
+    this.tween = { p0: this.cam.position.clone(), p1: to.setLength(l), t0: performance.now() };
+  }
+
+  // ── 그림 ──
+  private paper(): any {
+    return new THREE.MeshLambertMaterial({ color: "#ffffff" });
+  }
+  private apply(mat: any, f: Face | undefined) {
+    if (!f) return;
+    mat.userData.key = f.key;
+    if (!f.draw) {
+      mat.map = null;
+      mat.color.set(f.color || "#ffffff");
+      mat.needsUpdate = true;
+      return;
+    }
+    const got = this.tex.get(f.key);
+    if (got) {
+      got.used = ++this.tick;
+      if (mat.map !== got.t) {
+        mat.map = got.t;
+        mat.color.set("#ffffff");
+        mat.needsUpdate = true;
+      }
+      return;
+    }
+    if (mat.map) {
+      mat.map = null;
+      mat.needsUpdate = true;
+    }
+    mat.color.set("#f6f7f9");
+    this.load(f).then(() => {
+      if (!this.dead && mat.userData.key === f.key && this.tex.has(f.key)) {
+        this.apply(mat, f);
+        this.dirty = true;
+      }
+    });
+  }
+  private load(f: Face): Promise<any> {
+    if (!f.draw || this.tex.has(f.key)) return Promise.resolve();
+    const w = this.wait.get(f.key);
+    if (w) return w;
+    this.onBusy(++this.busyN > 0);
+    const gen = this.gen;
+    const job = f
+      .draw(this.px)
+      .then((c) => {
+        if (this.dead || gen !== this.gen) return;
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 8;
+        const s = document.createElement("canvas");
+        s.width = s.height = 1;
+        const g = s.getContext("2d", { willReadFrequently: true })!;
+        g.drawImage(c, 0, 0, 1, 1);
+        const p = g.getImageData(0, 0, 1, 1).data;
+        this.tex.set(f.key, { t, used: ++this.tick, avg: `rgb(${p[0]},${p[1]},${p[2]})` });
+        while (this.tex.size > this.keep) {
+          let k = "";
+          let lo = Infinity;
+          this.tex.forEach((v, kk) => v.used < lo && ((lo = v.used), (k = kk)));
+          this.tex.get(k)!.t.dispose();
+          this.tex.delete(k);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        this.wait.delete(f.key);
+        this.onBusy(--this.busyN > 0);
+      });
+    this.wait.set(f.key, job);
+    return job;
+  }
+
+  private clear() {
+    this.body.traverse((o: any) => {
+      o.geometry?.dispose?.();
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((x: any) => x?.dispose?.());
+    });
+    this.body.clear();
+  }
+  set(m: Model, keepPage = false) {
+    this.gen++;
+    this.tex.forEach((x) => x.t.dispose());
+    this.tex.clear();
+    this.wait.clear();
+    this.clear();
+    const old = this.m;
+    this.m = m;
+    this.anim = null;
+    this.parts = {};
+    this.root.rotation.y = m.kind === "book" && m.top ? -Math.PI / 2 : 0;
+    this.body.position.set(0, 0, 0);
+    this.body.rotation.set(0, 0, 0);
+    if (m.kind === "book") {
+      this.cur = keepPage ? Math.min(this.cur, m.sheets.length) : 0;
+      this.buildBook(m);
+      this.layout(m);
+      this.onChange(this.cur, m.sheets.length);
+    } else {
+      if (!keepPage) this.foldK = this.foldTo = this.flipK = this.flipTo = 0;
+      this.buildFold(m);
+      this.layFold(m);
+    }
+    if (!keepPage || !old || old.kind !== m.kind || old.W !== m.W || old.H !== m.H) this.home(false);
+    this.dirty = true;
+  }
+
+  // ── 책 ──
+  private buildBook(m: BookModel) {
+    const W = m.W * U;
+    const H = m.H * U;
+    const P = this.parts;
+    // 종이 옆면 결
+    const c = document.createElement("canvas");
+    c.width = 8;
+    c.height = 128;
+    const g = c.getContext("2d")!;
+    for (let i = 0; i < 128; i++) {
+      const v = 214 + ((i * 7919) % 37);
+      g.fillStyle = `rgb(${v},${v},${v - 3})`;
+      g.fillRect(0, i, 8, 1);
+    }
+    const et = new THREE.CanvasTexture(c);
+    et.colorSpace = THREE.SRGBColorSpace;
+    const box = () => {
+      const G = new THREE.Group();
+      const mk = (mat: any) => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat);
+        b.castShadow = b.receiveShadow = true;
+        G.add(b);
+        return b;
+      };
+      const low = mk(this.paper());
+      const mid = mk(new THREE.MeshLambertMaterial({ map: et }));
+      const up = mk(this.paper());
+      const top = new THREE.Mesh(new THREE.PlaneGeometry(W, H), this.paper());
+      top.geometry.rotateX(-Math.PI / 2);
+      top.receiveShadow = true;
+      G.add(top);
+      this.body.add(G);
+      return { G, low, mid, up, top };
+    };
+    P.R = box();
+    P.L = box();
+    P.sheet = [0, 1].map((k) => {
+      const geo = new THREE.PlaneGeometry(W, H, NX, 1);
+      if (k) {
+        const uv = geo.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+      }
+      const mat = this.paper();
+      mat.side = k ? THREE.BackSide : THREE.FrontSide;
+      const s = new THREE.Mesh(geo, mat);
+      s.castShadow = s.receiveShadow = true;
+      s.frustumCulled = false;
+      s.visible = false;
+      this.body.add(s);
+      return s;
+    });
+    // 책등
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(12), 3));
+    sg.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2));
+    sg.setIndex([0, 1, 2, 0, 2, 3]);
+    const sm = this.paper();
+    sm.side = THREE.DoubleSide;
+    P.spine = new THREE.Mesh(sg, sm);
+    P.spine.castShadow = true;
+    P.spine.visible = m.binding !== "spring";
+    this.body.add(P.spine);
+    if (m.binding === "perfect") this.apply(sm, m.spine);
+    const T = m.sheets.reduce((a, s) => a + s.th, 0) * U;
+    if (m.binding === "spring") {
+      const r = Math.max(0.062, T / 2 + 0.042);
+      const pitch = 0.0847;
+      const cnt = Math.floor((H - 0.1) / pitch);
+      const inst = new THREE.InstancedMesh(new THREE.TorusGeometry(r, 0.0052, 8, 40), new THREE.MeshStandardMaterial({ color: "#15171c", roughness: 0.45, metalness: 0.35 }), cnt * 2);
+      const M = new THREE.Matrix4();
+      for (let i = 0; i < cnt; i++)
+        for (const s of [0, 1]) {
+          M.makeTranslation(0, 0, -((cnt - 1) * pitch) / 2 + i * pitch + (s - 0.5) * 0.021);
+          inst.setMatrixAt(i * 2 + s, M);
+        }
+      inst.castShadow = true;
+      P.ring = inst;
+      P.ringR = r;
+      this.body.add(inst);
+    }
+    if (m.binding === "saddle") {
+      P.st = [-0.25, 0.25].map((k) => {
+        const s = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.006, 0.13), new THREE.MeshStandardMaterial({ color: "#b9c0cc", metalness: 0.7, roughness: 0.35 }));
+        s.position.z = H * k;
+        this.body.add(s);
+        return s;
+      });
+    }
+  }
+  private thick(m: BookModel, a: number, b: number) {
+    let t = 0;
+    for (let i = a; i < b; i++) t += m.sheets[i].th;
+    return t * U;
+  }
+  private coverColor(f: Face) {
+    return f.draw ? this.tex.get(f.key)?.avg || "#e8ebf1" : f.color || "#ffffff";
+  }
+  private stack(m: BookModel, S: any, a: number, b: number, right: boolean, h: number) {
+    const W = m.W * U;
+    const H = m.H * U;
+    S.G.visible = b > a;
+    if (b <= a) return;
+    const t = this.thick(m, a, b);
+    const sg = right ? 1 : -1;
+    // 바닥 쪽 · 위쪽 표지
+    const lowI = right ? b - 1 : a;
+    const upI = right ? a : b - 1;
+    const lo = m.sheets[lowI].cover ? m.sheets[lowI].th * U : 0;
+    const hi = m.sheets[upI].cover && upI !== lowI ? m.sheets[upI].th * U : 0;
+    const put = (o: any, y: number, th: number) => {
+      o.visible = th > 0;
+      if (th > 0) {
+        o.scale.set(W, th, H);
+        o.position.set((sg * W) / 2, y + th / 2, 0);
+      }
+    };
+    put(S.low, 0, lo);
+    put(S.mid, lo, t - lo - hi);
+    put(S.up, t - hi, hi);
+    if (lo) S.low.material.color.set(this.coverColor(right ? m.sheets[lowI].b : m.sheets[lowI].f));
+    if (hi) S.up.material.color.set(this.coverColor(right ? m.sheets[upI].f : m.sheets[upI].b));
+    S.top.position.set((sg * W) / 2, t + 0.0012, 0);
+    // 낮은 쪽은 책등 쪽이 들리고 바깥이 바닥에 닿음
+    const lift = Math.max(0, h - t);
+    S.G.position.y = lift;
+    S.G.rotation.z = -sg * Math.asin(Math.min(0.9, lift / W));
+    this.apply(S.top.material, right ? m.sheets[a].f : m.sheets[b - 1].b);
+  }
+  private layout(m: BookModel) {
+    const P = this.parts;
+    const n = m.sheets.length;
+    const W = m.W * U;
+    const H = m.H * U;
+    const A = this.anim;
+    const fwd = A ? A.to > A.from : true;
+    const p = A ? A.p : 0;
+    const i = A ? (fwd ? A.from : A.to) : -1; // 넘어가는 장
+    const e = A ? ease(fwd ? p : 1 - p) : 0; // 0 = 오른쪽, 1 = 왼쪽
+    const lN = A ? i : this.cur;
+    const rN = A ? i + 1 : this.cur;
+    const mv = A ? m.sheets[i].th * U : 0;
+    const tl = this.thick(m, 0, lN) + mv * e;
+    const tr = this.thick(m, rN, n) + mv * (1 - e);
+    const h = Math.max(tl, tr);
+    this.stack(m, P.R, rN, n, true, h - (tr > tl ? mv * (1 - e) : 0));
+    this.stack(m, P.L, 0, lN, false, h - (tl >= tr ? mv * e : 0));
+    // 넘어가는 장
+    P.sheet.forEach((s: any) => (s.visible = !!A));
+    if (A) {
+      const a0 = -Math.asin(Math.min(0.9, Math.max(0, h - tr) / W));
+      const a1 = Math.PI + Math.asin(Math.min(0.9, Math.max(0, h - tl) / W));
+      const stiff = m.sheets[i].cover && m.binding !== "saddle" ? 0.1 : 0.42;
+      const pos = P.sheet[0].geometry.attributes.position;
+      let x = 0;
+      let y = h + 0.003;
+      const row = NX + 1;
+      const raw = fwd ? p : 1 - p;
+      for (let c = 0; c < row; c++) {
+        const u = c / NX;
+        const lead = fwd ? 1 - u : u; // 들어 올리는 바깥쪽이 먼저
+        const k = ease(cl(raw * (1 + stiff) - stiff * lead));
+        const th = mix(a0, a1, k);
+        for (let r = 0; r < 2; r++) pos.setXYZ(r * row + c, x, Math.max(0.002, y), r ? H / 2 : -H / 2);
+        x += (Math.cos(th) * W) / NX;
+        y += (Math.sin(th) * W) / NX;
+      }
+      pos.needsUpdate = true;
+      P.sheet[0].geometry.computeVertexNormals();
+      P.sheet[1].geometry.attributes.position.array.set(pos.array);
+      P.sheet[1].geometry.attributes.position.needsUpdate = true;
+      P.sheet[1].geometry.attributes.normal.array.set(P.sheet[0].geometry.attributes.normal.array);
+      P.sheet[1].geometry.attributes.normal.needsUpdate = true;
+      this.apply(P.sheet[0].material, m.sheets[i].f);
+      this.apply(P.sheet[1].material, m.sheets[i].b);
+    }
+    // 덮였을 때는 가운데로
+    const cen = (k: number) => (k === 0 ? -W / 2 : k === n ? W / 2 : 0);
+    this.body.position.x = A ? mix(cen(i), cen(i + 1), e) : cen(this.cur);
+    // 책등: 두꺼운 쪽 더미 옆면
+    if (P.spine.visible) {
+      const right = tr >= tl;
+      const hh = right ? tr : tl;
+      const q = P.spine.geometry.attributes.position;
+      const X = right ? -0.0025 : 0.0025;
+      const y0 = right ? 0 : hh;
+      const y1 = right ? hh : 0;
+      q.setXYZ(0, X, y0, -H / 2);
+      q.setXYZ(1, X, y1, -H / 2);
+      q.setXYZ(2, X, y1, H / 2);
+      q.setXYZ(3, X, y0, H / 2);
+      q.needsUpdate = true;
+      P.spine.geometry.computeVertexNormals();
+      if (m.binding === "saddle") P.spine.material.color.set(this.coverColor(m.sheets[0].f));
+    }
+    if (P.ring) P.ring.position.y = Math.max(P.ringR * 0.72, h / 2);
+    if (P.st) {
+      const closed = !A && (this.cur === 0 || this.cur === n);
+      const mid = !A && this.cur * 2 === n;
+      P.st.forEach((s: any) => {
+        s.visible = closed || mid;
+        s.position.y = closed ? h / 2 : h + 0.002;
+        s.position.x = closed ? (this.cur === 0 ? -0.005 : 0.005) : 0;
+      });
+    }
+    if (!A) for (const k of [this.cur - 2, this.cur - 1, this.cur, this.cur + 1]) if (m.sheets[k]) [m.sheets[k].f, m.sheets[k].b].forEach((f) => this.load(f).then(() => (this.dirty = true)));
+  }
+  private go(to: number, ms = 850) {
+    const m = this.m;
+    if (!m || m.kind !== "book") return;
+    if (this.anim) {
+      this.cur = this.anim.to;
+      this.anim = null;
+    }
+    to = Math.max(0, Math.min(m.sheets.length, to));
+    if (to === this.cur) return;
+    if (this.still) {
+      this.cur = to;
+      this.layout(m);
+    } else {
+      // 멀리 건너뛸 때는 바로 앞까지 옮긴 뒤 한 장만 넘김
+      if (Math.abs(to - this.cur) > 1) this.cur = to > this.cur ? to - 1 : to + 1;
+      this.anim = { from: this.cur, to, p: 0, t0: performance.now(), ms };
+    }
+    this.dirty = true;
+    this.onChange(to, m.sheets.length);
+  }
+  next = () => this.go((this.anim ? this.anim.to : this.cur) + 1);
+  prev = () => this.go((this.anim ? this.anim.to : this.cur) - 1);
+  goto(k: number) {
+    this.go(k);
+  }
+
+  // ── 접는 리플렛 · 낱장 ──
+  private buildFold(m: FoldModel) {
+    const H = m.H * U;
+    const P = this.parts;
+    const inM = this.paper();
+    const outM = this.paper();
+    this.apply(inM, m.inner);
+    this.apply(outM, m.outer);
+    let x = 0;
+    P.p = m.panels.map((w) => {
+      const W = w * U;
+      const G = new THREE.Group();
+      [inM, outM].forEach((mat, k) => {
+        const g = new THREE.PlaneGeometry(W, H);
+        g.rotateX(k ? Math.PI / 2 : -Math.PI / 2);
+        const pos = g.attributes.position;
+        const uv = g.attributes.uv;
+        for (let i = 0; i < pos.count; i++) {
+          const px = pos.getX(i) + W / 2; // 0..W
+          pos.setX(i, px);
+          pos.setY(i, k ? -0.0012 : 0.0012);
+          const u = (x + px / U) / m.W;
+          uv.setXY(i, k ? 1 - u : u, 0.5 - pos.getZ(i) / H);
+        }
+        const s = new THREE.Mesh(g, mat);
+        s.castShadow = s.receiveShadow = true;
+        G.add(s);
+      });
+      x += w;
+      this.body.add(G);
+      return { G, W };
+    });
+  }
+  private layFold(m: FoldModel) {
+    const P = this.parts.p as { G: any; W: number }[];
+    const n = P.length;
+    const k = this.foldK;
+    const gap = 0.007;
+    const place = (i: number, x: number, y: number, a: number) => {
+      P[i].G.position.set(x, y, 0);
+      P[i].G.rotation.z = a;
+    };
+    const tot = m.W * U;
+    let cx = 0;
+    if (n === 1) place(0, -tot / 2, 0, 0);
+    else if (m.type === "3단 접지") {
+      const [a, b] = [P[0].W, P[1].W];
+      const k1 = ease(cl(k * 2)); // 안쪽 3이 먼저
+      const k2 = ease(cl(k * 2 - 1)); // 그 위로 안쪽 1
+      cx = mix(tot / 2, a + b / 2, ease(k));
+      place(1, a, 0, 0);
+      place(2, a + b, gap * k1, Math.PI * k1);
+      // 왼쪽 면은 접힌 자리(오른쪽 끝)를 축으로
+      const t = -Math.PI * k2;
+      place(0, a - Math.cos(t) * a, 2 * gap * k2 - Math.sin(t) * a, t);
+    } else if (n === 2) {
+      const a = P[0].W;
+      cx = mix(tot / 2, a + P[1].W / 2, ease(k));
+      place(1, a, 0, 0);
+      const t = -Math.PI * ease(k);
+      place(0, a - Math.cos(t) * a, gap * k - Math.sin(t) * a, t);
+    } else {
+      // 병풍: 번갈아 접힘
+      const t = Math.PI * ease(k);
+      let x = 0;
+      let y = 0;
+      for (let i = 0; i < n; i++) {
+        const a = i % 2 ? t : 0;
+        const th = i % 2 ? Math.PI - (Math.PI - a) : 0;
+        place(i, x, y + gap * i * k, th);
+        x += Math.cos(th) * P[i].W;
+        y += Math.sin(th) * P[i].W;
+      }
+      cx = mix(tot / 2, P[0].W / 2, ease(k));
+    }
+    P.forEach((p) => n > 1 && (p.G.position.x -= cx));
+    // 뒤집기
+    const f = ease(this.flipK) * Math.PI;
+    this.body.rotation.z = f;
+    this.body.position.y = 0.01 + (Math.sin(f) * tot) / 2 + (f > 1.6 ? gap * n * k * Math.abs(Math.cos(f)) : 0);
+  }
+  setFold(k: number) {
+    this.foldTo = k;
+    this.dirty = true;
+    this.onChange(k, 1);
+  }
+  flip() {
+    this.flipTo = this.flipTo ? 0 : 1;
+    this.dirty = true;
+  }
+  get folded() {
+    return this.foldTo;
+  }
+
+  private last = 0;
+  private step(now: number) {
+    const dt = Math.min(60, now - this.last);
+    this.last = now;
+    const m = this.m;
+    if (!m) return;
+    if (this.tween) {
+      const k = ease(cl((now - this.tween.t0) / 520));
+      this.cam.position.lerpVectors(this.tween.p0, this.tween.p1, k);
+      if (k >= 1) this.tween = null;
+      this.dirty = true;
+    }
+    this.ctl.update();
+    if (this.anim && m.kind === "book") {
+      this.anim.p = cl((now - this.anim.t0) / this.anim.ms);
+      if (this.anim.p >= 1) {
+        this.cur = this.anim.to;
+        this.anim = null;
+      }
+      this.dirty = true;
+    }
+    if (m.kind === "fold") {
+      const mv = (a: number, b: number, ms: number) => (this.still ? b : a < b ? Math.min(b, a + dt / ms) : Math.max(b, a - dt / ms));
+      const a = mv(this.foldK, this.foldTo, m.panels.length > 2 ? 1500 : 900);
+      const b = mv(this.flipK, this.flipTo, 800);
+      if (a !== this.foldK || b !== this.flipK) this.dirty = true;
+      this.foldK = a;
+      this.flipK = b;
+    }
+    if (!this.dirty) return;
+    this.dirty = false;
+    if (m.kind === "book") this.layout(m);
+    else this.layFold(m);
+    this.r.render(this.scene, this.cam);
+  }
+}

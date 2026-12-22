@@ -108,6 +108,20 @@ await esbuild.build({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 
+// 파일 검사 · 책 미리보기 (3D 도구는 파일을 넣을 때만 따로 불러옴)
+await esbuild.build({
+  ...common,
+  entryPoints: { preview: "src/preview-client.tsx" },
+  outdir: "dist/pv",
+  platform: "browser",
+  format: "esm",
+  splitting: true,
+  chunkNames: "c-[hash]",
+  minify: true,
+  target: ["es2020"],
+  define: { "process.env.NODE_ENV": '"production"' },
+});
+
 // 다인이 챗봇 (모든 페이지)
 await esbuild.build({
   ...common,
@@ -125,6 +139,8 @@ const JS_V = ver("dist/app.js");
 const ORDER_V = ver("dist/order.js");
 const MINI_V = ver("dist/mini.js");
 const CHAT_V = ver("dist/chat.js");
+const PV_V = ver("dist/pv/preview.js");
+const PV_CSS = ver("src/preview.css");
 const CSS_V = ver("src/site.css");
 
 // 2) 미리 그린 HTML (검색 노출과 빠른 첫 화면용)
@@ -137,7 +153,7 @@ await esbuild.build({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 const require = createRequire(import.meta.url);
-const { render, renderService, renderTemplates, renderOrder, renderMini, servicePages } = require("../.build/render.cjs");
+const { render, renderService, renderTemplates, renderOrder, renderMini, renderPreview, servicePages } = require("../.build/render.cjs");
 
 const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const BUSINESS = {
@@ -306,10 +322,27 @@ writeFileSync(
   }),
 );
 
+// 파일 검사 · 책 미리보기
+mkdirSync("dist/preview", { recursive: true });
+cpSync("src/preview.css", "dist/pv/preview.css");
+for (const d of ["cmaps", "standard_fonts"]) cpSync(`node_modules/pdfjs-dist/${d}`, `dist/vendor/pdfjs/${d}`, { recursive: true });
+writeFileSync(
+  "dist/preview/index.html",
+  page({
+    title: "인쇄 파일 검사 · 책 미리보기 | 무선 · 스프링 · 중철 · 리플렛 | 다인인쇄소",
+    desc: "PDF를 넣으면 완성될 책을 3D로 넘겨 볼 수 있습니다. 잘리는 글자, 중철 쪽수, 크기, 리플렛 접는 선을 인쇄 전에 확인하세요. 파일은 기기 안에서만 열립니다. 충무로 다인인쇄소.",
+    url: `${SITE_URL}preview/`,
+    body: renderPreview(),
+    ld: { "@context": "https://schema.org", "@graph": [BUSINESS, { "@type": "WebApplication", name: "인쇄 파일 검사 · 책 미리보기", url: `${SITE_URL}preview/`, applicationCategory: "UtilitiesApplication", operatingSystem: "Any", inLanguage: "ko-KR", publisher: { "@id": SITE_URL + "#business" } }, { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "다인인쇄소", item: SITE_URL }, { "@type": "ListItem", position: 2, name: "파일 검사 · 책 미리보기", item: `${SITE_URL}preview/` }] }] },
+    script: `/pv/preview.js?v=${PV_V}`,
+    preload: `<link rel="stylesheet" href="/pv/preview.css?v=${PV_CSS}">\n`,
+  }),
+);
+
 writeFileSync("dist/.nojekyll", "");
 writeFileSync("dist/robots.txt", `User-agent: *\nAllow: /\nSitemap: ${SITE_URL}sitemap.xml\n`);
 const today = new Date().toISOString().slice(0, 10);
-const urls = [SITE_URL, ...servicePages.map((p) => `${SITE_URL}${p.slug}/`), `${SITE_URL}templates/`, `${SITE_URL}order/`, `${SITE_URL}portfolio/`];
+const urls = [SITE_URL, ...servicePages.map((p) => `${SITE_URL}${p.slug}/`), `${SITE_URL}templates/`, `${SITE_URL}order/`, `${SITE_URL}portfolio/`, `${SITE_URL}preview/`];
 writeFileSync(
   "dist/sitemap.xml",
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `<url><loc>${u}</loc><lastmod>${today}</lastmod></url>`).join("\n")}\n</urlset>\n`,
