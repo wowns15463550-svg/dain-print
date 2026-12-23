@@ -1,5 +1,6 @@
 // 파일 검사 · 책 미리보기: 3D 책 (넘기기) · 리플렛 (접기) · 낱장
 import * as THREE from "three";
+import { makeRoom } from "./room";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { passing, wheelK } from "./wheel";
 
@@ -15,7 +16,6 @@ const NX = 30;
 const DESK_W = 14; // 책상 사진 한 장의 폭 (1.4m)
 const DW = 20; // 책상 크기 2.0 × 1.3m
 const DD = 13;
-const ROOM_H: Record<string, number> = { wood: 0.6, mat: 0.58, linen: 0.58 }; // 방 사진에서 눈높이가 있는 자리 (아래에서부터)
 const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const cl = (x: number) => Math.min(1, Math.max(0, x));
@@ -62,7 +62,7 @@ export class View3D {
   private floor: any;
   private desk: any = null;
   private edge: any = null;
-  private room: any = null;
+  private room: ReturnType<typeof makeRoom> | null = null;
   private deskUrl = "";
 
   constructor(private el: HTMLElement) {
@@ -168,17 +168,25 @@ export class View3D {
   setDesk(url: string) {
     if (url === this.deskUrl) return;
     this.deskUrl = url;
-    for (const o of [this.desk, this.edge, this.room]) {
+    for (const o of [this.desk, this.edge]) {
       if (!o) continue;
       this.scene.remove(o);
       o.material.uniforms?.map?.value?.dispose();
       o.material.dispose();
       o.geometry.dispose();
     }
-    this.desk = this.edge = this.room = null;
+    this.desk = this.edge = null;
+    // 방은 책상을 바꿔도 그대로 두고, '기본' 배경에서만 치움
+    if (!url && this.room) {
+      this.scene.remove(this.room.group);
+      this.room.dispose();
+      this.room = null;
+      this.scene.background = null;
+      this.scene.onBeforeRender = () => {};
+    }
     this.floor.material.opacity = url ? 0.4 : 0.22;
     this.floor.scale.set(url ? DW / 80 : 1, url ? DD / 80 : 1, 1); // 그림자는 책상 위에만
-    this.ctl.maxPolarAngle = url ? 1.43 : 1.45;
+    this.ctl.maxPolarAngle = url ? 1.5 : 1.45;
     this.dirty = true;
     if (!url) return;
     const kind = /mat/.test(url) ? "mat" : /linen/.test(url) ? "linen" : "wood";
@@ -227,35 +235,21 @@ export class View3D {
       this.desk.rotation.x = -Math.PI / 2;
       this.desk.position.y = -0.01;
       this.desk.renderOrder = -1;
-      // 책상 옆면 (린넨은 식탁보가 늘어진 모습)
-      const deep = kind === "linen" ? 2.6 : 0.42;
+      // 책상 옆면 (린넨은 천을 씌운 상판)
+      const deep = kind === "linen" ? 0.55 : 0.42;
       const g = new THREE.ExtrudeGeometry(sh, { depth: deep, bevelEnabled: false, curveSegments: 10 });
-      this.edge = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: kind === "wood" ? "#C79A66" : kind === "linen" ? "#DDD7CA" : "#B9BEC4" }));
+      this.edge = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: kind === "wood" ? "#C79A66" : kind === "linen" ? "#EDE8DE" : "#B9BEC4" }));
       this.edge.rotation.x = -Math.PI / 2;
       this.edge.position.y = -0.014 - deep;
       this.scene.add(this.desk, this.edge);
     });
-    // 책상을 둘러싼 방: 초점이 나간 실내 사진을 빙 둘러 세움 (가로 180°를 거울처럼 이어 360°)
-    load(url.replace("pv-top-", "pv-room-"), (t) => {
-      const mat = new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        uniforms: { map: { value: t }, vh: { value: ROOM_H[kind] } },
-        vertexShader: "varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.); }",
-        fragmentShader: `uniform sampler2D map; uniform float vh; varying vec3 d;
-          void main(){ vec3 n = normalize(d); vec2 u = vec2(atan(n.x, -n.z) / 3.14159265 + .5, vh + asin(n.y) / 1.3464);
-            vec3 c = vec3(0.); float s = 0.;
-            for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) {
-              float g = exp(-float(i * i + j * j) * .32);
-              vec2 q = u + vec2(float(i) * .0024, float(j) * .0056);
-              c += textureLod(map, vec2(q.x, clamp(q.y, .03, .97)), 2.).rgb * g; s += g; }
-            gl_FragColor = vec4(c / s, 1.); }`,
-      });
-      this.room = new THREE.Mesh(new THREE.SphereGeometry(60, 48, 24), mat);
-      this.room.frustumCulled = false;
-      this.room.renderOrder = -2;
-      this.scene.add(this.room);
-    });
+    if (!this.room) {
+      const room = makeRoom(() => (this.dirty = true), () => this.dead);
+      this.room = room;
+      this.scene.add(room.group);
+      this.scene.background = new THREE.Color("#E6E1DA");
+      this.scene.onBeforeRender = (_r: any, _s: any, cam: any) => room.face(cam);
+    }
   }
   /** 지금 보이는 모습을 그림으로 */
   shot(): Promise<Blob | null> {
@@ -282,10 +276,11 @@ export class View3D {
     const { w, h } = this.span();
     const tan = Math.tan((this.cam.fov * Math.PI) / 360);
     const room = topView === "room"; // 의자에 앉아서 보는 높이: 책상 너머로 방이 보임
-    const d = (Math.max((h * 0.55) / tan, (w * 0.55) / tan / this.cam.aspect) + h * 0.3) * (room ? 1.35 : 1);
-    const pol = room ? 1.26 : topView ? 0.02 : 0.56;
+    const near = Math.max((h * 0.55) / tan, (w * 0.55) / tan / this.cam.aspect) + h * 0.3;
+    const d = room ? Math.max(near * 1.25, 21) : near;
+    const pol = room ? 1.35 : topView ? 0.02 : 0.56;
     const az = room ? 0.16 : topView || m.kind === "fold" ? 0 : -0.035;
-    const at = new THREE.Vector3(0, room ? d * 0.085 : 0, 0);
+    const at = new THREE.Vector3(0, room ? d * 0.23 : 0, 0);
     return { d, at, to: new THREE.Vector3(Math.sin(pol) * Math.sin(az) * d, Math.cos(pol) * d, Math.sin(pol) * Math.cos(az) * d).add(at) };
   }
   // ── 책 세워서 돌려 보기 ──
@@ -323,7 +318,7 @@ export class View3D {
     this.wz = 0;
     const { q, base, to } = this.standAt(v);
     this.ctl.minDistance = base * 0.14;
-    this.ctl.maxDistance = base * (this.deskUrl ? 1.9 : 1.4);
+    this.ctl.maxDistance = this.deskUrl ? Math.max(base * 1.9, 30) : base * 1.4;
     this.ctl.screenSpacePanning = true;
     this.ctl.autoRotate = false;
     this.spinNext = spin && !this.still;
@@ -361,7 +356,7 @@ export class View3D {
     this.lay();
     if (!smooth) this.up = 0;
     this.ctl.minDistance = d * 0.16;
-    this.ctl.maxDistance = d * (this.deskUrl ? 1.9 : 1.3); // 물러나면 방이 보임
+    this.ctl.maxDistance = this.deskUrl ? Math.max(d * 1.9, 30) : d * 1.3; // 물러나면 방이 보임
     this.wz = 0;
     this.glowTo = 0;
     if (smooth && !this.still) this.tween = { p0: this.cam.position.clone(), p1: to, q0: this.ctl.target.clone(), q1: at, t0: performance.now(), orbit: this.up > 0 };
