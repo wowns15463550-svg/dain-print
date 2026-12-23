@@ -1,6 +1,7 @@
 // 파일 검사 · 책 미리보기: 3D 책 (넘기기) · 리플렛 (접기) · 낱장
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { passing, wheelK } from "./wheel";
 
 /** 한 면의 그림. draw가 없으면 빈 종이 */
 export type Face = { key: string; draw?: (px: number) => Promise<HTMLCanvasElement>; color?: string; /** 종이 · 코팅 느낌 */ fin?: string };
@@ -85,18 +86,23 @@ export class View3D {
     this.scene.add(floor, this.root);
     this.root.add(this.body);
     this.ctl = new OrbitControls(this.cam, this.r.domElement);
-    Object.assign(this.ctl, { enableDamping: true, dampingFactor: 0.12, enablePan: false, maxPolarAngle: 1.45, rotateSpeed: 0.7 });
+    Object.assign(this.ctl, { enableDamping: true, dampingFactor: 0.12, enablePan: true, screenSpacePanning: false, maxPolarAngle: 1.45, rotateSpeed: 0.7 });
     this.ctl.addEventListener("change", () => (this.dirty = true));
-    this.r.domElement.addEventListener("wheel", (e: WheelEvent) => { if (!e.ctrlKey && !e.metaKey) e.stopImmediatePropagation(); }, { capture: true, passive: true });
+    // 왼쪽 끌기는 돌리기(확대했을 때는 옮기기), 오른쪽 끌기는 그 반대, 휠을 누르고 끌면 늘 옮기기
+    this.ctl.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
+    this.r.domElement.addEventListener("mousedown", (e: MouseEvent) => e.button === 1 && e.preventDefault());
+    this.r.domElement.addEventListener("wheel", (e: WheelEvent) => this.wheel(e), { capture: true, passive: false });
     // 톡 누르면 넘기기 (끌면 돌리기)
     let dx = 0, dy = 0, dt = 0;
     this.r.domElement.addEventListener("pointerdown", (e: PointerEvent) => {
+      this.wz = 0;
       dx = e.clientX;
       dy = e.clientY;
       dt = performance.now();
       this.tween = null;
     });
     this.r.domElement.addEventListener("pointerup", (e: PointerEvent) => {
+      if (e.button > 0) return;
       if (Math.hypot(e.clientX - dx, e.clientY - dy) > 7 || performance.now() - dt > 450 || !this.m) return;
       if (this.m.kind === "fold") return this.setFold(this.foldTo > 0.5 ? 0 : 1);
       const b = this.r.domElement.getBoundingClientRect();
@@ -210,11 +216,7 @@ export class View3D {
   }
   private pose(topView: boolean) {
     const m = this.m!;
-    let w = m.kind === "book" ? m.W * 2 : m.W;
-    let h = m.H;
-    if (m.kind === "book" && m.top) [w, h] = [h, w];
-    w *= U;
-    h *= U;
+    const { w, h } = this.span();
     const tan = Math.tan((this.cam.fov * Math.PI) / 360);
     const d = Math.max((h * 0.55) / tan, (w * 0.55) / tan / this.cam.aspect) + h * 0.3;
     const pol = topView ? 0.02 : 0.56;
@@ -226,8 +228,9 @@ export class View3D {
     if (!this.m) return;
     const { d, to } = this.pose(topView);
     this.aim();
-    this.ctl.minDistance = d * 0.22;
-    this.ctl.maxDistance = d * 1.9;
+    this.ctl.minDistance = d * 0.16;
+    this.ctl.maxDistance = d * 1.3;
+    this.wz = 0;
     this.glowTo = 0;
     if (smooth && !this.still) this.tween = { p0: this.cam.position.clone(), p1: to, q0: this.ctl.target.clone(), q1: new THREE.Vector3(), t0: performance.now() };
     else {
@@ -237,6 +240,64 @@ export class View3D {
       this.ctl.update();
     }
     this.dirty = true;
+  }
+  // ── 휠 확대 · 옮기기 ──
+  private wz = 0;
+  private wp: any = null;
+  private panning: boolean | null = null;
+  private wheel(e: WheelEvent) {
+    e.stopImmediatePropagation(); // 확대는 직접 처리
+    if (!this.m || passing(e)) return;
+    const l = this.cam.position.distanceTo(this.ctl.target);
+    const y = e.deltaY;
+    // 더 줄일(키울) 수 없으면 페이지가 그대로 움직이게
+    if ((y > 0 && l >= this.ctl.maxDistance * 0.995) || (y < 0 && l <= this.ctl.minDistance * 1.005)) return;
+    e.preventDefault();
+    this.tween = null;
+    this.wz = Math.max(-1.2, Math.min(1.2, this.wz + wheelK(e)));
+    const b = this.r.domElement.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2), this.cam);
+    this.wp = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+  }
+  private glide() {
+    if (Math.abs(this.wz) > 0.002) {
+      const f = this.still ? this.wz : this.wz * 0.28;
+      this.wz -= f;
+      const l = this.cam.position.distanceTo(this.ctl.target);
+      const k = Math.min(this.ctl.maxDistance, Math.max(this.ctl.minDistance, l * Math.exp(f))) / l;
+      const p = this.wp || this.ctl.target; // 마우스가 가리키는 자리를 붙잡고 확대
+      this.cam.position.sub(p).multiplyScalar(k).add(p);
+      this.ctl.target.sub(p).multiplyScalar(k).add(p);
+      this.dirty = true;
+    }
+    if (this.tween) return;
+    // 책 밖으로 나가지 않게. 멀어질수록 가운데로 돌아옴
+    const n = cl(1 - this.cam.position.distanceTo(this.ctl.target) / this.pose(false).d);
+    const { w, h } = this.span();
+    const t = this.ctl.target;
+    const X = w * 0.55 * Math.min(1, n * 1.6 + 0.02);
+    const Z = h * 0.55 * Math.min(1, n * 1.6 + 0.02);
+    const mv = new THREE.Vector3(Math.max(-X, Math.min(X, t.x)) - t.x, -t.y, Math.max(-Z, Math.min(Z, t.z)) - t.z);
+    if (mv.length() > 1e-5) {
+      t.add(mv);
+      this.cam.position.add(mv);
+      this.dirty = true;
+    }
+    const pan = n > 0.12;
+    if (pan === this.panning) return;
+    this.panning = pan;
+    this.ctl.mouseButtons.LEFT = pan ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    this.ctl.mouseButtons.RIGHT = pan ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+    this.ctl.touches.ONE = pan ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    this.r.domElement.style.cursor = pan ? "move" : "grab";
+  }
+  private span() {
+    const m = this.m!;
+    let w = m.kind === "book" ? m.W * 2 : m.W;
+    let h = m.H;
+    if (m.kind === "book" && m.top) [w, h] = [h, w];
+    return { w: w * U, h: h * U };
   }
   zoom(k: number) {
     const c = this.ctl.target;
@@ -839,6 +900,7 @@ export class View3D {
       rim.position.y = mix(4.2, 2.3, this.glow);
       this.dirty = true;
     }
+    this.glide();
     this.ctl.update();
     if (this.anim && m.kind === "book") {
       this.anim.p = cl((now - this.anim.t0) / this.anim.ms);

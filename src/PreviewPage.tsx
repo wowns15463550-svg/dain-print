@@ -7,6 +7,7 @@ import { FileError, openFiles, openSample, type Src } from "./book/source";
 import { gather, guessFold, isZ, pageTrims, sideInfo } from "./book/leaf";
 import { unfold, type Order } from "./book/impose";
 import { toned, type Tone } from "./book/print";
+import { panZoom } from "./book/wheel";
 import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, panelsOf, sheetTh, trimAt, baseSize, planCover, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
 import type { Face, Model, Sheet, View3D } from "./book/view3d";
 
@@ -262,21 +263,21 @@ const copyOf = (c: HTMLCanvasElement) => {
   return d;
 };
 // ── 평면 · 재단선 보기 ──
-function Flat({ tone, margin, src, i, trim, info, folds, spine, wrap, title }: { tone: Tone; margin?: boolean; src: Src; i: number; trim: Trim; info?: PageInfo | null; folds?: { x: number[]; w: number[]; n: string[] }; spine?: "l" | "r"; wrap?: { spine: number; bleed: number }; title: string }) {
+function Flat({ hi, tone, margin, src, i, trim, info, folds, spine, wrap, title }: { hi?: boolean; tone: Tone; margin?: boolean; src: Src; i: number; trim: Trim; info?: PageInfo | null; folds?: { x: number[]; w: number[]; n: string[] }; spine?: "l" | "r"; wrap?: { spine: number; bleed: number }; title: string }) {
   const box = useRef<HTMLDivElement>(null);
   const z = src.size(i);
   useEffect(() => {
     let on = true;
     const el = box.current;
     if (!el) return;
-    src.draw(i, Math.min(2200, Math.max(z.w, z.h) > 320 ? 2000 : 1500)).then((c) => {
+    src.draw(i, hi ? 3600 : Math.max(z.w, z.h) > 320 ? 2000 : 1500).then((c) => {
       if (!on) return;
       el.replaceChildren(tone === "screen" || (tone === "print" && src.color === "cmyk") ? copyOf(c) : toned(c, tone));
     }).catch(() => {});
     return () => {
       on = false;
     };
-  }, [src, i, tone]);
+  }, [src, i, tone, hi]);
   const t = trim;
   const s = (t.safe ?? SAFE) / t.k;
   const bad = info ? dangers(info, t) : [];
@@ -587,6 +588,22 @@ function PreviewView() {
   }, [built]);
 
   useEffect(() => view.current?.setDesk(deskUrl(desk)), [desk]);
+  // 재단선 보기: 휠 확대 · 끌어서 옮기기. 많이 키우면 더 또렷하게 다시 그림
+  const flats = useRef<HTMLDivElement>(null);
+  const pz = useRef<ReturnType<typeof panZoom> | null>(null);
+  const [hi, setHi] = useState(false);
+  const flatOn = !!main && mode === "flat" && !!trim;
+  useEffect(() => {
+    if (!flatOn || !flats.current) return;
+    const p = panZoom(flats.current, (k) => setHi((v) => (k > 1.8 ? true : k < 1.05 ? false : v)));
+    pz.current = p;
+    return () => {
+      p.off();
+      pz.current = null;
+      setHi(false);
+    };
+  }, [flatOn]);
+  useEffect(() => pz.current?.reset(), [cur, product, main]);
   const isBook = product === "perfect" || product === "spring" || product === "saddle";
   const total = built?.model.kind === "book" ? built.model.sheets.length : 1;
   const turn = (d: number) => {
@@ -699,7 +716,7 @@ function PreviewView() {
     const s = r.slot === "cover" ? cover : main;
     const t = r.slot === "cover" ? coverTrim : trims[r.page] || trim;
     if (!s || !t || r.page >= s.n) return null;
-    return <Flat tone={tone} margin={bare} key={s.id + r.page} src={s} i={r.page} trim={t} info={info[r.slot][r.page]} spine={product === "spring" && !topE ? side : undefined} wrap={r.slot === "cover" && plan.mode === "wrap" ? plan : undefined} title={r.slot === "cover" ? (plan.mode === "wrap" ? "뒤표지 · 책등 · 앞표지" : `표지 ${r.page + 1}쪽`) : `${r.page + 1}쪽`} />;
+    return <Flat hi={hi} tone={tone} margin={bare} key={s.id + r.page} src={s} i={r.page} trim={t} info={info[r.slot][r.page]} spine={product === "spring" && !topE ? side : undefined} wrap={r.slot === "cover" && plan.mode === "wrap" ? plan : undefined} title={r.slot === "cover" ? (plan.mode === "wrap" ? "뒤표지 · 책등 · 앞표지" : `표지 ${r.page + 1}쪽`) : `${r.page + 1}쪽`} />;
   };
   const folds = trim && product === "leaflet" ? panelsOf(o.fold, trim.W) : null;
   const sizeOpts = P.sizes.length > 1 ? P.sizes : [];
@@ -807,6 +824,7 @@ function PreviewView() {
               )}
               <div className="pv-3d" ref={host} hidden={!main || mode !== "3d"} />
               {main && mode === "flat" && trim && (
+                <div className="pv-pz" ref={flats}>
                 <div className={"pv-flats" + (isBook ? " two" : "")}>
                   {isBook && built ? (
                     built.wrap && (cur === 0 || cur === total) ? (
@@ -822,11 +840,13 @@ function PreviewView() {
                       const i = product === "leaflet" ? k : Math.min(cur, paper.n - 1);
                       const pn = leaf ? leaf.sides[k].map((p) => (p < 0 ? "빈 면" : `${p + 1}쪽`)).join(" | ") : `${k + 1}쪽`;
                       const sd = isZ(o.fold) ? ["앞면", "뒷면"] : ["겉면", "안쪽면"];
-                      return <Flat tone={tone} key={paper.id + i} src={paper} i={i} trim={leaf ? trim : trims[i] || trim} info={leaf ? sideInfo(leaf, i, info.main) : info.main[i]} title={product === "leaflet" ? `${sd[k]} (${pn})` : `${i + 1}쪽`} folds={folds ? { x: foldLines(k ? folds.back : folds.front), w: k ? folds.back : folds.front, n: folds.names[k ? 1 : 0] } : undefined} />;
+                      return <Flat hi={hi} tone={tone} key={paper.id + i} src={paper} i={i} trim={leaf ? trim : trims[i] || trim} info={leaf ? sideInfo(leaf, i, info.main) : info.main[i]} title={product === "leaflet" ? `${sd[k]} (${pn})` : `${i + 1}쪽`} folds={folds ? { x: foldLines(k ? folds.back : folds.front), w: k ? folds.back : folds.front, n: folds.names[k ? 1 : 0] } : undefined} />;
                     })
                   )}
                 </div>
+                </div>
               )}
+              {main && !(mode === "3d" && busy3) && <span className="pv-hint">{mode === "flat" ? "휠로 확대 · 끌어서 옮기기" : "휠로 확대 · 끌어서 돌리기 (확대하면 옮기기)"}</span>}
               {main && (
                 <div className="pv-mode" role="group" aria-label="보는 방법">
                   <button type="button" aria-pressed={mode === "3d"} disabled={no3d} onClick={() => setMode("3d")}>
@@ -846,6 +866,13 @@ function PreviewView() {
                   <button type="button" onClick={() => view.current?.home()}>처음 자리</button>
                   <button type="button" onClick={() => view.current?.feel()}>종이 질감</button>
                   <button type="button" onClick={savePic}>사진 저장</button>
+                </div>
+              )}
+              {main && mode === "flat" && (
+                <div className="pv-tools">
+                  <button type="button" onClick={() => pz.current?.zoom(1.4)} aria-label="크게">＋</button>
+                  <button type="button" onClick={() => pz.current?.zoom(1 / 1.4)} aria-label="작게">－</button>
+                  <button type="button" onClick={() => pz.current?.reset()}>처음 자리</button>
                 </div>
               )}
               {main && <button type="button" className="pv-big" onClick={() => setBig(!big)}>{big ? "작게" : "크게 보기"}</button>}

@@ -175,3 +175,10 @@ html[data-embed] .pv-left{top:12px}
 .pv-side-r{left:auto;right:12px}
 .pv-side-l:disabled,.pv-side-r:disabled{opacity:.35}
 html[data-embed] :is(body,.dn,main){padding-top:0!important;margin-top:0!important}
+
+/* 재단선 보기 확대 · 옮기기 */
+.pv-pz{position:absolute;inset:0;overflow:hidden;user-select:none}
+.pv-pz>.pv-flats{transform-origin:50% 50%}
+.pv-hint{position:absolute;left:50%;top:22px;transform:translateX(-50%);padding:6px 12px;border-radius:7px;background:rgba(13,21,38,.62);color:#fff;font-size:12.5px;white-space:nowrap;pointer-events:none;z-index:2;animation:pvh .5s 5s forwards}
+@keyframes pvh{to{opacity:0;visibility:hidden}}
+@media (max-width:900px),(hover:none){.pv-hint{display:none}}
