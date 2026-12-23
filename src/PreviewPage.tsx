@@ -368,7 +368,7 @@ const DESKS: [string, string][] = [["wood", "나무 책상"], ["mat", "작업대
 const deskUrl = (k: string) => (k === "none" ? "" : `/assets/pv-top-${k}.webp`);
 
 /** 검사 결과를 주문서로 넘길 때 쓰는 값 (주문서 OrderPage applyCheck와 짝) */
-export type CheckResult = { product: Product; size: string; w: number; h: number; pages: number; side: "both" | "one"; coverSide: "one" | "both"; top: boolean; full: boolean; inner: string; coat: boolean; fold: string; gray: boolean; name: string; notes: string[]; pic?: string; kinds?: number; /** 고른 권수 · 장수 */ qty?: number };
+export type CheckResult = { product: Product; size: string; w: number; h: number; pages: number; side: "both" | "one"; coverSide: "one" | "both"; top: boolean; full: boolean; inner: string; coat: boolean; fold: string; gray: boolean; name: string; notes: string[]; pic?: string; kinds?: number; /** 고른 권수 · 장수 */ qty?: number; /** 표지가 내지 파일에 들어 있음: 파일 전체 쪽수 (마지막 쪽 = 뒤표지) */ inCover?: number };
 
 function PreviewView() {
   const [product, setProduct] = useState<Product>("perfect");
@@ -801,7 +801,7 @@ function PreviewView() {
       const p = x.at?.pages || [];
       return x.t.replace(/ \(지금.*\)$/, "") + (p.length ? ` (${x.at!.slot === "cover" ? "표지 " : ""}${p.slice(0, 5).join("·")}${p.length > 5 ? ` 외 ${p.length - 5}` : ""}쪽)` : "");
     });
-    const r: CheckResult = { product, size: trim.name, w: Math.round(trim.W), h: Math.round(trim.H), pages: product === "perfect" ? innerN : main.n, side: o.side, coverSide: o.coverSide, top: topE, full: o.paper === "mojo", inner: o.inner, coat: o.coat, fold: o.fold, gray: tone === "gray" || colN === 0, name: main.name, notes, pic: await thumb(), kinds: product === "card" || product === "sheet" ? kindsN : undefined, qty: qtyN };
+    const r: CheckResult = { product, size: trim.name, w: Math.round(trim.W), h: Math.round(trim.H), pages: product === "perfect" ? innerN : main.n, side: o.side, coverSide: o.coverSide, top: topE, full: o.paper === "mojo", inner: o.inner, coat: o.coat, fold: o.fold, gray: tone === "gray" || colN === 0, name: main.name, notes, pic: await thumb(), kinds: product === "card" || product === "sheet" ? kindsN : undefined, qty: qtyN, inCover: inCover ? main.n : undefined };
     if (embed) return parent.postMessage({ dainCheck: r }, location.origin);
     handOver(r, toMini(r) ? "/portfolio/?check=1" : `/order/?item=${P.slug}&check=1`);
   };
@@ -868,7 +868,8 @@ function PreviewView() {
   };
   const folds = trim && product === "leaflet" ? panelsOf(o.fold, trim.W) : null;
   // 책등: 내지 쪽수 + 면 + 종이로 자동 계산
-  const innerN = main ? (product === "perfect" && !cover && o.joined && main.n >= 3 ? main.n - 2 : main.n) : 0;
+  const inCover = !!main && product === "perfect" && !cover && o.joined && main.n >= 3; // 내지 1쪽 · 마지막 쪽으로 표지
+  const innerN = main ? (inCover ? main.n - 2 : main.n) : 0;
   const innerS = Math.ceil(innerN / (o.side === "both" ? 2 : 1));
   const spineT = Math.round(innerS * sheetTh(o.inner) * 10) / 10;
   const cfS = trim ? coverFile(trim.W, trim.H, spineT, topE).map((x) => (x % 1 ? x.toFixed(1) : String(x))).join("×") : "";
@@ -919,7 +920,7 @@ function PreviewView() {
             {main && trim && quote && (
               <section className="pv-sum" aria-label="한눈에 보기">
                 <dl>
-                  <div><dt>크기 · 쪽수</dt><dd>{trim.name && trim.name !== "명함" ? trim.name : `${Math.round(trim.W)}×${Math.round(trim.H)}mm`} · {main.n}쪽</dd></div>
+                  <div><dt>크기 · 쪽수</dt><dd>{trim.name && trim.name !== "명함" ? trim.name : `${Math.round(trim.W)}×${Math.round(trim.H)}mm`} · {inCover ? `표지 + 내지 ${innerN}쪽` : `${main.n}쪽`}</dd></div>
                   <div><dt>인쇄 색</dt><dd>{checking ? "세는 중이에요" : tone === "gray" ? "모두 흑백" : colN === 0 ? "모두 흑백" : colN === main.n ? "모두 칼라" : `칼라 ${colN}쪽 · 흑백 ${main.n - colN}쪽`}</dd></div>
                   <div><dt>{isBook ? "제본" : "만드는 것"}</dt><dd>{product === "perfect" ? `무선 · 책등 ${spineT.toFixed(1)}mm` : product === "saddle" ? "중철" : product === "spring" ? "스프링" : product === "leaflet" ? `리플렛 · ${o.fold}` : product === "card" ? `명함 ${kindsN}종 · ${o.side === "both" ? "양면" : "단면"}` : `${sheetKind(trim.name, trim.W, trim.H) === "poster" ? "포스터" : "전단지"} ${kindsN}종 · ${o.side === "both" ? "양면" : "단면"}`}</dd></div>
                   <div><dt>파일 상태</dt><dd className={checking ? "" : nBad ? "bad" : nWarn ? "warn" : "ok"}>{checking ? "살펴보는 중이에요" : nBad ? `고칠 곳 ${nBad}가지` : nWarn ? `확인할 곳 ${nWarn}가지` : "문제없어요"}</dd></div>
@@ -950,7 +951,15 @@ function PreviewView() {
               </section>
             )}
             <div className="pv-files">
-              {product === "perfect" && <Drop id="pv-cover" label="표지" hint="앞면 1쪽, 앞뒤 2쪽, 이어진 한 장 모두 돼요" src={src.cover} busy={open === "cover"} err={err.cover} onFiles={(f) => load("cover", f)} onClear={() => put("cover", null)} />}
+              {product === "perfect" && <Drop id="pv-cover" label="표지" hint={inCover ? `내지 1쪽 → 앞표지, ${main!.n}쪽 → 뒤표지` : o.joined ? "내지를 넣으면 1쪽과 마지막 쪽으로 만들어요" : "앞면 1쪽, 앞뒤 2쪽, 이어진 한 장 모두 돼요"} action={o.joined && !src.cover ? "따로 넣기" : undefined} src={src.cover} busy={open === "cover"} err={err.cover} onFiles={(f) => load("cover", f)} onClear={() => put("cover", null)}>
+                {!src.cover && (
+                  <button type="button" className="pv-in" role="checkbox" aria-checked={o.joined} onClick={() => (setCur(0), set({ joined: !o.joined, coverSide: "one" }))}>
+                    <i aria-hidden="true">{o.joined ? "✓" : ""}</i>
+                    <b>내지에 포함</b>
+                    <small>1쪽과 마지막 쪽으로 표지 만들기</small>
+                  </button>
+                )}
+              </Drop>}
               <Drop
                 id="pv-main"
                 label={product === "perfect" ? "내지" : product === "leaflet" ? "리플렛 파일" : product === "card" ? "명함 파일" : product === "sheet" ? "인쇄할 파일" : "표지부터 끝까지 PDF 하나"}
@@ -965,8 +974,7 @@ function PreviewView() {
                 {(product === "perfect" || product === "spring") && <Seg label={product === "perfect" ? "내지 인쇄" : "인쇄"} v={o.side} opts={[["both", "양면"], ["one", "단면"]]} on={(v) => set({ side: v })} />}
                 {product === "sheet" && main && main.n > 1 && <Seg label="쪽이 여러 개예요. 어떤 파일인가요?" v={o.side} opts={[["both", "앞 · 뒤 (양면)"], ["one", "쪽마다 다른 종류"]]} on={(v) => set({ side: v })} />}
                 {product === "card" && <Seg label="인쇄" v={o.side} opts={[["both", "양면 (앞 · 뒤)"], ["one", "단면"]]} on={(v) => (setCur(0), set({ side: v }))} />}
-                {product === "perfect" && <Seg label="표지 인쇄" v={o.coverSide} opts={[["one", "단면"], ["both", "양면"]]} on={(v) => set({ coverSide: v })} />}
-                {product === "perfect" && !src.cover && main && <Seg label="표지가 내지 파일 안에 있나요?" v={o.joined ? "y" : "n"} opts={[["n", "따로예요"], ["y", "같이 있어요"]]} on={(v) => set({ joined: v === "y" })} />}
+                {product === "perfect" && !(o.joined && !src.cover) && <Seg label="표지 인쇄" v={o.coverSide} opts={[["one", "단면"], ["both", "양면"]]} on={(v) => set({ coverSide: v })} />}
                 {product === "spring" && <Seg label="인쇄 방식" v={o.paper} opts={[["copy", "기본 (흰 여백 5mm)"], ["mojo", "풀페이지 (잘라서 꽉)"]]} on={(v) => set({ paper: v })} />}
                 {isBook && <Seg label="넘기는 방향" v={topE ? "t" : "l"} opts={topOnly ? [["t", "위로 (상철)"]] : [["l", "옆으로"], ["t", "위로"]]} on={(v) => setTop(v === "t")} />}
                 {product === "saddle" && src.main?.spread && (

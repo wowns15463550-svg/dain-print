@@ -88,7 +88,7 @@ function PaperSelect({ base, others, value, onPick }: { base: string; others: st
 export default function MiniView() {
   const [pv, setPv] = useState(false);
   const [pvFiles, setPvFiles] = useState<File[] | undefined>();
-  const [doneF, setDoneF] = useState<{ name: string; pic?: string }>({ name: "" });
+  const [doneF, setDoneF] = useState<{ name: string; pic?: string; inCover?: number }>({ name: "" });
   const [check, setCheck] = useState<string[] | null>(null);
   const [kind, setKind] = useState<Kind>("perfect");
   const [size, setSize] = useState("A5");
@@ -186,7 +186,7 @@ export default function MiniView() {
     }
     if (r.w > r.h) notes.push(r.top ? "가로형 · 위로 넘김(상철)" : "가로형 · 옆으로 넘김(좌철)");
     setCheck(notes);
-    setDoneF({ name: r.name, pic: r.pic });
+    setDoneF({ name: r.name, pic: r.pic, inCover: r.inCover });
     setPv(false);
     setPvFiles(undefined);
     showPvc();
@@ -201,6 +201,7 @@ export default function MiniView() {
     } catch {}
   }, []);
 
+  const inCover = check && kind === "perfect" ? doneF.inCover : undefined;
   const text = useMemo(() => {
     const L: string[] = [];
     const base = defPaper(kind, full);
@@ -222,6 +223,7 @@ export default function MiniView() {
     if (kind === "perfect" && pages >= over2From(side)) sp.push(`★${pages}쪽 (${over2From(side)}쪽 이상)`);
     else if (kind !== "saddle" && pages >= overFrom(side)) sp.push(`${pages}쪽 (${overFrom(side)}쪽 이상)`);
     if (kind === "saddle" && pages > SADDLE_SPLIT) sp.push(`중철 ${SADDLE_SPLIT}쪽 초과 (${pages}쪽)`);
+    if (inCover) sp.push(`★표지가 내지 파일에 포함 (1p 앞표지 · ${inCover}p 뒤표지, 내지는 2~${inCover - 1}p)`);
     check?.forEach((x) => sp.push(`파일 검사: ${x}`));
     if (memo.trim()) sp.push(`요청: ${memo.trim()}`);
     L.push("", "⚠️ 특이사항");
@@ -232,7 +234,7 @@ export default function MiniView() {
     const paperTxt = star(kind === "spring" ? full : changed, paper);
     if (kind === "perfect") {
       L.push(`내지 : ${paperTxt} · ${star(side === "단면", side)} · ${color}`, `표지 : 스노우지 250g · ${cover === "양면" ? "★양면" : "단면"} · 무광코팅`, `페이지 : ${pages}p`);
-      L.push("파일 : 표지 따로 · 내지 따로 (내지 1쪽은 표지 넘겼을 때 오른쪽부터)");
+      L.push(inCover ? "파일 : 표지 · 내지 PDF 하나 (내지 첫 쪽은 표지 넘겼을 때 오른쪽부터)" : "파일 : 표지 따로 · 내지 따로 (내지 1쪽은 표지 넘겼을 때 오른쪽부터)");
     } else if (kind === "saddle") {
       L.push(`용지 : ${paperTxt} (표지·내지 같은 종이) · ${color}`, `페이지 : ${pages}p (표지 포함)`);
       L.push("파일 : 1p부터 순서대로 PDF 하나");
@@ -243,7 +245,7 @@ export default function MiniView() {
     if (recv.startsWith("택배")) L.push(`택배비 : ${won(PARCEL_FEE)} 포함`);
     L.push(`금액 : ${won(price.total)} (현금가 기준 · 카드결제 시 부가세 10% 별도)`);
     return L.join("\n");
-  }, [check, cover, name, phone, dueTime, dueTxt, recv, addr, addr2, rcv, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total, wdLabel]);
+  }, [check, inCover, cover, name, phone, dueTime, dueTxt, recv, addr, addr2, rcv, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total, wdLabel]);
 
   const copy = async (tag: string) => {
     if (tag === "kakao") sendOrder(text);

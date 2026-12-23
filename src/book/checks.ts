@@ -663,7 +663,7 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
     const T = sh * sheetTh(o.inner);
     out.push({ lv: "info", t: `내지 ${inN}쪽 · 종이 ${sh}장 · 책등 약 ${T.toFixed(1)}mm`, d: `${o.inner} 기준이에요. 종이를 바꾸면 두께도 달라져요.` });
     if (o.side === "both" && inN % 2) out.push({ lv: "info", t: "쪽수가 홀수예요", d: "마지막 장 뒷면은 빈 종이로 나와요." });
-    if (plan.mode === "none") out.push({ lv: "warn", t: o.joined ? "표지까지 한 파일로 보고 있어요" : "표지 파일이 아직 없어요", d: o.joined ? "1쪽을 앞표지, 마지막 쪽을 뒤표지로 보여 드려요. 주문하실 때는 표지와 내지를 따로 저장해 주세요." : "표지를 넣으면 앞뒤와 책등까지 감싸서 보여 드려요." });
+    if (plan.mode === "none") out.push({ lv: o.joined && n >= 3 ? "ok" : "warn", t: o.joined && n >= 3 ? `내지 파일로 표지를 만들었어요 (1쪽 앞표지 · ${n}쪽 뒤표지)` : o.joined ? "쪽수가 적어서 표지를 만들 수 없어요" : "표지 파일이 아직 없어요", d: o.joined && n >= 3 ? "책등은 앞표지와 비슷한 색으로 덮어 드려요. 내지는 2쪽부터 시작해요." : o.joined ? "앞표지 · 내지 · 뒤표지, 3쪽 이상인 파일이어야 해요." : "표지를 넣으면 앞뒤와 책등까지 감싸서 보여 드려요." });
     if (cover) {
       const z = cover.src.size(0);
       const ch = z.h - 2 * plan.bleed;

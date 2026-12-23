@@ -323,3 +323,10 @@ html[data-pvbig] :is(.hdr,.qm,.fab,.mob-bar,.dc-launch,.dc-panel){display:none!i
 .dn .pv-won p{margin:0;font-size:15px;line-height:1.55;font-weight:600;word-break:keep-all}
 .dn .pv-guess{margin:14px 0 0;font-size:14.5px;color:var(--ink-2)}
 @media (max-width:1020px){.pv-sum{order:0;margin:0}.pv-left{order:1}.pv-files{order:2;margin-top:18px}.pv-res{order:3}}
+.pv-drop .pv-in{position:static;transform:none;display:flex;align-items:center;gap:8px;width:calc(100% - 24px);height:auto;margin:0 12px 12px;padding:11px 12px;border:1.5px solid #AFBBD6;border-radius:9px;background:#F6F8FD;color:var(--ink);text-align:left;cursor:pointer}
+.pv-drop .pv-in:hover{border-color:var(--accent)}
+.pv-drop .pv-in[aria-checked=true]{border-color:var(--accent);background:#E8EFFF}
+.pv-in i{flex:none;display:grid;place-items:center;width:20px;height:20px;border:2px solid #7D8CB0;border-radius:5px;background:#fff;color:#fff;font:700 13px/1 var(--f-sans)}
+.pv-in[aria-checked=true] i{background:var(--accent);border-color:var(--accent)}
+.pv-drop .pv-in b{font-size:15px;white-space:nowrap}
+.pv-in small{font-size:13px;color:var(--ink-2);word-break:keep-all;line-height:1.35}

@@ -16,7 +16,7 @@ import { priceOf, won } from "./order-price";
 import { CONTACT, PAPER_GUIDE, FOLD_NOTE, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 import { DIRECT, SIDE_BIND, TOP_BIND, PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, CUT_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
 
-type Item = { check?: string[]; file?: string; pic?: string;  key: number; pid: string; vals: Vals };
+type Item = { check?: string[]; inCover?: number; file?: string; pic?: string;  key: number; pid: string; vals: Vals };
 
 const prod = (id: string) => PRODUCTS.find((p) => p.id === id) ?? PRODUCTS[0];
 const defaults = (p: Product): Vals => settle(p, Object.fromEntries(p.fields.map((f) => [f.k, f.def])));
@@ -646,7 +646,7 @@ function fromCheck(it: Item, r: CheckResult): Item {
     pick("side", r.pages > 1 ? "양면" : "단면");
     if (!pick("fold", r.fold) && pick("fold", FOLD_OTHER)) v.fold_txt = r.fold;
   }
-  return { ...it, vals: v, check: r.notes, file: r.name, pic: r.pic };
+  return { ...it, vals: v, check: r.notes, file: r.name, pic: r.pic, inCover: r.inCover };
 }
 
 export default function OrderView() {
@@ -783,6 +783,7 @@ export default function OrderView() {
       if (wd === 0 || wd === 6) special.push("주말 날짜");
       else if (HOLIDAYS[dd]) special.push(`공휴일 날짜 (${HOLIDAYS[dd]})`);
     }
+    items.forEach((it) => it.inCover && special.push(`★표지가 내지 파일에 포함 (1p 앞표지 · ${it.inCover}p 뒤표지, 내지는 2~${it.inCover - 1}p)`));
     items.forEach((it) => it.check?.forEach((x) => special.push(`파일 검사: ${x}`)));
     items.forEach((it, i) => flags(it).forEach((x) => special.push(items.length > 1 ? `${NUM[i] ?? i + 1} ${x}` : x)));
     if (memo.trim()) special.push(`요청: ${memo.trim()}`);
