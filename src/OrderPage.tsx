@@ -1,4 +1,6 @@
 // 주문서 도우미 (/order/) — 손님이 사양을 고르면 주문 글이 자동으로 완성됩니다. 가격은 보여주지 않습니다.
+import Intake from "./Intake";
+import { handOver, sheetKind, toMini } from "./quote";
 import PvModal, { PvCard, showPvc } from "./PvModal";
 import type { CheckResult } from "./PreviewPage";
 import { HOLIDAYS, isOffDay } from "./holidays";
@@ -577,6 +579,11 @@ export function OrderRoot() {
 // 파일 검사(/preview/) 결과 → 주문서 값
 const FILL: Record<string, boolean> = { perfect: true, spring: true, saddle: true, card: true }; // 쪽수까지 채워 주는 품목
 const PV_BACK: Record<string, string> = { perfect: "perfect", spring: "spring", saddle: "saddle", leaflet: "sheet", card: "card" };
+/** 검사 결과의 품목 → 주문서 품목 (낱장은 크기를 보고 포스터 · 전단지로, 이미 낱장 품목을 골랐으면 그대로) */
+function backPid(r: CheckResult, now = ""): string {
+  if (r.product !== "sheet") return PV_BACK[r.product];
+  return PV_ITEM[now] === "sheet" ? now : sheetKind(r.size, r.w, r.h);
+}
 function fromCheck(it: Item, r: CheckResult): Item {
   const p = prod(it.pid);
   const v: Vals = { ...it.vals };
@@ -619,6 +626,20 @@ function fromCheck(it: Item, r: CheckResult): Item {
     if (r.kinds) v.kinds = r.kinds;
     pick("side", r.side === "one" || r.pages === 1 ? "단면" : "양면");
   }
+  if (["poster", "flyer"].includes(it.pid)) {
+    pick("side", r.side === "both" ? "양면" : "단면");
+    if (it.pid === "poster") {
+      const m = r.inner.match(/^(스노우|랑데뷰)지? (\d+g)$/);
+      if (m && pick("paper", m[1])) {
+        const f = p.fields.find((y) => y.k === "weight");
+        if (f?.type === "pick" && (f.optsOf ? f.optsOf(v) : f.opts).includes(m[2])) v.weight = m[2];
+      }
+      pick("coat", r.coat ? "무광코팅" : "없음");
+      if (r.kinds) v.kinds = r.kinds;
+    }
+  }
+  const qf = p.fields.find((y) => y.k === "qty");
+  if (r.qty && qf?.type === "num") v.qty = Math.max(qf.min, r.qty);
   if (it.pid === "sheet") {
     pick("paper", r.inner);
     pick("coat", r.coat ? "무광코팅" : "없음");
@@ -643,6 +664,7 @@ export default function OrderView() {
   const [copied, setCopied] = useState("");
   const [ask, setAsk] = useState<"" | "kakao">("");
   const [paste, setPaste] = useState(false);
+  const [pvFiles, setPvFiles] = useState<File[] | undefined>(); // 큰 칸에 넣은 파일
   const [pv, setPv] = useState(0); // 파일 검사 창을 연 품목의 key (0 = 닫힘)
   useEffect(() => {
     if (!ask) return;
@@ -671,7 +693,7 @@ export default function OrderView() {
         const r = JSON.parse(sessionStorage.getItem("dain-check") || "null") as CheckResult | null;
         sessionStorage.removeItem("dain-check");
         if (r) {
-          it = fromCheck(newItem(PV_BACK[r.product] || p?.id), r);
+          it = fromCheck(newItem(backPid(r)), r);
         }
       } catch {}
     }
@@ -801,6 +823,7 @@ export default function OrderView() {
 
   return (
     <>
+      <Intake onFiles={(f) => (setPvFiles(f), setPv(items[0].key))} />
       <section className="sp-hero od-hero">
         <div className="wrap od-hero-grid">
           <div className="sp-hero-copy">
@@ -835,10 +858,6 @@ export default function OrderView() {
                 </span>
               </li>
             </ol>
-            <button type="button" className="od-first" onClick={() => setPv(items[0].key)}>
-              <b>파일이 있으면 먼저 넣어 보세요</b>
-              <span>완성된 모습 미리보기<Arrow /></span>
-            </button>
           </div>
           <div className="od-hero-img">
             <video
@@ -1137,9 +1156,15 @@ export default function OrderView() {
                   <span>눌러서 완성된 모습을 먼저 확인해 보세요. 안 하셔도 주문은 됩니다.</span>
                 </button>
               )}
-              {pv > 0 && <PvModal item={PV_ITEM[items.find((x) => x.key === pv)?.pid || ""] || "perfect"} fold={String(items.find((x) => x.key === pv)?.vals.fold || "")} onClose={() => setPv(0)} onDone={(r) => {
-                setItems((xs) => xs.map((x) => (x.key === pv ? fromCheck(PV_BACK[r.product] && PV_BACK[r.product] !== x.pid ? { ...newItem(PV_BACK[r.product]), key: x.key } : x, r) : x)));
+              {pv > 0 && <PvModal item={PV_ITEM[items.find((x) => x.key === pv)?.pid || ""] || "perfect"} fold={pvFiles ? "" : String(items.find((x) => x.key === pv)?.vals.fold || "")} qty={pvFiles ? undefined : Number(items.find((x) => x.key === pv)?.vals.qty) || undefined} files={pvFiles} onClose={() => (setPv(0), setPvFiles(undefined))} onDone={(r) => {
+                if (toMini(r)) return handOver(r, "/portfolio/?check=1"); // 책 1~4권은 극소량 포폴 주문으로
+                setItems((xs) => xs.map((x) => {
+                  if (x.key !== pv) return x;
+                  const to = backPid(r, x.pid);
+                  return fromCheck(to !== x.pid ? { ...newItem(to), key: x.key } : x, r);
+                }));
                 setPv(0);
+                setPvFiles(undefined);
                 showPvc();
               }} />}
               <div className="od-send">

@@ -55,7 +55,7 @@ const STAR_RULE: Record<string, { max: [number, number]; min?: [number, number];
   flyer: { max: [220, 310], min: [105, 148], text: "전단지 별사이즈는 최소 105×148mm(A6), 최대 220×310mm까지 가능해요." },
   sheet: { max: [305, 455], text: "리플렛은 최대 305×455mm까지 가능해요." },
   single: { max: [305, 455], text: "낱장 인쇄는 최대 305×455mm까지 가능해요." },
-  poster: { max: [510, 740], min: [257, 364], text: "포스터는 최소 257×364mm(B4), 최대 510×740mm(B2)까지 가능해요." },
+  poster: { max: [510, 740], min: [257, 364], text: "포스터는 최소 257×364mm(B4), 최대 510×740mm(B2)까지 가능해요. 파일은 사방 3mm 여백까지 516×746mm를 넘으면 안 돼요." },
 };
 export const starCheck = (pid: string, v: Vals): { ok: boolean; msg: string } => {
   if (v.size !== STAR) return { ok: true, msg: "" };
@@ -262,7 +262,7 @@ export const PRODUCTS: Product[] = [
     id: "poster",
     name: "포스터",
     slug: "poster",
-    note: "포스터는 B2 · A2 · B3 크기로 제작해요. B2보다 큰 크기(A1 · A0 · B1 · B0)는 제작하지 않아요.",
+    note: "포스터는 B2 · A2 · B3 크기로 제작해요. 파일은 완성 크기에 사방 3mm를 더해 주세요 (B2 516×746 · A2 426×600 · B3 366×506mm). B2보다 큰 크기(A1 · A0 · B1 · B0)는 제작하지 않아요.",
     fields: [
       { k: "size", label: "크기", type: "pick", opts: ["B2", "A2", "B3", STAR], def: "A2" },
       { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "단면", hint: "기본은 단면이에요. 양면은 주문 글에 표시돼요." },

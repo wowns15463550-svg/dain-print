@@ -501,7 +501,7 @@ function common(slot: "cover" | "main", s: Slot, label: string, noEdgeInk: boole
   if (all && !edge.length) out.push({ lv: "ok", t: `${L}가장자리에 잘릴 만한 글자가 안 보여요` });
   if (!noEdgeInk && t.bleed >= 0 && t.bleed < 1) {
     const ink = s.pages.flatMap((p, i) => (p && p.edgeInk ? [i] : []));
-    if (ink.length) out.push({ lv: "warn", t: `${L}배경이 끝까지 있는데 재단 여백이 없어요`, d: "잘린 끝에 얇은 흰 선이 보일 수 있어요. 배경을 사방 3mm씩 더 크게 만들어 주시면 깔끔해요.", at: { slot, pages: nums(ink) } });
+    if (ink.length) out.push({ lv: "warn", t: `${L}배경이 끝까지 있는데 재단 여백이 없어요`, d: `잘린 끝에 얇은 흰 선이 보일 수 있어요. 배경을 사방 3mm씩 더 크게${t.name && t.k === 1 ? `(${mmx(t.W + 6, t.H + 6)})` : ""} 만들어 주시면 깔끔해요.`, at: { slot, pages: nums(ink) } });
   }
   const low = s.pages.flatMap((p, i) => (p && p.dpi !== null && p.dpi < LOW_DPI ? [i] : []));
   if (low.length) out.push({ lv: "warn", t: `${L}많이 흐린 사진이 있어요`, d: `가장 낮은 곳이 약 ${r0(Math.min(...low.map((i) => s.pages[i]!.dpi!)))}dpi라서 인쇄하면 눈에 띄게 흐려요. 더 큰 원본이 있으면 바꿔 주세요.`, at: { slot, pages: nums(low) } });
@@ -641,7 +641,8 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
   }
   if (product === "spring") {
     const sh = o.side === "both" ? Math.ceil(n / 2) : n;
-    if (sh > 50) out.push({ lv: "bad", t: `한 권으로는 너무 두꺼워요 (${sh}장)`, d: "스프링은 한 권에 50장(양면 100쪽)까지예요." });
+    if (sh > 100) out.push({ lv: "bad", t: `한 권으로는 너무 두꺼워요 (${sh}장)`, d: "스프링은 한 권에 50장(양면 100쪽)까지예요. 1~4권만 만드실 때는 200쪽까지 돼요." });
+    else if (sh > 50) out.push({ lv: "warn", t: `두꺼운 스프링이에요 (${sh}장)`, d: "50장(양면 100쪽)을 넘으면 1~4권만 만들 수 있고 추가금이 있어요. 5권부터는 나눠 묶거나 무선제본으로 바꿔 주세요." });
     else out.push({ lv: "ok", t: `${n}쪽 · 종이 ${sh}장` });
     out.push({ lv: "info", t: "앞뒤에 무광 반투명 PVC 필름이 들어가요", d: "맨 앞과 맨 뒤에 필름을 한 장씩 덧대요. 필름 아래로 표지가 비쳐 보여요." });
     if (o.side === "both" && n % 2) out.push({ lv: "info", t: "쪽수가 홀수예요", d: "마지막 장 뒷면은 빈 종이로 나와요." });
@@ -739,7 +740,10 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
   if (product === "sheet") {
     const js = ([["B2", 515, 728], ["B3", 364, 515]] as [string, number, number][]).find(([, a, b]) => !t.name && Math.abs(Math.min(t.W, t.H) - a) < 2 && Math.abs(Math.max(t.W, t.H) - b) < 2);
     if (js) out.push({ lv: "warn", t: `일반 ${js[0]} 크기예요 (${js[1]}×${js[2]}mm)`, d: `저희 ${js[0]}는 ${mmx(...SIZES[js[0]])}예요. 비율이 조금 달라서 맞추면 여백이 생기거나 끝이 살짝 잘려요. 어떻게 되는지 바로 보여 드려요.`, size: js[0] });
-    else if (Math.min(t.W, t.H) > 512 || Math.max(t.W, t.H) > 742) out.push({ lv: "bad", t: `B2(510×740mm)보다 커요`, d: "B2까지만 인쇄할 수 있어요. 줄이면 어떻게 보이는지 확인해 보세요.", size: Math.abs(Math.max(t.W, t.H) / Math.min(t.W, t.H) - 1.414) < 0.02 ? "A2" : "B2" });
+    else if (!t.marks && t.name === "B2" && Math.abs(t.k - 1) < 0.02 && t.bleed > 3.4) {
+      const z = baseSize(main.src);
+      out.push({ lv: "bad", t: `작업 크기가 516×746mm보다 커요 (${mmx(z.w, z.h)})`, d: "포스터는 완성 510×740mm에 사방 3mm 여백까지, 516×746mm가 가장 큰 작업 크기예요. 여백을 사방 3mm로 줄여 주세요." });
+    } else if (Math.min(t.W, t.H) > 512 || Math.max(t.W, t.H) > 742) out.push({ lv: "bad", t: `포스터 최대 크기보다 커요 (${mmx(t.W, t.H)})`, d: "가장 큰 포스터는 완성 510×740mm(B2), 사방 3mm 여백을 넣은 작업 크기로 516×746mm예요. 줄이면 어떻게 보이는지 확인해 보세요.", size: Math.abs(Math.max(t.W, t.H) / Math.min(t.W, t.H) - 1.414) < 0.02 ? "A2" : "B2" });
     if (n > 2) out.push({ lv: "info", t: `${n}쪽이 들어 있어요`, d: "종류가 여러 개면 수량을 종류마다 알려 주세요." });
   }
   if (main.leaf && main.sheet) out.push(...sizing(main.leaf.src, main.sheet, "펼친 ", "main").map((x) => (/자주 쓰는/.test(x.t) ? { lv: "info" as const, t: `펼친 크기가 별사이즈예요 (${mmx(main.sheet!.W, main.sheet!.H)})`, d: "일부러 정한 크기면 괜찮아요. 정해진 크기로 하시려면 '완성 크기'에서 골라 주세요." } : x)));

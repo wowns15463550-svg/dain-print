@@ -1,12 +1,15 @@
 // 주문서 안에서 여는 파일 검사 창 (/preview/ 를 그대로 끼워 넣고, 결과만 받아 옴)
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { CheckResult } from "./PreviewPage";
 
-export default function PvModal({ item, fold, onDone, onClose }: { item: string; fold?: string; onDone: (r: CheckResult) => void; onClose: () => void }) {
+export default function PvModal({ item, fold, qty, files, onDone, onClose }: { item: string; fold?: string; qty?: number; /** 큰 칸에 넣은 파일: 품목도 파일을 보고 고름 */ files?: File[]; onDone: (r: CheckResult) => void; onClose: () => void }) {
+  const fr = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     const m = (e: MessageEvent) => {
-      if (e.origin === location.origin && e.data?.dainCheck) onDone(e.data.dainCheck);
+      if (e.origin !== location.origin) return;
+      if (e.data?.dainReady && files?.length) fr.current?.contentWindow?.postMessage({ dainFiles: files }, location.origin);
+      if (e.data?.dainCheck) onDone(e.data.dainCheck);
     };
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     addEventListener("message", m);
@@ -23,10 +26,10 @@ export default function PvModal({ item, fold, onDone, onClose }: { item: string;
     <div className="pvm" role="dialog" aria-modal="true" aria-label="파일 검사">
       <div className="pvm-in">
         <div className="pvm-hd">
-          <b>파일 검사 · 책 미리보기</b>
+          <b>{files ? "완성된 모습과 금액" : "파일 검사 · 책 미리보기"}</b>
           <button type="button" onClick={onClose}>닫기 ✕</button>
         </div>
-        <iframe src={`/preview/?embed=1&item=${item}${fold ? `&fold=${encodeURIComponent(fold)}` : ""}`} title="파일 검사" />
+        <iframe ref={fr} src={`/preview/?embed=1&item=${item}${files ? "&auto=1" : ""}${qty ? `&qty=${qty}` : ""}${fold ? `&fold=${encodeURIComponent(fold)}` : ""}`} title="파일 검사" />
       </div>
     </div>,
     document.body,

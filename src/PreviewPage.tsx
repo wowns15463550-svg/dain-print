@@ -1,5 +1,7 @@
 // 파일 검사 · 책 미리보기 (/preview/) — 손님 기기 안에서만 파일을 열어 책 모양으로 보여 주고 간단한 실수를 알려 줌
 import { FilmBox } from "./FilmBox";
+import { handOver, quoteOf, sheetKind, stepOf, toMini } from "./quote";
+import { PARCEL_FEE, won } from "./mini-price";
 import { SADDLE_CHANGE_MAX } from "./order-options";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Arrow } from "./App";
@@ -24,6 +26,20 @@ const PRODUCTS: { id: Product; name: string; sub: string; slug: string; sizes: s
   { id: "card", name: "명함", sub: "앞 · 뒤 확인", slug: "business-card", sizes: ["명함", "90×45", "90×54", "90×90", "90×127", "90×136"] },
 ];
 const FOLDS = ["3단 접지", "반접지", "3단 병풍", "4단 병풍"];
+/** 파일 모양만 보고 가장 그럴듯한 품목을 고름 (손님이 위 탭에서 바꿀 수 있음) */
+function guessProduct(s: Src): Product {
+  const m = s.mark?.m || 0;
+  const z = baseSize(s);
+  const [w, h] = [z.w - 2 * m, z.h - 2 * m];
+  const [a, b] = [Math.min(w, h), Math.max(w, h)];
+  if (s.kind === "img") return s.n >= 8 ? "perfect" : Math.abs(b / a - 1.8) < 0.09 && s.n <= 2 ? "card" : "sheet";
+  if (a <= 96 && b <= 142 && s.n % 1 === 0) return "card";
+  if (s.spread?.sure && s.n * 2 >= 8) return "saddle";
+  if (s.n <= 2) return s.n === 2 && w > h && b > 200 && b < 450 && a < 305 ? "leaflet" : "sheet";
+  if (s.n <= 8 && guessFold(s) && (w / h < 0.6 || s.n === 4)) return "leaflet";
+  if (w > h && b > 240) return "spring"; // 발표 자료 · 가로 보고서
+  return s.n < 8 ? "spring" : "perfect";
+}
 const DEF: Opts = { size: "auto", side: "both", coverSide: "one", paper: "copy", fold: "3단 접지", joined: false, fit: "in", inner: "모조지 100g", coat: false, split: "auto" };
 type SlotId = "cover" | "main";
 type Ref = { slot: SlotId; page: number } | null;
@@ -150,7 +166,7 @@ async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Tri
         // 안쪽면을 위로 놓고 접음. 낱장과 병풍은 1쪽이 위
         panels: ps.back,
         inner: up ? face(main, 0, cropAt(0), fo) : main.n > 1 ? face(main, 1, cropAt(1), fo) : { key: "wi", color: "#fff" },
-        outer: up ? (main.n > 1 ? face(main, 1, cropAt(1), fo) : { key: "wo", color: "#fff" }) : face(main, 0, cropAt(0), fo),
+        outer: up ? (main.n > 1 && (product !== "sheet" || o.side === "both") ? face(main, 1, cropAt(1), fo) : { key: "wo", color: "#fff" }) : face(main, 0, cropAt(0), fo),
         type: product === "sheet" ? "" : o.fold,
       },
       f: [], b: [], wrap: false,
@@ -352,7 +368,7 @@ const DESKS: [string, string][] = [["wood", "나무 책상"], ["mat", "작업대
 const deskUrl = (k: string) => (k === "none" ? "" : `/assets/pv-top-${k}.webp`);
 
 /** 검사 결과를 주문서로 넘길 때 쓰는 값 (주문서 OrderPage applyCheck와 짝) */
-export type CheckResult = { product: Product; size: string; w: number; h: number; pages: number; side: "both" | "one"; coverSide: "one" | "both"; top: boolean; full: boolean; inner: string; coat: boolean; fold: string; gray: boolean; name: string; notes: string[]; pic?: string; kinds?: number };
+export type CheckResult = { product: Product; size: string; w: number; h: number; pages: number; side: "both" | "one"; coverSide: "one" | "both"; top: boolean; full: boolean; inner: string; coat: boolean; fold: string; gray: boolean; name: string; notes: string[]; pic?: string; kinds?: number; /** 고른 권수 · 장수 */ qty?: number };
 
 function PreviewView() {
   const [product, setProduct] = useState<Product>("perfect");
@@ -372,6 +388,8 @@ function PreviewView() {
   const [desk, setDesk] = useState("wood");
   const [big, setBig] = useState(false);
   const [embed, setEmbed] = useState(false);
+  const [qty, setQty] = useState(1); // 권수 · 장수
+  const [guess, setGuess] = useState(false); // 파일을 보고 품목을 골랐음
   const [all, setAll] = useState(false);
   const [up, setUp] = useState<"" | "stop" | "spin">(""); // 책을 세워서 돌려 보는 중
   const [film, setFilm] = useState<"" | "open" | "run">(""); // 넘기는 영상 저장 창
@@ -412,9 +430,18 @@ function PreviewView() {
       setProduct(p.id);
       prep(p.id);
     }
+    const qn = Number(new URLSearchParams(location.search).get("qty"));
+    if (qn > 0) setQty(qn);
     const fd = new URLSearchParams(location.search).get("fold") || "";
     if (FOLDS.includes(fd)) set({ fold: fd });
+    // 주문서의 큰 칸에서 넣은 파일을 받음
+    const got = (e: MessageEvent) => {
+      if (e.origin === location.origin && Array.isArray(e.data?.dainFiles)) autoRef.current(e.data.dainFiles);
+    };
+    addEventListener("message", got);
+    if (new URLSearchParams(location.search).get("auto") && parent !== window) parent.postMessage({ dainReady: 1 }, location.origin);
     return () => {
+      removeEventListener("message", got);
       Object.values(live.current).forEach((s) => s?.close());
       view.current?.dispose();
       view.current = null;
@@ -429,6 +456,7 @@ function PreviewView() {
     setErr((v) => ({ ...v, [k]: "" }));
     if (k === "main") setCur(0);
   };
+  const loose0 = product === "card" || product === "sheet";
   const turnNo = useRef({ cover: 0, main: 0 });
   const load = async (k: SlotId, files: File[]) => {
     if (!files.length) return;
@@ -452,13 +480,46 @@ function PreviewView() {
       if (k === "cover") set({ joined: false });
       if (k === "main") set({ fit: "in", split: "auto" });
       if (k === "main") fitFold(s);
-      if (k === "main" && product === "card") set({ side: s.n === 1 ? "one" : "both" });
+      if (k === "main" && loose0) set({ side: s.n === 1 || (product === "sheet" && s.n > 2) ? "one" : "both" });
     } catch (e) {
       if (turnNo.current[k] !== no) return;
       setErr((v) => ({ ...v, [k]: e instanceof FileError ? e.message : "파일을 열지 못했어요. 다른 파일로 해 보시거나 카톡으로 보내 주세요." }));
     }
     setOpen("");
   };
+  /** 파일만 받아서 품목까지 알아서 고름 */
+  const auto = async (files: File[]) => {
+    const cv = files.length === 2 ? files.filter((f) => /표지|cover|커버/i.test(f.name)) : [];
+    const mine = cv.length === 1 ? files.filter((f) => f !== cv[0]) : files;
+    const no = ++turnNo.current.main;
+    setOpen("main");
+    setErr({ cover: "", main: "" });
+    try {
+      const s = await openFiles(mine);
+      if (turnNo.current.main !== no) return s.close();
+      const p = cv.length === 1 ? "perfect" : guessProduct(s);
+      setProduct(p);
+      setTop(false);
+      setCur(0);
+      prep(p);
+      put("cover", null);
+      put("main", s);
+      set({ fit: "in", split: "auto", ...(p === "card" || p === "sheet" ? { side: s.n === 1 || (p === "sheet" && s.n > 2) ? "one" : "both" } : { side: "both" }) });
+      if (p === "leaflet") fitFold(s);
+      setGuess(true);
+      if (cv.length === 1) {
+        const c = await openFiles(cv);
+        if (turnNo.current.main !== no) return c.close();
+        put("cover", c);
+        set({ coverSide: c.n >= 4 ? "both" : "one", joined: false });
+      }
+    } catch (e) {
+      setErr((v) => ({ ...v, main: e instanceof FileError ? e.message : "파일을 열지 못했어요. 다른 파일로 해 보시거나 카톡으로 보내 주세요." }));
+    }
+    setOpen("");
+  };
+  const autoRef = useRef(auto);
+  autoRef.current = auto;
   // 쪽수에 맞는 접는 방법으로 (4쪽 = 반접지, 6쪽 = 3단, 8쪽 = 4단 병풍)
   const fitFold = (s: Src) => setO((v) => {
     const g = guessFold(s);
@@ -475,10 +536,13 @@ function PreviewView() {
   const prep = (p: Product) => {
     set({ size: "auto", joined: false, split: "auto", coat: false, inner: p === "leaflet" ? "스노우지 200g" : p === "sheet" ? "스노우지 100g" : p === "card" ? "랑데뷰 240g" : "모조지 100g" });
     if (p === "card") set({ side: "both" });
+    if (p === "sheet") set({ side: "one" });
+    setQty(p === "card" ? 100 : 1);
     setMode(p === "sheet" || p === "card" ? "flat" : "3d");
   };
   const pick = (p: Product) => {
     if (p === product) return;
+    setGuess(false);
     setAll(false);
     setProduct(p);
     setCur(0);
@@ -737,12 +801,9 @@ function PreviewView() {
       const p = x.at?.pages || [];
       return x.t.replace(/ \(지금.*\)$/, "") + (p.length ? ` (${x.at!.slot === "cover" ? "표지 " : ""}${p.slice(0, 5).join("·")}${p.length > 5 ? ` 외 ${p.length - 5}` : ""}쪽)` : "");
     });
-    const r: CheckResult = { product, size: trim.name, w: Math.round(trim.W), h: Math.round(trim.H), pages: main.n, side: o.side, coverSide: o.coverSide, top: topE, full: o.paper === "mojo", inner: o.inner, coat: o.coat, fold: o.fold, gray: tone === "gray", name: main.name, notes, pic: await thumb(), kinds: product === "card" ? units : undefined };
+    const r: CheckResult = { product, size: trim.name, w: Math.round(trim.W), h: Math.round(trim.H), pages: product === "perfect" ? innerN : main.n, side: o.side, coverSide: o.coverSide, top: topE, full: o.paper === "mojo", inner: o.inner, coat: o.coat, fold: o.fold, gray: tone === "gray" || colN === 0, name: main.name, notes, pic: await thumb(), kinds: product === "card" || product === "sheet" ? kindsN : undefined, qty: qtyN };
     if (embed) return parent.postMessage({ dainCheck: r }, location.origin);
-    try {
-      sessionStorage.setItem("dain-check", JSON.stringify(r));
-    } catch {}
-    location.href = `/order/?item=${P.slug}&check=1`;
+    handOver(r, toMini(r) ? "/portfolio/?check=1" : `/order/?item=${P.slug}&check=1`);
   };
 
   const jump = (slot: SlotId, page: number) => {
@@ -811,6 +872,12 @@ function PreviewView() {
   const innerS = Math.ceil(innerN / (o.side === "both" ? 2 : 1));
   const spineT = Math.round(innerS * sheetTh(o.inner) * 10) / 10;
   const cfS = trim ? coverFile(trim.W, trim.H, spineT, topE).map((x) => (x % 1 ? x.toFixed(1) : String(x))).join("×") : "";
+  // 한눈에 보는 요약과 금액
+  const kindsN = main && (product === "card" || product === "sheet") ? Math.ceil(main.n / (o.side === "both" ? 2 : 1)) : 1;
+  const step = trim ? stepOf(product, trim.name, trim.W, trim.H) : 1;
+  const qtyN = Math.max(step, Math.round(qty / step) * step);
+  const quote = main && trim ? quoteOf({ product, size: trim.name, W: trim.W, H: trim.H, pages: product === "perfect" ? innerN : main.n, kinds: kindsN, side: o.side, coverSide: o.coverSide, inner: o.inner, full: o.paper === "mojo", coat: o.coat, qty: qtyN }) : null;
+  const colN = info.main.filter((x) => x?.colored).length;
   const [cp, setCp] = useState(false);
   const copySpine = async () => {
     try {
@@ -847,7 +914,41 @@ function PreviewView() {
             ))}
           </div>
 
+          {guess && main && <p className="pv-guess">파일을 보고 <b>{P.name}</b>{/[가-힣]$/.test(P.name) && (P.name.charCodeAt(P.name.length - 1) - 44032) % 28 ? "으로" : "로"} 열었어요. 다르면 위에서 바꿔 주세요.</p>}
           <div className="pv-grid">
+            {main && trim && quote && (
+              <section className="pv-sum" aria-label="한눈에 보기">
+                <dl>
+                  <div><dt>크기 · 쪽수</dt><dd>{trim.name && trim.name !== "명함" ? trim.name : `${Math.round(trim.W)}×${Math.round(trim.H)}mm`} · {main.n}쪽</dd></div>
+                  <div><dt>인쇄 색</dt><dd>{checking ? "세는 중이에요" : tone === "gray" ? "모두 흑백" : colN === 0 ? "모두 흑백" : colN === main.n ? "모두 칼라" : `칼라 ${colN}쪽 · 흑백 ${main.n - colN}쪽`}</dd></div>
+                  <div><dt>{isBook ? "제본" : "만드는 것"}</dt><dd>{product === "perfect" ? `무선 · 책등 ${spineT.toFixed(1)}mm` : product === "saddle" ? "중철" : product === "spring" ? "스프링" : product === "leaflet" ? `리플렛 · ${o.fold}` : product === "card" ? `명함 ${kindsN}종 · ${o.side === "both" ? "양면" : "단면"}` : `${sheetKind(trim.name, trim.W, trim.H) === "poster" ? "포스터" : "전단지"} ${kindsN}종 · ${o.side === "both" ? "양면" : "단면"}`}</dd></div>
+                  <div><dt>파일 상태</dt><dd className={checking ? "" : nBad ? "bad" : nWarn ? "warn" : "ok"}>{checking ? "살펴보는 중이에요" : nBad ? `고칠 곳 ${nBad}가지` : nWarn ? `확인할 곳 ${nWarn}가지` : "문제없어요"}</dd></div>
+                </dl>
+                <div className="pv-qty">
+                  <label htmlFor="pv-q">{isBook ? "몇 권 만드세요?" : product === "card" || product === "sheet" ? "종류마다 몇 장?" : "몇 장 만드세요?"}</label>
+                  <div>
+                    <button type="button" aria-label="줄이기" disabled={qtyN <= step} onClick={() => setQty(qtyN - step)}>−</button>
+                    <input id="pv-q" inputMode="numeric" value={qty || ""} onChange={(e) => setQty(Math.min(9999, Number(e.target.value.replace(/\D/g, "")) || 0))} onBlur={() => setQty(qtyN)} />
+                    <span>{isBook ? "권" : "장"}</span>
+                    <button type="button" aria-label="늘리기" onClick={() => setQty(qtyN + step)}>+</button>
+                  </div>
+                </div>
+                <div className="pv-won" aria-live="polite">
+                  {quote.total !== null ? (
+                    <>
+                      <strong>{won(quote.total)}</strong>
+                      {quote.rows.length > 1 && <ul>{quote.rows.map(([a, b]) => <li key={a}><span>{a}</span><span>{won(b)}</span></li>)}</ul>}
+                      <small>{quote.why ? quote.why + ". " : ""}현금가 기준이고 카드는 부가세 10%가 더해져요.{quote.mini ? ` 택배로 받으시면 ${won(PARCEL_FEE)}이 더해져요.` : " 파일을 확인한 뒤 최종 금액을 알려 드려요."}</small>
+                    </>
+                  ) : (
+                    <p>{quote.why}</p>
+                  )}
+                </div>
+                <button type="button" className="btn btn-accent pv-order" disabled={sample || checking} onClick={toOrder}>
+                  {sample ? "예시 파일이에요" : quote.total !== null ? "이대로 주문하기" : "이대로 견적 받기"} <Arrow />
+                </button>
+              </section>
+            )}
             <div className="pv-files">
               {product === "perfect" && <Drop id="pv-cover" label="표지" hint="앞면 1쪽, 앞뒤 2쪽, 이어진 한 장 모두 돼요" src={src.cover} busy={open === "cover"} err={err.cover} onFiles={(f) => load("cover", f)} onClear={() => put("cover", null)} />}
               <Drop
@@ -862,6 +963,7 @@ function PreviewView() {
               />
               <div className="pv-opts">
                 {(product === "perfect" || product === "spring") && <Seg label={product === "perfect" ? "내지 인쇄" : "인쇄"} v={o.side} opts={[["both", "양면"], ["one", "단면"]]} on={(v) => set({ side: v })} />}
+                {product === "sheet" && main && main.n > 1 && <Seg label="쪽이 여러 개예요. 어떤 파일인가요?" v={o.side} opts={[["both", "앞 · 뒤 (양면)"], ["one", "쪽마다 다른 종류"]]} on={(v) => set({ side: v })} />}
                 {product === "card" && <Seg label="인쇄" v={o.side} opts={[["both", "양면 (앞 · 뒤)"], ["one", "단면"]]} on={(v) => (setCur(0), set({ side: v }))} />}
                 {product === "perfect" && <Seg label="표지 인쇄" v={o.coverSide} opts={[["one", "단면"], ["both", "양면"]]} on={(v) => set({ coverSide: v })} />}
                 {product === "perfect" && !src.cover && main && <Seg label="표지가 내지 파일 안에 있나요?" v={o.joined ? "y" : "n"} opts={[["n", "따로예요"], ["y", "같이 있어요"]]} on={(v) => set({ joined: v === "y" })} />}
@@ -1127,10 +1229,7 @@ function PreviewView() {
                     ))}
                   </ul>
                   <p className="pv-note">자동 검사는 참고용이라 모든 실수를 찾지는 못해요. 색과 내용, 오타는 꼭 직접 확인해 주세요.</p>
-                  <button type="button" className="btn btn-accent pv-order" disabled={!main || sample || checking} onClick={toOrder}>
-                    {embed ? "이 결과로 주문서 채우기" : "이 결과로 주문하기"} <Arrow />
-                  </button>
-                  <p className="pv-note">{sample ? "예시 파일이라 주문서로 넘길 수 없어요. 내 파일을 넣어 주세요." : "크기 · 쪽수 · 넘기는 방향과 검사 결과가 주문서에 자동으로 들어가요. 파일은 카톡으로 따로 보내 주세요."}</p>
+                  <p className="pv-note">{sample ? "예시 파일이라 주문서로 넘길 수 없어요. 내 파일을 넣어 주세요." : "크기 · 쪽수 · 권수와 검사 결과가 주문서에 자동으로 들어가요. 파일은 카톡으로 따로 보내 주세요."}</p>
                 </>
               )}
             </aside>

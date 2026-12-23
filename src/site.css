@@ -1639,3 +1639,38 @@ button.pvc:hover{box-shadow:0 10px 28px rgba(30,75,210,.2)}
 .od-first:hover span{background:#173CAB}
 @media (max-width:640px){.od-first{display:flex;width:100%;flex-direction:column;align-items:stretch;padding:14px}.od-first span{justify-content:center}}
 .od-calc{display:inline-block;margin-top:6px;font-size:13.5px;font-weight:600;color:#1E4BD2;text-decoration:underline;text-underline-offset:3px}
+
+/* 파일만 넣어 주세요 (주문서 · 극소량 포폴 맨 위) */
+.ink{background:#1E4BD2;color:#fff}
+.ink-in{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);gap:clamp(24px,4vw,64px);align-items:center;padding-block:clamp(32px,4vw,56px)}
+.dn .ink h2{margin:0 0 24px;font-family:var(--f-sans);font-weight:800;font-size:clamp(30px,3.7vw,50px);line-height:1.2;letter-spacing:-.035em;word-break:keep-all}
+.ink h2 em{font-style:normal;color:#FFE94A}
+.ink-drop{position:relative;border-radius:18px;background:#fff;color:#0C1730;box-shadow:0 18px 44px rgba(6,18,66,.3);transition:transform .2s}
+.ink-drop.over{transform:scale(1.015);box-shadow:0 0 0 5px #FFE94A,0 18px 44px rgba(6,18,66,.3)}
+.ink-drop input{position:absolute;opacity:0;width:1px;height:1px}
+.ink-drop input:focus-visible+label{outline:4px solid #FFE94A;outline-offset:-10px;border-radius:18px}
+.ink-drop label{display:grid;justify-items:center;gap:4px;padding:26px 20px 24px;text-align:center;cursor:pointer;word-break:keep-all}
+.ink-drop svg{width:62px;height:62px;fill:none;stroke:#1E4BD2;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;margin-bottom:6px}
+.ink-drop svg .p{fill:#EAF0FF}
+.ink-drop b{font-size:clamp(18px,1.6vw,21px);font-weight:700;letter-spacing:-.02em}
+.ink-drop span{font-size:15px;color:#4A5568}
+.ink-drop i{font-style:normal;margin-top:14px;min-width:210px;padding:16px 30px;border-radius:12px;background:#D92B20;color:#fff;font-size:18px;font-weight:700}
+.ink-drop label:hover i{background:#B01E15}
+.ink-drop small{margin-top:8px;font-size:13.5px;color:#5A6478}
+.ink-help{margin-top:14px;font-size:14.5px}
+.ink-help button{padding:4px 0;border:0;background:none;color:#fff;font:600 14.5px var(--f-sans);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.ink-help ul{list-style:none;margin:8px 0 0;padding:12px 16px;border-radius:10px;background:rgba(255,255,255,.14);display:grid;gap:6px}
+.ink-help li b{display:inline-block;min-width:84px}
+.dn .ink-bad{margin:14px 0 0;padding:14px 16px;border-radius:10px;background:#FFE94A;color:#0C1730;font-size:15px;line-height:1.6}
+.ink-bad b{display:block}
+.dn .ink-safe{margin:10px 0 0;font-size:13.5px;color:#DCE5FF}
+.ink-r{position:relative;border-radius:18px;background:#fff;color:#0C1730;overflow:hidden}
+.ink-r>span{position:absolute;left:14px;top:14px;padding:8px 14px;border-radius:8px;background:#0C1730;color:#fff;font-size:14px;font-weight:700}
+.ink-r img{display:block;width:100%;height:clamp(180px,19vw,270px);object-fit:cover}
+.ink-r dl{margin:0;padding:8px 22px 16px}
+.ink-r dl div{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-bottom:1px solid #E3E8F2}
+.ink-r dl div:last-child{border:0}
+.ink-r dt{color:#5A6478;font-size:15px}.ink-r dd{margin:0;font-weight:700;font-size:16px}
+.ink-r .ok{color:#0B7A4B}.ink-r .won dd{font-size:26px;font-weight:800;color:#1E4BD2;letter-spacing:-.03em}
+.dn.urgent .ink{background:#A81D14}
+@media (max-width:900px){.ink-in{grid-template-columns:minmax(0,1fr);gap:18px;padding-block:22px 26px}.dn .ink h2{margin-bottom:16px}.ink-drop label{padding:20px 14px 18px}.ink-drop i{width:100%;box-sizing:border-box}.ink-r img{height:170px}.ink-r dl{padding:2px 16px 8px}.ink-r dl div{padding:8px 0}}

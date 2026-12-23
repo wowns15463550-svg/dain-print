@@ -161,7 +161,10 @@ export async function checkPdf(file: File): Promise<CheckResult> {
   }
 
   // 1) 사이즈 · 도련
-  if (hit) {
+  if (Math.min(wmm, hmm) > 517 || Math.max(wmm, hmm) > 747) {
+    lines.push(`⚠️ 포스터 최대 작업 크기(516×746mm)보다 큽니다. 지금은 ${fmt(wmm)}×${fmt(hmm)}mm입니다. 완성 510×740mm에 사방 3mm 여백까지만 가능합니다.`);
+    ok = false;
+  } else if (hit) {
     if (hit.name === "명함" && hit.bleed < 2) {
       lines.push(`⚠️ 명함 파일은 94×54mm로 만들어 주세요. 지금은 ${fmt(hit.w + hit.bleed * 2)}×${fmt(hit.h + hit.bleed * 2)}mm라 사방 2mm 작업 여백이 부족합니다.`);
       ok = false;

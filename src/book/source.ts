@@ -1,6 +1,7 @@
 // 파일 검사 · 책 미리보기: 파일 읽기 (손님 기기 안에서만 열고 어디로도 보내지 않음)
 import { Preflight, type Pre } from "./preflight";
 import { loadPdfjs } from "../filecheck";
+import { officeMsg } from "../office";
 import { findSpread, type Spread } from "./impose";
 import { inkOutside, marksOf, rawScan, type Color, type Rect } from "./marks";
 
@@ -245,6 +246,8 @@ export async function openFiles(files: File[]): Promise<Src> {
   if (pdf.length === 1 && files.length === 1) return openPdf(pdf[0]);
   if (pdf.length > 1 && pdf.length === files.length) return join(pdf);
   if (files.some((f) => /\.hei[cf]$/i.test(f.name))) throw new FileError("아이폰 사진(HEIC)은 열 수 없어요. JPG로 바꿔서 넣어 주세요.");
+  const om = files.map((f) => officeMsg(f.name)).find(Boolean);
+  if (om) throw new FileError(om);
   throw new FileError("PDF와 JPG · PNG 그림만 열 수 있어요. 한글 · PPT · AI 파일은 PDF로 저장해서 넣어 주세요.");
 }
 
