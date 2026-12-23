@@ -858,7 +858,7 @@ export default function OrderView() {
                 </span>
               </li>
             </ol>
-            <Intake onFiles={(f) => (setPvFiles(f), setPv(items[0].key))} />
+            <Intake onFiles={(f) => (setPvFiles(f), setPv((items.find((it) => !it.check) || items[0]).key))} />
           </div>
           <div className="od-hero-img">
             <video
@@ -1158,7 +1158,7 @@ export default function OrderView() {
                 </button>
               )}
               {pv > 0 && <PvModal item={PV_ITEM[items.find((x) => x.key === pv)?.pid || ""] || "perfect"} fold={pvFiles ? "" : String(items.find((x) => x.key === pv)?.vals.fold || "")} qty={pvFiles ? undefined : Number(items.find((x) => x.key === pv)?.vals.qty) || undefined} files={pvFiles} onClose={() => (setPv(0), setPvFiles(undefined))} onDone={(r) => {
-                if (toMini(r)) return handOver(r, "/portfolio/?check=1"); // 책 1~4권은 극소량 포폴 주문으로
+                if (toMini(r) && items.length === 1) return handOver(r, "/portfolio/?check=1"); // 책 1~4권은 극소량 포폴 주문으로
                 setItems((xs) => xs.map((x) => {
                   if (x.key !== pv) return x;
                   const to = backPid(r, x.pid);
