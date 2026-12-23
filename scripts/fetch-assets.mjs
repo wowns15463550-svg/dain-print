@@ -150,6 +150,12 @@ const ASSETS = [
   ["pv-room-wood.webp", "hf_20261223_113810_80f4784d-32d6-412b-aa5f-e8ae927a2a63.609bc1cf8da8a4c60c2c1ba174b78b7c0cd78b6dcf1518fc65402d59a87079c9", { max: 2048 }],
   ["pv-room-mat.webp", "hf_20261223_113811_7892fdfb-ac4d-4f35-8710-bacff520e6a2.c1b25d27984b8bf7e82d0d7e9c594f11d6e76f9579893b18cc24e6d97c142b34", { max: 2048 }],
   ["pv-room-linen.webp", "hf_20261223_113812_8a25ede2-58d1-4058-bf92-a3c6a210e64b.0090b1386f86759e4b1213d9d7c2ffe555513606b88f236d516eca2c39c91095", { max: 2048 }],
+  // 책 미리보기의 3D 방: 벽 네 면(똑바로 찍은 사진) + 바닥
+  ["pv-wall-n.webp", "hf_20261223_144407_1ac39400-fe8b-43b1-9cf9-1dcc24c7d9d0", { max: 4096 }],
+  ["pv-wall-e.webp", "hf_20261223_144453_cb2f1d72-6afb-47ab-8a9e-1587192bc5db", { max: 4096 }],
+  ["pv-wall-s.webp", "hf_20261223_144452_2a1a8484-f75c-4ca4-8f78-9e83b42f99c5", { max: 4096 }],
+  ["pv-wall-w.webp", "hf_20261223_144453_b7d2edcd-dd26-4ad5-af7b-59bbcd0ca143", { max: 4096 }],
+  ["pv-room-floor.webp", "hf_20261223_144424_9c613d84-b3ac-432c-95c9-147c70c7a2c6", { max: 2048 }],
 ];
 
 // 작업 과정 짧은 영상(5초) — 있으면 건너뛰고, 받다가 실패해도 배포는 막지 않는다
