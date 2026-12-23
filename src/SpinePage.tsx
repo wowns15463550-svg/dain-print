@@ -2,7 +2,9 @@
 import { useEffect, useState } from "react";
 import { Arrow } from "./App";
 import { Shell } from "./ServicePage";
-import { PAPER_OF, SIZES, sheetTh } from "./book/checks";
+import { Drop } from "./book/Drop";
+import { FileError, openFiles } from "./book/source";
+import { PAPER_OF, SIZES, baseSize, coverFile, sheetTh, trimOf } from "./book/checks";
 
 const SZ = ["A4", "A5", "B5", "B6"];
 const KINDS: [string, string][] = [["모조지", "글 위주 책"], ["미색모조지", "눈이 편한 책"], ["스노우지", "사진 많은 책"], ["랑데뷰", "작품집"]];
@@ -17,6 +19,11 @@ function SpineView() {
   const [one, setOne] = useState(false);
   const [size, setSize] = useState("A4");
   const [land, setLand] = useState(false);
+  // 내지 파일을 넣으면 쪽수와 크기는 파일에서 읽음
+  const [file, setFile] = useState<{ name: string; n: number; W: number; H: number; size: string } | null>(null);
+  const [withCover, setWithCover] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     const q = new URLSearchParams(location.search);
@@ -28,20 +35,40 @@ function SpineView() {
     const s = q.get("size");
     if (s && SZ.includes(s)) setSize(s);
   }, []);
+  const load = async (fs: File[]) => {
+    if (!fs.length) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const src = await openFiles(fs);
+      // 두 쪽이 붙은 파일은 두 배로 셈
+      const sp = src.spread?.sure ? src.spread : null;
+      const z = sp ? sp.half : baseSize(src);
+      const t = trimOf(z.w, z.h, "auto", src.kind === "img", SZ, sp ? undefined : src.mark);
+      setFile({ name: src.name, n: src.n * (sp ? 2 : 1), W: Math.round(t.W), H: Math.round(t.H), size: t.name });
+      setWithCover(false);
+      src.close();
+    } catch (e) {
+      setFile(null);
+      setErr(e instanceof FileError ? e.message : "파일을 열지 못했어요. 아래에 쪽수를 직접 적어 주세요.");
+    }
+    setBusy(false);
+  };
   const kind = KINDS.find(([k]) => paper.startsWith(k + " "))![0];
-  const n = Math.max(0, Math.min(2000, Math.floor(Number(pages) || 0)));
+  const n = file ? Math.max(0, file.n - (withCover ? 2 : 0)) : Math.max(0, Math.min(2000, Math.floor(Number(pages) || 0)));
   const sheets = one ? n : Math.ceil(n / 2);
   const T = Math.round(sheets * sheetTh(paper) * 10) / 10;
   const [a, b] = SIZES[size];
-  const [W, H] = land ? [b, a] : [a, b];
+  const [W, H] = file ? [file.W, file.H] : land ? [b, a] : [a, b];
   // 가로형 A4 · B5 는 위로 넘기는 책이라 책등이 긴 변(위)에 있음
-  const topBind = land && W > 213;
+  const topBind = W > H && W > 213;
   const w = topBind ? H : W; // 책등에서 바깥쪽까지
   const h = topBind ? W : H; // 책등 길이
-  const FW = Math.round((w * 2 + T + 6) * 10) / 10;
+  const [FX, FY] = coverFile(W, H, T, topBind);
+  const sizeName = file ? file.size || `${W}×${H}mm` : size;
   const FH = h + 6;
   const copy = async () => {
-    const t = `책등 ${r1(T)}mm (${paper}, ${n}쪽 ${one ? "단면" : "양면"})\n표지 파일 크기 ${topBind ? `${mm(FH)}×${mm(FW)}` : `${mm(FW)}×${mm(FH)}`}mm (사방 재단 여백 3mm 포함, ${size}${land ? " 가로형" : ""})`;
+    const t = `책등 ${r1(T)}mm (${paper}, ${n}쪽 ${one ? "단면" : "양면"})\n표지 파일 크기 ${mm(FX)}×${mm(FY)}mm (사방 재단 여백 3mm 포함, ${sizeName}${W > H ? " 가로형" : ""})`;
     try {
       await navigator.clipboard.writeText(t);
       setCopied(true);
@@ -67,12 +94,26 @@ function SpineView() {
             <span aria-current="page">책등 계산기</span>
           </nav>
           <h1 className="serif">책등(세네카) 두께 계산기</h1>
-          <p className="sp-lead">종이와 쪽수를 고르면 책등이 몇 mm인지, 표지 파일을 몇 mm로 만들면 되는지 바로 나옵니다.</p>
+          <p className="sp-lead">내지 파일을 넣고 종이만 고르세요. 책등이 몇 mm인지, 표지 파일을 몇 mm로 만들면 되는지 바로 나옵니다.</p>
         </div>
       </section>
       <section className="sp-sec sc">
         <div className="wrap sc-grid">
           <div className="sc-form">
+            <div className="sc-f">
+              <Drop id="sc-file" label="내지 파일" hint="PDF를 넣으면 쪽수와 크기를 알아서 읽어요" src={file} busy={busy} err={err} onFiles={load} onClear={() => setFile(null)} />
+              {file ? (
+                <>
+                  <small>크기 {file.size ? `${file.size} ${W > H ? "가로형" : "세로형"} (${W}×${H}mm)` : `${W}×${H}mm`}</small>
+                  <div className="sc-chips" role="group" aria-label="파일에 든 것">
+                    <button type="button" aria-pressed={!withCover} onClick={() => setWithCover(false)}>내지만 있어요</button>
+                    <button type="button" aria-pressed={withCover} onClick={() => setWithCover(true)}>앞뒤 표지도 있어요</button>
+                  </div>
+                </>
+              ) : (
+                <small>파일은 이 기기 안에서만 열려요. 파일이 없으면 아래에 쪽수를 적으셔도 돼요.</small>
+              )}
+            </div>
             <div className="sc-f" role="group" aria-label="내지 종이">
               <b>내지 종이</b>
               <div className="sc-kinds">
@@ -91,6 +132,15 @@ function SpineView() {
                 ))}
               </div>
             </div>
+            <div className="sc-f" role="group" aria-label="인쇄 면">
+              <b>인쇄 면</b>
+              <div className="sc-chips">
+                <button type="button" aria-pressed={!one} onClick={() => setOne(false)}>양면</button>
+                <button type="button" aria-pressed={one} onClick={() => setOne(true)}>단면</button>
+              </div>
+            </div>
+            {!file && (
+              <>
             <div className="sc-f">
               <label htmlFor="sc-n"><b>내지 쪽수</b></label>
               <div className="sc-num">
@@ -100,13 +150,6 @@ function SpineView() {
                 <button type="button" aria-label="10쪽 늘리기" onClick={() => setPages(String(Math.min(2000, n + 10)))}>+</button>
               </div>
               <small>표지는 빼고 내지만 세어 주세요. PDF 쪽수를 그대로 적으시면 돼요.</small>
-            </div>
-            <div className="sc-f" role="group" aria-label="인쇄 면">
-              <b>인쇄 면</b>
-              <div className="sc-chips">
-                <button type="button" aria-pressed={!one} onClick={() => setOne(false)}>양면</button>
-                <button type="button" aria-pressed={one} onClick={() => setOne(true)}>단면</button>
-              </div>
             </div>
             <div className="sc-f" role="group" aria-label="책 크기">
               <b>책 크기</b>
@@ -118,17 +161,19 @@ function SpineView() {
                 <button type="button" aria-pressed={land} onClick={() => setLand(true)}>가로형</button>
               </div>
             </div>
+              </>
+            )}
           </div>
           <div className="sc-out">
             <div className="sc-top" aria-live="polite">
               <div>
                 <span>책등 두께</span>
                 <strong>{r1(T)}<i>mm</i></strong>
-                <small>종이 {sheets}장</small>
+                <small>내지 {n}쪽 {one ? "단면" : "양면"} · 종이 {sheets}장</small>
               </div>
               <div>
                 <span>표지 파일 크기</span>
-                <strong className="s">{topBind ? <>{mm(FH)}×{mm(FW)}</> : <>{mm(FW)}×{mm(FH)}</>}<i>mm</i></strong>
+                <strong className="s">{mm(FX)}×{mm(FY)}<i>mm</i></strong>
                 <small>사방 재단 여백 3mm 포함</small>
               </div>
             </div>

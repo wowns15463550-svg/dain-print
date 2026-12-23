@@ -408,6 +408,12 @@ export const finOf = (paper: string) => (/랑데뷰/.test(paper) ? "rdv" : /스�
 export const canCoat = (paper: string) => /스노우/.test(paper) && Number(paper.match(/(\d+)g/)?.[1]) >= 190;
 export const sheetTh = (paper: string) => (PAPERS[paper]?.p ?? 0.059) * 2;
 
+/** 이어진 무선 표지 파일 크기 (뒤 + 책등 + 앞 + 사방 3mm). 상철은 위아래로 이어짐 */
+export const coverFile = (W: number, H: number, T: number, top: boolean): [number, number] => {
+  const r = (n: number) => Math.round(n * 10) / 10;
+  return top ? [r(W + 6), r(H * 2 + T + 6)] : [r(W * 2 + T + 6), r(H + 6)];
+};
+
 /** 접는 자리 (완성 크기 기준 mm, 왼쪽부터) — 사장님 확인값: A4 97·100·100, A3 138·141·141, A5 68·71·71 */
 export function panelsOf(fold: string, W: number): { front: number[]; back: number[]; names: [string[], string[]] } {
   if (fold === "3단 접지") {
@@ -612,10 +618,11 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
     out.push(o.paper === "copy" ? { lv: "info", t: "기본 인쇄는 사방에 약 5mm 흰 여백이 있어요", d: "종이를 자르지 않고 그대로 묶어요. 끝까지 꽉 차게 하려면 '풀페이지'를 골라 주세요." } : { lv: "info", t: "풀페이지는 크게 인쇄한 뒤 잘라서 꽉 채워요", d: "모조지 100g으로 나가고 추가금이 있어요." });
   }
   if (product === "perfect") {
-    const sh = o.side === "both" ? Math.ceil(n / 2) : n;
+    const inN = !cover && o.joined && n >= 3 ? n - 2 : n; // 표지가 같이 든 파일은 앞뒤 표지를 뺌
+    const sh = o.side === "both" ? Math.ceil(inN / 2) : inN;
     const T = sh * sheetTh(o.inner);
-    out.push({ lv: "info", t: `내지 ${n}쪽 · 종이 ${sh}장 · 책등 약 ${T.toFixed(1)}mm`, d: `${o.inner} 기준이에요. 종이를 바꾸면 두께도 달라져요.` });
-    if (o.side === "both" && n % 2) out.push({ lv: "info", t: "쪽수가 홀수예요", d: "마지막 장 뒷면은 빈 종이로 나와요." });
+    out.push({ lv: "info", t: `내지 ${inN}쪽 · 종이 ${sh}장 · 책등 약 ${T.toFixed(1)}mm`, d: `${o.inner} 기준이에요. 종이를 바꾸면 두께도 달라져요.` });
+    if (o.side === "both" && inN % 2) out.push({ lv: "info", t: "쪽수가 홀수예요", d: "마지막 장 뒷면은 빈 종이로 나와요." });
     if (plan.mode === "none") out.push({ lv: "warn", t: o.joined ? "표지까지 한 파일로 보고 있어요" : "표지 파일이 아직 없어요", d: o.joined ? "1쪽을 앞표지, 마지막 쪽을 뒤표지로 보여 드려요. 주문하실 때는 표지와 내지를 따로 저장해 주세요." : "표지를 넣으면 앞뒤와 책등까지 감싸서 보여 드려요." });
     if (cover) {
       const z = cover.src.size(0);

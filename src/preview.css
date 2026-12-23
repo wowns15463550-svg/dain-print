@@ -266,3 +266,12 @@ html[data-embed] :is(body,.dn,main){padding-top:0!important;margin-top:0!importa
 html[data-pvbig] :is(.hdr,.qm,.fab,.mob-bar,.dc-launch,.dc-panel){display:none!important}
 .pv-spn i{font-style:normal}
 @media (max-width:640px){.pv-spn{padding:4px 10px}.pv-spn b{margin:0;font-size:14.5px}.pv-spn i{display:none}}
+.pv-sbox{position:relative;padding:14px 16px;border:1.5px solid var(--accent);border-radius:12px;background:#F5F8FF}
+.pv-sbox span{display:block;font-size:13.5px;font-weight:600;color:var(--ink-2)}
+.pv-sbox strong{display:inline-block;margin-right:10px;font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1.25;color:var(--accent);font-variant-numeric:tabular-nums}
+.pv-sbox i{font-style:normal;font-size:.5em;margin-left:3px}
+.pv-sbox small{font-size:13px;color:var(--ink-2)}
+.dn .pv-sbox p{margin-top:6px;font-size:13.5px;line-height:1.55;color:var(--ink-2);word-break:keep-all}
+.pv-sbox p b{color:var(--ink);font-weight:700}
+.pv-sbox button{position:absolute;right:12px;top:12px;height:34px;padding:0 13px;border:1px solid var(--line-2);border-radius:8px;background:#fff;font-size:13px;font-weight:600}
+.pv-up1{order:-2}.pv-sbox{order:-1}

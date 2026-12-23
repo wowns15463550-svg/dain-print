@@ -1,6 +1,6 @@
 // 파일 검사 · 책 미리보기 (/preview/) — 손님 기기 안에서만 파일을 열어 책 모양으로 보여 주고 간단한 실수를 알려 줌
 import { SADDLE_CHANGE_MAX } from "./order-options";
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Arrow } from "./App";
 import { Shell } from "./ServicePage";
 import { FileError, openFiles, openSample, type Src } from "./book/source";
@@ -9,8 +9,9 @@ import { unfold, type Order } from "./book/impose";
 import { toned, type Tone } from "./book/print";
 import { panZoom } from "./book/wheel";
 import { flipSound, soundOn } from "./book/sound";
+import { Drop } from "./book/Drop";
 import Overview, { type Side, type Spread } from "./Overview";
-import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, panelsOf, sheetTh, trimAt, baseSize, planCover, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
+import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, coverFile, panelsOf, sheetTh, trimAt, baseSize, planCover, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
 import type { Face, Model, Sheet, View3D } from "./book/view3d";
 
 const PRODUCTS: { id: Product; name: string; sub: string; slug: string; sizes: string[] }[] = [
@@ -322,30 +323,6 @@ function Flat({ hi, tone, margin, src, i, trim, info, folds, spine, wrap, title 
 
 const Mk = { bad: "고쳐야 해요", warn: "확인해 주세요", info: "참고", ok: "좋아요" } as const;
 
-function Drop({ id, label, hint, src, onFiles, onClear, busy, err }: { id: string; label: string; hint: string; src: Src | null; onFiles: (f: File[]) => void; onClear: () => void; busy: boolean; err: string }) {
-  const [over, setOver] = useState(false);
-  const drop = (e: DragEvent) => {
-    e.preventDefault();
-    setOver(false);
-    onFiles([...e.dataTransfer.files]);
-  };
-  return (
-    <div className={"pv-drop" + (over ? " over" : "") + (src ? " has" : "") + (err ? " err" : "")} onDragOver={(e) => (e.preventDefault(), setOver(true))} onDragLeave={() => setOver(false)} onDrop={drop}>
-      <input id={id} type="file" multiple accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" onChange={(e) => (onFiles([...(e.target.files || [])]), (e.target.value = ""))} />
-      <label htmlFor={id}>
-        <b>{label}</b>
-        <span>{busy ? "파일을 여는 중이에요…" : src ? `${src.name} · ${src.n}쪽` : hint}</span>
-        <em>{src ? "바꾸기" : "파일 고르기"}</em>
-      </label>
-      {src && (
-        <button type="button" onClick={onClear} aria-label={`${label} 빼기`}>
-          ×
-        </button>
-      )}
-      {err && <p role="alert">{err}</p>}
-    </div>
-  );
-}
 function Seg<T extends string>({ label, v, opts, on }: { label: string; v: T; opts: [T, string][]; on: (v: T) => void }) {
   return (
     <div className="pv-opt" role="group" aria-label={label}>
@@ -765,7 +742,19 @@ function PreviewView() {
     return <Flat hi={hi} tone={tone} margin={bare} key={s.id + r.page} src={s} i={r.page} trim={t} info={info[r.slot][r.page]} spine={product === "spring" && !topE ? side : undefined} wrap={r.slot === "cover" && plan.mode === "wrap" ? plan : undefined} title={r.slot === "cover" ? (plan.mode === "wrap" ? "뒤표지 · 책등 · 앞표지" : `표지 ${r.page + 1}쪽`) : `${r.page + 1}쪽`} />;
   };
   const folds = trim && product === "leaflet" ? panelsOf(o.fold, trim.W) : null;
-  const spineT = main ? Math.ceil(main.n / (o.side === "both" ? 2 : 1)) * sheetTh(o.inner) : 0;
+  // 책등: 내지 쪽수 + 면 + 종이로 자동 계산
+  const innerN = main ? (product === "perfect" && !cover && o.joined && main.n >= 3 ? main.n - 2 : main.n) : 0;
+  const innerS = Math.ceil(innerN / (o.side === "both" ? 2 : 1));
+  const spineT = Math.round(innerS * sheetTh(o.inner) * 10) / 10;
+  const cfS = trim ? coverFile(trim.W, trim.H, spineT, topE).map((x) => (x % 1 ? x.toFixed(1) : String(x))).join("×") : "";
+  const [cp, setCp] = useState(false);
+  const copySpine = async () => {
+    try {
+      await navigator.clipboard.writeText(`책등 ${spineT.toFixed(1)}mm (${o.inner}, 내지 ${innerN}쪽 ${o.side === "both" ? "양면" : "단면"})\n표지 파일 크기 ${cfS}mm (사방 재단 여백 3mm 포함)`);
+      setCp(true);
+      setTimeout(() => setCp(false), 1800);
+    } catch {}
+  };
   const sizeOpts = P.sizes.length > 1 ? P.sizes : [];
 
   return (
@@ -822,14 +811,23 @@ function PreviewView() {
                   />
                 )}
                 {PAPER_OF[product].length > 0 && (
-                  <label className="pv-opt pv-size">
+                  <label className={"pv-opt pv-size" + (product === "perfect" ? " pv-up1" : "")}>
                     <span>{product === "perfect" ? "내지 종이 (책등 두께 · 질감)" : "종이 (질감)"}</span>
                     <select value={o.inner} onChange={(e) => set({ inner: e.target.value, coat: o.coat && canCoat(e.target.value) })}>
                       {PAPER_OF[product].filter((x) => product !== "saddle" || !main || main.n <= SADDLE_CHANGE_MAX || SADDLE_THICK_OK.includes(x)).map((x) => <option key={x}>{x}</option>)}
                     </select>
                   </label>
                 )}
-                {product === "perfect" && <a className="pv-calc" href="/spine/" target="_blank" rel="noopener">파일 만들기 전이라면 책등 계산기 <Arrow /></a>}
+                {product === "perfect" && main && cfS && (
+                  <div className="pv-sbox" aria-live="polite">
+                    <span>책등(세네카)</span>
+                    <strong>{spineT.toFixed(1)}<i>mm</i></strong>
+                    <small>내지 {innerN}쪽 {o.side === "both" ? "양면" : "단면"} · 종이 {innerS}장</small>
+                    <p>표지를 한 장으로 이어 만드실 때 <b>{cfS}mm</b><br />(재단 여백 3mm 포함)</p>
+                    <button type="button" onClick={copySpine}>{cp ? "복사했어요" : "복사"}</button>
+                  </div>
+                )}
+                {product === "perfect" && !main && <a className="pv-calc" href="/spine/" target="_blank" rel="noopener">파일 만들기 전이라면 책등 계산기 <Arrow /></a>}
                 {product !== "perfect" && canCoat(o.inner) && <Seg label={product === "saddle" ? "표지 코팅" : "코팅"} v={o.coat ? "y" : "n"} opts={[["n", "없음"], ["y", "무광코팅"]]} on={(v) => set({ coat: v === "y" })} />}
                 {product === "leaflet" && <Seg label="접는 방법" v={o.fold} opts={FOLDS.map((x) => [x, x])} on={(v) => set({ fold: v })} />}
                 {canLeaf && <Seg label="파일 한 쪽이 무엇인가요?" v={leaf ? "p" : "s"} opts={[["p", "접은 한 면"], ["s", "펼친 전체"]]} on={(v) => set({ split: v === "p" ? "auto" : "none" })} />}
@@ -910,7 +908,7 @@ function PreviewView() {
               {main && mode === "3d" && up && (
                 <div className="pv-tools">
                 <span className="pv-spn">
-                  {product === "perfect" ? <><b>책등 약 {spineT.toFixed(1)}mm</b><i> {o.inner} · 종이 {Math.ceil(main.n / (o.side === "both" ? 2 : 1))}장{built?.art ? "" : " · 앞표지와 비슷한 색으로 채워요"}</i></> : product === "saddle" ? "접힌 등 쪽에 호치케스 두 방이 보여요" : "검정 트윈링이 끼워진 모습이에요"}
+                  {product === "perfect" ? <><b>책등 약 {spineT.toFixed(1)}mm</b><i> {o.inner} · 종이 {innerS}장{built?.art ? "" : " · 앞표지와 비슷한 색으로 채워요"}</i></> : product === "saddle" ? "접힌 등 쪽에 호치케스 두 방이 보여요" : "검정 트윈링이 끼워진 모습이에요"}
                 </span>
                   <button type="button" onClick={() => view.current?.stand("front")}>앞표지</button>
                   <button type="button" onClick={() => view.current?.stand("spine")}>책등</button>
