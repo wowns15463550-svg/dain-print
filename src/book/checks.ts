@@ -19,7 +19,8 @@ export type PageInfo = {
   vlines: number[]; // 위아래로 길게 색이 바뀌는 자리 (mm)
 };
 /** 파일 한 쪽에서 실제 남는 자리. k = 파일을 몇 배로 키워(줄여) 인쇄하는지 */
-export type Trim = { x: number; y: number; w: number; h: number; W: number; H: number; name: string; bleed: number; k: number; marks: boolean };
+export type Trim = { x: number; y: number; w: number; h: number; W: number; H: number; name: string; bleed: number; k: number; marks: boolean; /** 비율이 달라서 맞춘 방법: in = 다 보이게(여백), fill = 꽉 채움(잘림) */ fit?: Fit };
+export type Fit = "in" | "fill";
 
 export const SIZES: Record<string, [number, number]> = {
   A3: [297, 420], A4: [210, 297], A5: [148, 210], A6: [105, 148],
@@ -30,7 +31,13 @@ const TOL = 1.6;
 export const SAFE = 3;
 
 /** 크기 이름(또는 "auto")과 파일 쪽 크기를 맞춰 재단 자리를 구함 */
-export function trimOf(w: number, h: number, want: string, img: boolean, names: string[]): Trim {
+export function trimOf(w: number, h: number, want: string, img: boolean, names: string[], mark?: Src["mark"], fit: Fit = "in"): Trim {
+  if (mark) {
+    // 파일 안에 재단선이 있으면 그 안쪽만 완성 크기로 봄
+    const m = mark.m;
+    const t = trimOf(w - 2 * m, h - 2 * m, want, img, want === "auto" ? Object.keys(SIZES) : names, undefined, fit);
+    return { ...t, x: t.x + m, y: t.y + m, bleed: t.bleed < 0 ? t.bleed : mark.bleed, marks: mark.marks };
+  }
   const cand = want === "auto" ? names : [want];
   const mk = (W: number, H: number, name: string, k: number, marks = false): Trim => {
     const tw = W / k;
@@ -44,11 +51,10 @@ export function trimOf(w: number, h: number, want: string, img: boolean, names: 
   };
   if (!img) {
     for (const b of [0, 1, 2, 3, 5]) for (const n of cand) for (const [W, H] of both(n)) if (Math.abs(w - W - 2 * b) <= TOL && Math.abs(h - H - 2 * b) <= TOL) return mk(W, H, n, 1);
-    // 재단 표시(돔보)까지 들어간 파일
+    // 재단 여백을 아주 넉넉히 둔 파일
     for (const n of cand) for (const [W, H] of both(n)) {
       const bx = (w - W) / 2;
-      const by = (h - H) / 2;
-      if (bx > 5.5 && bx < 26 && Math.abs(bx - by) < 1) return { ...mk(W, H, n, 1, true), bleed: 3 };
+      if (bx > 5.5 && bx < 16 && Math.abs(bx - (h - H) / 2) < 0.6) return mk(W, H, n, 1);
     }
   }
   if (want !== "auto" || img) {
@@ -63,7 +69,8 @@ export function trimOf(w: number, h: number, want: string, img: boolean, names: 
   }
   if (want !== "auto") {
     const [W, H] = both(want)[0];
-    return { ...mk(W, H, want, 1), bleed: -1 }; // 안 맞음
+    const k = fit === "in" ? Math.min(W / w, H / h) : Math.max(W / w, H / h);
+    return { ...mk(W, H, want, k), bleed: -1, fit }; // 비율이 다름
   }
   return { x: 0, y: 0, w, h, W: w, H: h, name: "", bleed: 0, k: 1, marks: false };
 }
@@ -225,8 +232,8 @@ export async function analyze(src: Src, i: number, trim: Trim, lines: boolean): 
         const ux = cc / (up || 1);
         const uy = dd / (up || 1);
         const pts = [[0, -0.12], [t.width, -0.12], [0, 0.74], [t.width, 0.74]].map(([m, n]) => v.convertToViewportPoint(e + (a / L) * m + ux * up * n, f + (b / L) * m + uy * up * n));
-        const xs = pts.map((p: number[]) => p[0] * MM);
-        const ys = pts.map((p: number[]) => p[1] * MM);
+        const xs = pts.map((p: number[]) => p[0] * MM - (src.off?.x || 0));
+        const ys = pts.map((p: number[]) => p[1] * MM - (src.off?.y || 0));
         const bx = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), s: t.str.trim() };
         if (bx.x + bx.w < 0 || bx.y + bx.h < 0 || bx.x > w || bx.y > h) continue;
         text.push(bx);
@@ -260,9 +267,9 @@ export function dangers(p: PageInfo, t: Trim): Box[] {
 }
 
 // ── 판정 ──
-export type Issue = { lv: "bad" | "warn" | "info" | "ok"; t: string; d?: string; at?: { slot: "cover" | "main"; pages: number[] } };
+export type Issue = { lv: "bad" | "warn" | "info" | "ok"; t: string; d?: string; at?: { slot: "cover" | "main"; pages: number[] }; size?: string };
 export type Folds = { front: number[]; back: number[]; names: [string[], string[]] };
-export type Opts = { size: string; side: "both" | "one"; coverSide: "one" | "both"; paper: "copy" | "mojo"; fold: string; joined: boolean };
+export type Opts = { size: string; side: "both" | "one"; coverSide: "one" | "both"; paper: "copy" | "mojo"; fold: string; joined: boolean; fit: Fit };
 
 /** 접는 자리 (완성 크기 기준 mm, 왼쪽부터) — 사장님 확인값: A4 97·100·100, A3 138·141·141, A5 68·71·71 */
 export function panelsOf(fold: string, W: number): { front: number[]; back: number[]; names: [string[], string[]] } {
@@ -286,11 +293,18 @@ type Slot = { src: Src; trim: Trim; pages: (PageInfo | null)[] };
 const nums = (a: number[]) => a.map((i) => i + 1);
 
 /** 공통: 쪽 크기 섞임 · 가장자리 · 도련 · 화질 · 글꼴 */
+const nearSize = (w: number, h: number) => {
+  // 책은 A4 아래, 면적이 가장 가까운 크기
+  const a = Math.min(w * h, 210 * 297);
+  return ["A4", "B5", "A5", "B6"].sort((p, q) => Math.abs(SIZES[p][0] * SIZES[p][1] - a) - Math.abs(SIZES[q][0] * SIZES[q][1] - a))[0];
+};
 function common(slot: "cover" | "main", s: Slot, label: string, noEdgeInk: boolean): Issue[] {
   const out: Issue[] = [];
   const { src, trim: t } = s;
   const L = label ? label + " " : "";
-  const base = { w: t.w + 2 * t.x, h: t.h + 2 * t.y };
+  const base = src.size(0);
+  const m = src.mark?.m || 0;
+  const own = { w: base.w - 2 * m, h: base.h - 2 * m }; // 재단선 안쪽 크기
   const odd: number[] = [];
   const turned: number[] = [];
   for (let i = 0; i < src.n; i++) {
@@ -300,21 +314,29 @@ function common(slot: "cover" | "main", s: Slot, label: string, noEdgeInk: boole
   if (turned.length) out.push({ lv: "bad", t: `${L}방향이 다른 쪽이 있어요`, d: "다른 쪽과 가로·세로가 반대예요. 그대로 인쇄하면 작게 줄거나 옆으로 누워요.", at: { slot, pages: nums(turned) } });
   if (odd.length) out.push({ lv: "bad", t: `${L}크기가 다른 쪽이 있어요`, d: `대부분 ${mmx(base.w, base.h)}인데 이 쪽들만 달라요. 모두 같은 크기로 맞춰 주세요.`, at: { slot, pages: nums(odd) } });
 
-  if (t.bleed < 0) {
-    out.push({ lv: "bad", t: `${L}크기가 ${t.name}과 안 맞아요`, d: `파일은 ${mmx(base.w, base.h)}, ${t.name}는 ${mmx(t.W, t.H)}예요. 비율도 달라서 늘리면 잘리거나 여백이 생겨요.` });
+  const inside = t.marks || m > 0.8;
+  if (inside && m > 5.5) out.push({ lv: "ok", t: `${L}파일 안의 재단선을 찾았어요`, d: `재단선 안쪽 ${mmx(own.w, own.h)}만 완성 크기로 보고, 바깥의 표시와 여백은 잘라 낸 모습으로 보여 드려요.` });
+  if (t.fit) {
+    const f = `파일은 ${mmx(own.w, own.h)}, ${t.name}는 ${mmx(t.W, t.H)}라 비율이 달라요.`;
+    const gx = ((own.w - t.w) / 2) * t.k; // +면 좌우가 잘림, -면 좌우가 빔
+    const gy = ((own.h - t.h) / 2) * t.k;
+    const side = Math.abs(gx) > Math.abs(gy) ? "왼쪽·오른쪽이" : "위·아래가";
+    const g = Math.max(Math.abs(gx), Math.abs(gy)).toFixed(1);
+    out.push(t.fit === "in" ? { lv: "warn", t: `${L}${t.name}에 맞추면 ${side} ${g}mm씩 비어요`, d: `${f} 내용이 모두 보이게 맞춘 모습이에요. 여백이 싫으시면 '꽉 채우기'를 눌러 보시거나 파일을 ${t.name}로 다시 만들어 주세요.` } : { lv: "bad", t: `${L}${t.name}에 꽉 채우면 ${side} ${g}mm씩 잘려요`, d: `${f} 잘리는 자리에 글자가 있는지 '재단선 보기'에서 확인해 주세요.` });
   } else if (t.k > 1.03 || t.k < 0.97) {
-    if (src.kind === "pdf") out.push({ lv: "warn", t: `${L}크기를 ${t.k > 1 ? "키워서" : "줄여서"} 인쇄하게 돼요`, d: `파일은 ${mmx(base.w, base.h)}인데 ${t.name}(${mmx(t.W, t.H)})로 맞추면 ${t.k.toFixed(2)}배예요. 글자 크기도 같이 바뀌어요.` });
+    if (src.kind === "pdf") out.push({ lv: "warn", t: `${L}크기를 ${t.k > 1 ? "키워서" : "줄여서"} 인쇄하게 돼요`, d: `파일은 ${mmx(own.w, own.h)}인데 ${t.name}(${mmx(t.W, t.H)})로 맞추면 ${t.k.toFixed(2)}배예요. 글자 크기도 같이 바뀌어요.` });
     else out.push({ lv: "info", t: `${L}그림 파일이라 ${t.name}로 보고 확인했어요`, d: "JPG·PNG에는 실제 크기가 없어요. 다른 크기로 만드실 거면 위에서 크기를 골라 주세요." });
   } else if (!t.name) {
-    out.push({ lv: "warn", t: `${L}자주 쓰는 크기가 아니에요 (${mmx(base.w, base.h)})`, d: "일부러 정한 별사이즈면 괜찮아요. 아니라면 파일 크기를 다시 확인해 주세요. 재단 여백을 넣으셨다면 위에서 완성 크기를 골라 주세요." });
-  } else out.push({ lv: "ok", t: `${L}크기 ${t.name}${t.W > t.H && t.name !== "명함" ? " 가로" : ""} (${mmx(t.W, t.H)})${t.marks ? " + 재단 표시" : t.bleed ? ` + 재단 여백 ${t.bleed}mm` : ""}` });
+    const near = own.w && slot === "main" ? nearSize(own.w, own.h) : "";
+    out.push({ lv: "warn", t: `${L}자주 쓰는 크기가 아니에요 (${mmx(own.w, own.h)})`, d: `일부러 정한 별사이즈면 괜찮아요. 아니라면 만들 크기에 맞춰 보세요. 여백이 생기는지, 잘리는지 바로 보여 드려요.`, size: near });
+  } else out.push({ lv: "ok", t: `${L}크기 ${t.name}${t.W > t.H && t.name !== "명함" ? " 가로" : ""} (${mmx(t.W, t.H)})${t.bleed ? ` + 재단 여백 ${t.bleed}mm` : ""}` });
 
   const done = s.pages.filter(Boolean) as PageInfo[];
   if (done.length < src.n) return out; // 아직 살펴보는 중
   const edge = s.pages.flatMap((p, i) => (p && dangers(p, t).length ? [i] : []));
   if (edge.length) out.push({ lv: "bad", t: `${L}잘릴 수 있는 글자·그림이 있어요`, d: `재단할 때 1~3mm까지 움직일 수 있어요. 끝에서 ${SAFE}mm 이상 안쪽으로 옮겨 주세요.`, at: { slot, pages: nums(edge) } });
   else out.push({ lv: "ok", t: `${L}가장자리에 위험한 글자가 안 보여요` });
-  if (!noEdgeInk && t.bleed >= 0 && t.bleed < 1 && !t.marks) {
+  if (!noEdgeInk && t.bleed >= 0 && t.bleed < 1) {
     const ink = s.pages.flatMap((p, i) => (p && p.edgeInk ? [i] : []));
     if (ink.length) out.push({ lv: "warn", t: `${L}배경이 끝까지 있는데 재단 여백이 없어요`, d: "잘린 끝에 얇은 흰 선이 보일 수 있어요. 배경을 사방 3mm씩 더 크게 만들어 주시면 깔끔해요.", at: { slot, pages: nums(ink) } });
   }
@@ -342,7 +364,8 @@ function blanks(s: Slot, ends: boolean): Issue[] {
   return b.length ? [{ lv: "info", t: `아무것도 없는 빈 쪽이 ${b.length}개 있어요`, d: "일부러 비운 쪽이면 괜찮아요.", at: { slot: "main", pages: nums(b) } }] : [];
 }
 const spreadHint = (s: Slot): Issue[] => {
-  const z = s.src.size(0);
+  const q = s.src.mark?.m || 0;
+  const z = { w: s.src.size(0).w - 2 * q, h: s.src.size(0).h - 2 * q };
   for (const n of ["A4", "A5", "B5", "B6"]) {
     const [a, b] = SIZES[n];
     for (const e of [0, 6]) if (Math.abs(z.w - 2 * a - e) < 3 && Math.abs(z.h - b - e) < 3 && s.src.n > 1)
@@ -351,14 +374,17 @@ const spreadHint = (s: Slot): Issue[] => {
   return [];
 };
 
-export type CoverPlan = { mode: "none" | "single" | "wrap"; bleed: number; spine: number; both: boolean };
+export type CoverPlan = { mode: "none" | "single" | "wrap"; /** 쪽 끝에서 완성선까지 */ bleed: number; /** 실제 재단 여백 */ cut: number; spine: number; both: boolean };
 /** 표지 파일이 낱장인지, 뒤표지·책등·앞표지가 이어진 한 장인지 */
 export function planCover(c: Src | null, W: number, H: number, coverSide: "one" | "both"): CoverPlan {
-  if (!c) return { mode: "none", bleed: 0, spine: 0, both: false };
-  const z = c.size(0);
-  const bleed = Math.max(0, Math.min(5, (z.h - H) / 2));
-  if (z.w > 2 * W - 3) return { mode: "wrap", bleed: bleed < 0.8 ? 0 : bleed, spine: Math.max(0, z.w - 2 * W - 2 * (bleed < 0.8 ? 0 : bleed)), both: coverSide === "both" && c.n > 1 };
-  return { mode: "single", bleed, spine: 0, both: coverSide === "both" && c.n >= 4 };
+  if (!c) return { mode: "none", bleed: 0, cut: 0, spine: 0, both: false };
+  const m = c.mark?.m || 0;
+  const z = { w: c.size(0).w - 2 * m, h: c.size(0).h - 2 * m };
+  const e = Math.max(0, Math.min(5, (z.h - H) / 2));
+  const b = e < 0.8 ? 0 : e;
+  const cut = c.mark ? c.mark.bleed : Math.round(b * 10) / 10;
+  if (z.w > 2 * W - 3) return { mode: "wrap", bleed: b + m, cut, spine: Math.max(0, z.w - 2 * W - 2 * b), both: coverSide === "both" && c.n > 1 };
+  return { mode: "single", bleed: e + m, cut, spine: 0, both: coverSide === "both" && c.n >= 4 };
 }
 
 export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot | null, plan: CoverPlan): Issue[] {
@@ -371,7 +397,7 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
   if (book) {
     const ss = Math.min(t.W, t.H);
     const ll = Math.max(t.W, t.H);
-    if (ss > 212 || ll > 299) out.push({ lv: "bad", t: `책으로 만들기엔 너무 커요 (${mmx(t.W, t.H)})`, d: "책은 A4(210×297mm)까지 만들 수 있어요." });
+    if (ss > 212 || ll > 299) out.push({ lv: "bad", t: `책으로 만들기엔 너무 커요 (${mmx(t.W, t.H)})`, d: "책은 A4(210×297mm)까지 만들 수 있어요. A4에 맞추면 여백이 생기는지, 잘리는지 바로 보여 드려요.", size: "A4" });
     else if (product === "spring" && t.name !== "A4") out.push({ lv: "warn", t: "스프링제본은 A4만 하고 있어요", d: "A4(210×297mm)로 만들어 주세요." });
     out.push(...spreadHint(main));
   }
@@ -413,13 +439,13 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
         else if (Math.abs(plan.spine - T) > Math.max(1.5, T * 0.25)) out.push({ lv: "warn", t: `표지 책등이 ${plan.spine.toFixed(1)}mm예요`, d: `내지 쪽수로 보면 약 ${T.toFixed(1)}mm예요(모조지 100g 기준). 차이가 크면 표지 그림이 앞이나 뒤로 밀려요.` });
         else out.push({ lv: "ok", t: `표지가 뒤 · 책등 ${plan.spine.toFixed(1)}mm · 앞으로 이어져 있어요` });
       } else {
-        if (z.w < t.W - 3) out.push({ lv: "bad", t: "표지 폭이 내지보다 좁아요", d: `표지 ${r0(z.w)}mm, 내지 ${r0(t.W)}mm예요.` });
+        if (z.w - 2 * (cover.src.mark?.m || 0) < t.W - 3) out.push({ lv: "bad", t: "표지 폭이 내지보다 좁아요", d: `표지 ${r0(z.w)}mm, 내지 ${r0(t.W)}mm예요.` });
         if (cover.src.n === 1) out.push({ lv: "info", t: "표지가 앞면 한 쪽이에요", d: "뒤표지와 책등은 앞표지와 비슷한 색으로 덮어 드려요." });
         else if (o.coverSide === "both" && cover.src.n < 4) out.push({ lv: "warn", t: `표지 양면은 4쪽이 필요해요 (지금 ${cover.src.n}쪽)`, d: "앞표지 · 앞표지 안쪽 · 뒤표지 안쪽 · 뒤표지 순서로 넣어 주세요." });
         else if (cover.src.n === 3) out.push({ lv: "warn", t: "표지 쪽수가 3쪽이에요", d: "단면은 앞·뒤 2쪽, 양면은 4쪽이에요. 지금은 1쪽을 앞, 마지막 쪽을 뒤로 보여 드려요." });
       }
       // 표지 가장자리는 이어진 한 장 전체로 봄
-      const ct: Trim = plan.mode === "wrap" ? { x: plan.bleed, y: plan.bleed, w: z.w - 2 * plan.bleed, h: z.h - 2 * plan.bleed, W: z.w, H: z.h, name: "표지", bleed: plan.bleed, k: 1, marks: false } : cover.trim;
+      const ct: Trim = plan.mode === "wrap" ? { x: plan.bleed, y: plan.bleed, w: z.w - 2 * plan.bleed, h: z.h - 2 * plan.bleed, W: z.w, H: z.h, name: "표지", bleed: plan.cut, k: 1, marks: !!cover.src.mark?.marks } : cover.trim;
       out.push(...common("cover", { ...cover, trim: ct }, "표지", false).filter((x) => !(plan.mode === "wrap" && /표지 크기/.test(x.t))));
     }
   }
@@ -447,6 +473,8 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
   }
   out.push(...common("main", main, product === "perfect" ? "내지" : "", product === "spring" && o.paper === "copy"));
   if (main.pages.every(Boolean) && book) out.push(...numbering(main), ...blanks(main, product === "perfect"));
+  // 너무 큰 파일은 한 번만 말함
+  if (out.some((x) => x.lv === "bad" && x.size)) for (let i = out.length - 1; i >= 0; i--) if (out[i].lv === "warn" && out[i].size) out.splice(i, 1);
   const rank = { bad: 0, warn: 1, info: 2, ok: 3 };
   return out.sort((a, b) => rank[a.lv] - rank[b.lv]);
 }

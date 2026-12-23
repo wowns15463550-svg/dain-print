@@ -1,5 +1,6 @@
 // 파일 검사 · 책 미리보기: 파일 읽기 (손님 기기 안에서만 열고 어디로도 보내지 않음)
 import { loadPdfjs } from "../filecheck";
+import { inkOutside, marksOf, trimBoxOf, type Rect } from "./marks";
 
 export const MM = 25.4 / 72; // pt → mm
 export type Src = {
@@ -13,6 +14,10 @@ export type Src = {
   draw(i: number, px: number): Promise<HTMLCanvasElement>;
   page?(i: number): Promise<any>;
   ops?: any;
+  /** 파일 안에 재단선이 있으면: m = 쪽 끝에서 완성선까지 mm, bleed = 그 밖으로 이어진 그림, marks = 재단 표시가 그려져 있음 */
+  mark?: { m: number; bleed: number; marks: boolean };
+  /** 완성 자리가 한쪽으로 치우친 파일을 가운데로 맞추며 잘라 낸 만큼 (mm) */
+  off?: { x: number; y: number };
   close(): void;
 };
 export class FileError extends Error {}
@@ -53,6 +58,38 @@ async function openPdf(file: File): Promise<Src> {
     const v = (await doc.getPage(i)).getViewport({ scale: 1 });
     sizes.push({ w: v.width * MM, h: v.height * MM });
   }
+  const full = sizes.map((z) => ({ ...z }));
+  const render = async (i: number, px: number) => {
+    const pg = await doc.getPage(i + 1);
+    const v1 = pg.getViewport({ scale: 1 });
+    const v = pg.getViewport({ scale: px / Math.max(v1.width, v1.height) });
+    const c = canvasOf(v.width, v.height);
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvasContext: g, viewport: v }).promise;
+    return c;
+  };
+  // 재단선이 들어 있는 파일이면 완성 자리를 찾아 둠
+  let mark: Src["mark"];
+  let cut: Rect | null = null; // 가운데로 맞춘 쪽 자리
+  try {
+    const pg = await doc.getPage(1);
+    const z = full[0];
+    let r = pg.rotate ? null : await trimBoxOf(file, pg.view);
+    const c = await render(0, 1800);
+    const drawn = marksOf(c, z.w, z.h);
+    if (!r) r = drawn;
+    if (r) {
+      const gap = [r.x, r.y, z.w - r.x - r.w, z.h - r.y - r.h];
+      const m = Math.max(0, Math.min(...gap));
+      const bleed = m <= 5.5 ? Math.round(m * 10) / 10 : inkOutside(c, z.w, r) ? 3 : 0;
+      mark = { m, bleed, marks: m > 5.5 && !!drawn };
+      if (Math.max(...gap) - m > 0.4) cut = { x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m };
+    }
+  } catch {}
+  const same = (i: number) => !!cut && Math.abs(full[i].w - full[0].w) < 1 && Math.abs(full[i].h - full[0].h) < 1;
+  if (cut) full.forEach((_, i) => same(i) && (sizes[i] = { w: cut!.w, h: cut!.h }));
   // 한 번에 하나씩만 그려서 휴대폰에서도 버티게
   let chain: Promise<any> = Promise.resolve();
   let closed = false;
@@ -62,19 +99,18 @@ async function openPdf(file: File): Promise<Src> {
     n,
     kind: "pdf",
     ops: lib.OPS,
+    mark,
+    off: cut ? { x: cut.x, y: cut.y } : undefined,
     size: (i) => sizes[i],
     page: (i) => doc.getPage(i + 1),
     draw(i, px) {
       const job = chain.then(async () => {
         if (closed) throw new Error("closed");
-        const pg = await doc.getPage(i + 1);
-        const v1 = pg.getViewport({ scale: 1 });
-        const v = pg.getViewport({ scale: px / Math.max(v1.width, v1.height) });
-        const c = canvasOf(v.width, v.height);
-        const g = c.getContext("2d")!;
-        g.fillStyle = "#fff";
-        g.fillRect(0, 0, c.width, c.height);
-        await pg.render({ canvasContext: g, viewport: v }).promise;
+        if (!same(i)) return render(i, px);
+        const all = await render(i, (px * Math.max(full[i].w, full[i].h)) / Math.max(cut!.w, cut!.h));
+        const k = all.width / full[i].w;
+        const c = canvasOf(cut!.w * k, cut!.h * k);
+        c.getContext("2d")!.drawImage(all, -cut!.x * k, -cut!.y * k);
         return c;
       });
       chain = job.catch(() => {});
@@ -136,7 +172,7 @@ export async function openFiles(files: File[]): Promise<Src> {
 
 // ── 예시 파일 (직접 그린 그림) ──
 export type SampleKind = "cover" | "inner" | "booklet" | "leaflet" | "poster";
-const HUES = ["#1E4BD2", "#E4572E", "#17A2A2", "#F0A202", "#8E44AD", "#2E8B57"];
+const HUES = ["#00AEEF", "#EC008C", "#02377C", "#F2B600", "#1E4BD2", "#EC008C"]; // 다인 로고 색
 export function openSample(kind: SampleKind): Src {
   const book = (i: number, n: number) => ({ w: 216, h: 303, p: i, n });
   const n = kind === "cover" ? 1 : kind === "inner" ? 40 : kind === "booklet" ? 16 : kind === "leaflet" ? 2 : 1;
@@ -146,66 +182,76 @@ export function openSample(kind: SampleKind): Src {
   const paint = (g: CanvasRenderingContext2D, i: number) => {
     const { w, h } = size(i);
     const F = (px: number, wt = 700) => (g.font = `${wt} ${px}px Pretendard, "Pretendard Variable", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`);
-    const hill = (x0: number, W: number, cs: string[]) => {
-      const s = g.createLinearGradient(0, 0, 0, h);
-      s.addColorStop(0, cs[0]);
-      s.addColorStop(1, cs[1]);
-      g.fillStyle = s;
-      g.fillRect(x0, 0, W, h);
-      g.fillStyle = cs[2];
-      g.beginPath();
-      g.arc(x0 + W * 0.66, h * 0.4, W * 0.17, 0, 7);
-      g.fill();
-      for (let k = 0; k < 3; k++) {
+    // 다인 로고의 네 조각(파랑 · 자홍 · 노랑 · 남색)을 크게 놓은 표지
+    const mark = (x: number, y: number, S: number) => {
+      const a = S * 0.4646;
+      const b = S * 0.5354;
+      const r = S * 0.33;
+      const cell = (c: string, X: number, Y: number, rr: number[]) => {
+        g.fillStyle = c;
         g.beginPath();
-        g.moveTo(x0, h);
-        for (let u = 0; u <= 1.001; u += 0.02) g.lineTo(x0 + u * W, h * (0.58 + k * 0.12) - h * 0.05 * Math.sin(u * (4 + k) + k * 2));
-        g.lineTo(x0 + W, h);
-        g.fillStyle = cs[3 + k];
+        const [tl, tr, br, bl] = rr;
+        g.moveTo(X + tl, Y);
+        g.arcTo(X + a, Y, X + a, Y + a, tr);
+        g.arcTo(X + a, Y + a, X, Y + a, br);
+        g.arcTo(X, Y + a, X, Y, bl);
+        g.arcTo(X, Y, X + a, Y, tl);
         g.fill();
-      }
+      };
+      cell("#00AEEF", x, y, [0, 0, 0, 0]);
+      cell("#FFF200", x, y + b, [0, 0, 0, 0]);
+      cell("#EC008C", x + b, y, [0, r, 0, 0]);
+      cell("#02377C", x + b, y + b, [0, 0, r, 0]);
     };
-    const PAL = ["#FF8A5B", "#FFD36E", "#FFF3D6", "#17A2A2", "#0E6C8C", "#123B6D"];
+    const NAVY = "#02377C";
     g.fillStyle = "#fff";
     g.fillRect(0, 0, w, h);
     g.textBaseline = "alphabetic";
     if (kind === "cover") {
-      g.fillStyle = "#123B6D";
-      g.fillRect(0, 0, w, h);
-      hill(213 + T, 213, PAL);
-      g.fillStyle = "#fff";
-      F(26, 900);
-      g.fillText("여름의 기록", 213 + T + 20, 50);
-      F(7, 500);
-      g.fillText("다인인쇄소 예시 책", 213 + T + 21, 64);
+      g.fillStyle = NAVY;
+      g.fillRect(0, 0, 213 + T, h);
+      const x = 213 + T;
+      mark(x + 26, 112, 158);
+      g.fillStyle = NAVY;
+      F(27, 900);
+      g.fillText("다인인쇄소", x + 25, 52);
       F(8, 600);
-      g.fillText("뒤표지", 24, 40);
+      g.fillText("종이가 책이 되기까지", x + 26, 68);
+      F(5.5, 700);
+      g.fillText("DAIN PRINT · 예시 책", x + 26, 286);
+      g.fillStyle = "#fff";
+      F(8, 700);
+      g.fillText("뒤표지", 27, 40);
       F(5, 400);
-      g.fillText("뒤표지 · 책등 · 앞표지가 한 장으로 이어진 표지예요.", 24, 52);
+      g.fillText("뒤표지 · 책등 · 앞표지가 한 장으로 이어진 표지예요.", 27, 52);
+      ["#00AEEF", "#EC008C", "#FFF200", "#ffffff"].forEach((c, k) => {
+        g.fillStyle = c;
+        g.fillRect(27 + k * 13, 268, 10, 10);
+      });
       return;
     }
     if (kind === "poster") {
-      hill(0, w, PAL);
-      g.fillStyle = "#fff";
-      F(64, 900);
-      g.fillText("여름 전시", 34, 110);
+      mark(50, 210, 320);
+      g.fillStyle = NAVY;
+      F(58, 900);
+      g.fillText("다인 인쇄전", 48, 112);
       F(15, 600);
-      g.fillText("2027. 7. 1 — 8. 31", 36, 140);
+      g.fillText("서울 충무로 · 예시 포스터", 50, 142);
       F(9, 500);
       g.fillText("이 글자는 끝에 너무 붙어 있어요", 1.2, 592);
       return;
     }
     if (kind === "leaflet") {
-      const cs = i === 0 ? ["#EAF1FF", "#ffffff", "#1E4BD2"] : ["#ffffff", "#FFF6E5", "#ffffff"];
+      const cs = i === 0 ? ["#E9F6FD", "#ffffff", "#02377C"] : ["#ffffff", "#FFFBD6", "#ffffff"];
       const xs = [0, 101, 202, 303]; // 일부러 똑같이 나눈 예시 (실제는 97·100·100)
       const tt = i === 0 ? ["안쪽으로 접히는 면", "뒤표지", "앞표지"] : ["안쪽 1", "안쪽 2", "안쪽 3"];
       cs.forEach((c, k) => {
         g.fillStyle = c;
         g.fillRect(xs[k], 0, xs[k + 1] - xs[k], h);
-        g.fillStyle = c === "#1E4BD2" ? "#fff" : "#0D1526";
+        g.fillStyle = c === NAVY ? "#fff" : "#0D1526";
         F(9, 800);
         g.fillText(tt[k], xs[k] + 14, 40);
-        g.fillStyle = c === "#1E4BD2" ? "rgba(255,255,255,.75)" : "#6E7684";
+        g.fillStyle = c === NAVY ? "rgba(255,255,255,.75)" : "#6E7684";
         F(4.6, 400);
         for (let r = 0; r < 9; r++) g.fillText("인쇄와 제본을 한 번에 살펴보는 예시 글", xs[k] + 14, 58 + r * 9);
         g.fillStyle = HUES[(k + i * 3) % 6];
@@ -215,10 +261,16 @@ export function openSample(kind: SampleKind): Src {
     }
     // 책 속지 · 소책자
     if (kind === "booklet" && (i === 0 || i === n - 1)) {
-      hill(0, w, i ? ["#123B6D", "#0E6C8C", "#17A2A2", "#0E6C8C", "#123B6D", "#0B2748"] : PAL);
-      g.fillStyle = "#fff";
-      F(i ? 8 : 28, 900);
-      g.fillText(i ? "감사합니다" : "다인 매거진", 22, i ? 40 : 56);
+      g.fillStyle = i ? NAVY : "#FFF200";
+      g.fillRect(0, 0, w, h);
+      if (!i) {
+        g.fillStyle = "#fff";
+        g.fillRect(0, 96, w, h - 96);
+        mark(29, 118, 158);
+      }
+      g.fillStyle = i ? "#fff" : NAVY;
+      F(i ? 9 : 27, 900);
+      g.fillText(i ? "감사합니다" : "다인 매거진", 28, i ? 42 : 62);
       return;
     }
     const hue = HUES[i % 6];

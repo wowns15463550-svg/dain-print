@@ -14,7 +14,7 @@ const PRODUCTS: { id: Product; name: string; sub: string; slug: string; sizes: s
   { id: "sheet", name: "포스터 · 전단 · 명함", sub: "재단선 확인", slug: "poster", sizes: ["B2", "A2", "B3", "A3", "A4", "A5", "B4", "B5", "B6", "A6", "명함"] },
 ];
 const FOLDS = ["3단 접지", "반접지", "3단 병풍", "4단 병풍"];
-const DEF: Opts = { size: "auto", side: "both", coverSide: "one", paper: "copy", fold: "3단 접지", joined: false };
+const DEF: Opts = { size: "auto", side: "both", coverSide: "one", paper: "copy", fold: "3단 접지", joined: false, fit: "in" };
 type SlotId = "cover" | "main";
 type Ref = { slot: SlotId; page: number } | null;
 
@@ -101,7 +101,7 @@ function blankFace(key: string, o: FaceOpt, color = "#ffffff"): Face {
 }
 
 type Built = { model: Model; f: Ref[]; b: Ref[]; wrap: boolean };
-async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Trim, cover: Src | null): Promise<Built> {
+async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Trim, cover: Src | null, ct: Trim | null): Promise<Built> {
   const W = mt.W;
   const H = mt.H;
   const cropM: Box = { x: mt.x, y: mt.y, w: mt.w, h: mt.h };
@@ -190,6 +190,7 @@ async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Tri
       const cz = s.size(0);
       const crop: Box = cover ? { x: Math.max(0, (cz.w - W) / 2), y: Math.max(0, (cz.h - H) / 2), w: Math.min(cz.w, W), h: Math.min(cz.h, H) } : cropM;
       if (cover && (cz.w < W * 0.9 || cz.h < H * 0.9 || s.kind === "img")) Object.assign(crop, { x: 0, y: 0, w: cz.w, h: cz.h });
+      if (cover && ct && ct.name && ct.W === W && ct.H === H) Object.assign(crop, { x: ct.x, y: ct.y, w: ct.w, h: ct.h });
       const id: SlotId = cover ? "cover" : "main";
       cf = face(s, 0, crop, fo);
       rf = { slot: id, page: 0 };
@@ -237,11 +238,16 @@ function Flat({ src, i, trim, info, folds, spine, wrap, title }: { src: Src; i: 
   const s = SAFE / t.k;
   const bad = info ? dangers(info, t) : [];
   const u = Math.max(z.w, z.h) / 100; // 글씨 · 선 굵기 기준
-  const cut = t.bleed >= 0.5;
+  const cut = t.x > 0.4 || t.y > 0.4;
+  // 여백을 두고 맞추면 완성 자리가 파일보다 큼
+  const ox = Math.max(0, -t.x);
+  const oy = Math.max(0, -t.y);
+  const vw = z.w + 2 * ox;
+  const vh = z.h + 2 * oy;
   return (
-    <figure className="pv-flat" style={{ aspectRatio: `${z.w} / ${z.h}`, ["--ar" as any]: z.w / z.h }}>
-      <div ref={box} className="pv-flat-c" />
-      <svg viewBox={`0 0 ${z.w} ${z.h}`} aria-hidden="true">
+    <figure className="pv-flat" style={{ aspectRatio: `${vw} / ${vh}`, ["--ar" as any]: vw / vh }}>
+      <div ref={box} className="pv-flat-c" style={ox || oy ? { inset: `${(oy / vh) * 100}% ${(ox / vw) * 100}%`, width: "auto", height: "auto" } : undefined} />
+      <svg viewBox={`${-ox} ${-oy} ${vw} ${vh}`} aria-hidden="true">
         {cut && <path className="out" fillRule="evenodd" d={`M0 0H${z.w}V${z.h}H0ZM${t.x} ${t.y}V${t.y + t.h}H${t.x + t.w}V${t.y}Z`} />}
         <path className="risk" fillRule="evenodd" d={`M${t.x} ${t.y}H${t.x + t.w}V${t.y + t.h}H${t.x}ZM${t.x + s} ${t.y + s}V${t.y + t.h - s}H${t.x + t.w - s}V${t.y + s}Z`} />
         <rect className="cut" x={t.x} y={t.y} width={t.w} height={t.h} strokeWidth={u * 0.22} />
@@ -362,6 +368,7 @@ function PreviewView() {
       put(k, s);
       if (k === "cover" && s.n === 4) set({ coverSide: "both" });
       if (k === "cover") set({ joined: false });
+      if (k === "main") set({ fit: "in" });
     } catch (e) {
       setErr((v) => ({ ...v, [k]: e instanceof FileError ? e.message : "파일을 열지 못했어요. 다른 파일로 해 보시거나 카톡으로 보내 주세요." }));
     }
@@ -391,15 +398,15 @@ function PreviewView() {
   const trim = useMemo(() => {
     if (!main) return null;
     const z = main.size(0);
-    return trimOf(z.w, z.h, o.size, main.kind === "img", P.sizes.includes("A5") ? P.sizes : ["A4", "A5", "B5", "B6"]);
-  }, [main, o.size, product]);
+    return trimOf(z.w, z.h, o.size, main.kind === "img", P.sizes.includes("A5") ? P.sizes : ["A4", "A5", "B5", "B6"], main.mark, o.fit);
+  }, [main, o.size, o.fit, product]);
   const plan = useMemo(() => planCover(cover, trim?.W || 210, trim?.H || 297, o.coverSide), [cover, trim, o.coverSide]);
   const coverTrim = useMemo<Trim | null>(() => {
     if (!cover) return null;
     const z = cover.size(0);
-    if (plan.mode === "wrap") return { x: plan.bleed, y: plan.bleed, w: z.w - 2 * plan.bleed, h: z.h - 2 * plan.bleed, W: z.w, H: z.h, name: "표지", bleed: plan.bleed, k: 1, marks: false };
-    return trimOf(z.w, z.h, trim?.name || "auto", cover.kind === "img", ["A4", "A5", "B5", "B6"]);
-  }, [cover, plan, trim]);
+    if (plan.mode === "wrap") return { x: plan.bleed, y: plan.bleed, w: z.w - 2 * plan.bleed, h: z.h - 2 * plan.bleed, W: z.w, H: z.h, name: "표지", bleed: plan.cut, k: 1, marks: !!cover.mark?.marks };
+    return trimOf(z.w, z.h, trim?.name || "auto", cover.kind === "img", ["A4", "A5", "B5", "B6"], cover.mark, o.fit);
+  }, [cover, plan, trim, o.fit]);
 
   // 쪽마다 살펴보기 (한 쪽씩, 화면이 멈추지 않게)
   const run = useCallback((k: SlotId, s: Src | null, t: Trim | null, lines: boolean) => {
@@ -441,11 +448,11 @@ function PreviewView() {
       return;
     }
     let on = true;
-    build(product, o, top, main, trim, cover).then((x) => on && setBuilt(x)).catch(() => {});
+    build(product, o, top, main, trim, cover, coverTrim).then((x) => on && setBuilt(x)).catch(() => {});
     return () => {
       on = false;
     };
-  }, [main, cover, trim, product, o.side, o.coverSide, o.paper, o.fold, o.joined, top]);
+  }, [main, cover, trim, coverTrim, product, o.side, o.coverSide, o.paper, o.fold, o.joined, top]);
   const lastMain = useRef("");
   useEffect(() => {
     if (!built) {
@@ -585,7 +592,7 @@ function PreviewView() {
                 {sizeOpts.length > 0 && (
                   <label className="pv-opt pv-size">
                     <span>완성 크기</span>
-                    <select value={o.size} onChange={(e) => set({ size: e.target.value })}>
+                    <select value={o.size} onChange={(e) => set({ size: e.target.value, fit: "in" })}>
                       <option value="auto">파일 크기대로{trim?.name && o.size === "auto" ? ` (${trim.name})` : ""}</option>
                       {sizeOpts.map((s) => (
                         <option key={s} value={s}>
@@ -595,6 +602,7 @@ function PreviewView() {
                     </select>
                   </label>
                 )}
+                {trim?.fit && <Seg label="비율이 달라요. 어떻게 맞출까요?" v={o.fit} opts={[["in", "여백 두고 다 보이게"], ["fill", "꽉 채우기 (잘림)"]]} on={(v) => set({ fit: v })} />}
               </div>
             </div>
 
@@ -648,6 +656,7 @@ function PreviewView() {
                   </button>
                 </div>
               )}
+              {main && mode === "3d" && !busy3 && <img className="pv-logo" src="/assets/logo-dain.svg" alt="" />}
               {main && mode === "3d" && (
                 <div className="pv-tools">
                   <button type="button" onClick={() => view.current?.zoom(0.78)} aria-label="크게">＋</button>
@@ -677,7 +686,7 @@ function PreviewView() {
                       <button type="button" onClick={() => setCur(Math.min(main.n - 1, cur + 1))} disabled={cur >= main.n - 1} aria-label="다음 쪽">›</button>
                     </>
                   ) : (
-                    <Legend fold={product === "leaflet"} bleed={!!trim && trim.bleed >= 0.5} hole={false} />
+                    <Legend fold={product === "leaflet"} bleed={!!trim && (trim.x > 0.4 || trim.y > 0.4)} hole={false} />
                   )
                 ) : (
                   <>
@@ -694,7 +703,7 @@ function PreviewView() {
             )}
             {main && mode === "flat" && (isBook || (product === "sheet" && main.n > 1)) && (
               <div className="pv-bar pv-leg">
-                <Legend fold={!!built?.wrap && (cur === 0 || cur === total)} bleed={!!trim && trim.bleed >= 0.5} hole={product === "spring" && !top} />
+                <Legend fold={!!built?.wrap && (cur === 0 || cur === total)} bleed={!!trim && (trim.x > 0.4 || trim.y > 0.4)} hole={product === "spring" && !top} />
               </div>
             )}
 
@@ -725,6 +734,11 @@ function PreviewView() {
                         <b>{x.t}</b>
                         {x.d && <p>{x.d}</p>}
                         {x.at && <Pages at={x.at} go={jump} />}
+                        {x.size && (
+                          <div className="pv-pages">
+                            <button type="button" onClick={() => set({ size: x.size! })}>{x.size}에 맞춰 보기</button>
+                          </div>
+                        )}
                       </li>
                     ))}
                   </ul>

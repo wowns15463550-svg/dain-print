@@ -138,3 +138,9 @@
 .dc-launch .dc-l-tx{display:none}
 .dc-launch{padding:6px!important;transform:scale(.82);transform-origin:right bottom}
 .pv-res{padding-bottom:72px}
+
+/* 다인 색: 위쪽 CMYK 띠 + 로고 */
+.pv-stage::before{content:"";position:absolute;inset:0 0 auto;height:4px;z-index:2;background:linear-gradient(90deg,#00AEEF 0 25%,#EC008C 25% 50%,#FFF200 50% 75%,#02377C 75%)}
+.dn .pv-stage .pv-logo{position:absolute;left:18px;bottom:18px;height:24px;width:auto;max-width:none;opacity:.9;z-index:2;pointer-events:none}
+.pv-busy{bottom:54px}
+@media (max-width:640px){.dn .pv-stage .pv-logo{height:18px;left:auto;right:14px;top:24px;bottom:auto}.pv-busy{bottom:92px}}
