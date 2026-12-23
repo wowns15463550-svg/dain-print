@@ -268,7 +268,6 @@ export default function MiniView() {
 
   return (
     <>
-      <Intake onFiles={(f) => (setPvFiles(f), setPv(true))} />
       <section className="sp-hero od-hero mi-hero">
         <div className="wrap">
           <div className="sp-hero-copy">
@@ -283,6 +282,7 @@ export default function MiniView() {
               <strong>당일 포폴 1~4권</strong>
             </h1>
             <p className="sp-lead">포트폴리오 · 졸업작품처럼 무선 · 중철 · 스프링 책을 1권부터 4권까지만 급하게 만들고 싶은 분을 위한 당일 인쇄 코너예요. 고르면 금액이 바로 계산되고 카톡 주문 글이 만들어집니다.</p>
+            <Intake onFiles={(f) => (setPvFiles(f), setPv(true))} />
           </div>
         </div>
       </section>

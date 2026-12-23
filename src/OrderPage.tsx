@@ -823,7 +823,6 @@ export default function OrderView() {
 
   return (
     <>
-      <Intake onFiles={(f) => (setPvFiles(f), setPv(items[0].key))} />
       <section className="sp-hero od-hero">
         <div className="wrap od-hero-grid">
           <div className="sp-hero-copy">
@@ -858,6 +857,7 @@ export default function OrderView() {
                 </span>
               </li>
             </ol>
+            <Intake onFiles={(f) => (setPvFiles(f), setPv(items[0].key))} />
           </div>
           <div className="od-hero-img">
             <video
