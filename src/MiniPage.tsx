@@ -1,11 +1,12 @@
 // 포폴 극소량 (/portfolio/) — 1~4권 책 만드는 분들을 위한 정액 주문 코너. 사장님이 정한 가격을 그대로 보여줌.
-import PvModal from "./PvModal";
+import type { CheckResult } from "./PreviewPage";
+import PvModal, { PvCard, showPvc } from "./PvModal";
 import { perfectPaused, PF_NOTE } from "./pause";
 import { sendOrder } from "./order-hook";
 import { AddrInput, fmtPhone, phoneOk } from "./AddrInput";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Ico } from "./App";
+import { Arrow, Ico } from "./App";
 import { Shell } from "./ServicePage";
 import { PICS, PIC_LABEL, RECV_IMG, PicRow, artOf, PasteDone, workDayKST } from "./OrderPage";
 import { FileGuide, CommonGuide } from "./FileGuide";
@@ -184,6 +185,7 @@ function PaperSelect({ base, others, value, onPick }: { base: string; others: st
 
 export default function MiniView() {
   const [pv, setPv] = useState(false);
+  const [doneF, setDoneF] = useState<{ name: string; pic?: string }>({ name: "" });
   const [check, setCheck] = useState<string[] | null>(null);
   const [kind, setKind] = useState<Kind>("perfect");
   const [size, setSize] = useState("A5");
@@ -225,6 +227,7 @@ export default function MiniView() {
   const others = otherPapers(v);
 
   const pickKind = (k: Kind) => {
+    if (k !== kind) setCheck(null); // 품목이 바뀌면 검사도 다시
     setKind(k);
     setFull(false);
     setPaper(defPaper(k));
@@ -247,6 +250,28 @@ export default function MiniView() {
     const x = Math.max(0, Math.min(maxOf(kind), n || 0));
     setPages(x);
     if (kind === "saddle" && x > SADDLE_PAPER_LIMIT && paper !== BASE_PAPER && !SADDLE_LONG.includes(paper)) setPaper(BASE_PAPER);
+  };
+
+  // 파일 검사 결과로 제본·크기·쪽수·면·색 채우기
+  const fromCheck = (r: CheckResult) => {
+    const k = KINDS.find((x) => x.id === r.product)?.id ?? kind;
+    if (k !== kind) pickKind(k);
+    const notes = [...r.notes];
+    if (k !== "spring" && SIZES.includes(r.size)) setSize(r.size);
+    else if (k !== "spring") notes.push(`파일 크기 ${r.w}×${r.h}mm`);
+    const sd = r.side === "one" ? "단면" : "양면";
+    setSide(sd);
+    setColor(r.gray ? "흑백" : "칼라");
+    if (k === "perfect") setCover(r.coverSide === "both" ? "양면" : "단면");
+    const mx = maxOf(k, sd);
+    const n = k === "saddle" ? Math.max(8, Math.ceil(r.pages / 4) * 4) : r.pages;
+    if (n > mx) notes.push(`파일이 ${r.pages}쪽이에요 (이 코너는 ${mx}쪽까지)`);
+    setPages(Math.min(n, mx));
+    if (k === "saddle" && n > SADDLE_PAPER_LIMIT && paper !== BASE_PAPER && !SADDLE_LONG.includes(paper)) setPaper(BASE_PAPER);
+    setCheck(notes);
+    setDoneF({ name: r.name, pic: r.pic });
+    setPv(false);
+    showPvc();
   };
 
   const text = useMemo(() => {
@@ -330,6 +355,10 @@ export default function MiniView() {
               <strong>당일 포폴 1~4권</strong>
             </h1>
             <p className="sp-lead">포트폴리오 · 졸업작품처럼 무선 · 중철 · 스프링 책을 1권부터 4권까지만 급하게 만들고 싶은 분을 위한 당일 인쇄 코너예요. 고르면 금액이 바로 계산되고 카톡 주문 글이 만들어집니다.</p>
+            <button type="button" className="od-first" onClick={() => setPv(true)}>
+              <b>파일이 있으면 먼저 넣어 보세요</b>
+              <span>완성된 모습 미리보기<Arrow /></span>
+            </button>
           </div>
         </div>
       </section>
@@ -360,6 +389,7 @@ export default function MiniView() {
                 <PicRow label="제본" value={kind} onPick={(k) => pickKind(k as Kind)} items={KINDS.map((k) => ({ key: k.id, label: k.name, sub: pfOn && k.id === "perfect" ? "점검 중" : k.sub, art: PICS["p:" + k.id], off: pfOn && k.id === "perfect" }))} />
                 {pfOn && <p className="od-warn od-warn-box">{PF_NOTE} 스프링 · 중철은 그대로 주문하실 수 있어요.</p>}
               </div>
+              <PvCard item={kind} fill done={check ? { name: doneF.name, pic: doneF.pic, notes: check } : undefined} onOpen={() => setPv(true)} />
               {kind !== "spring" && (
                 <p className="od-note">
                   {kind === "perfect" ? "무선은 표지 파일과 내지 파일을 따로 주세요. 표지는 단면이 기본이고, 내지 1쪽은 표지를 넘겼을 때 오른쪽부터 시작해요." : "중철은 1쪽부터 쭉 순서대로, PDF 하나로 주세요."}
@@ -576,11 +606,13 @@ export default function MiniView() {
               <pre className="od-text" onCopy={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>{text}</pre>
               {missing && <p className="od-warn od-warn-box">{!name.trim() ? "성함을 적어 주세요." : phoneBad ? "연락처는 010으로 시작하는 휴대폰 번호 11자리를 적어 주세요. (예: 010-1234-5678)" : "연락처를 적어 주세요. (010으로 시작하는 11자리)"}</p>}
               {!missing && noAddr && <p className="od-warn od-warn-box">{recv.startsWith("택배") ? "택배" : "퀵"}는 받으실 주소가 필요해요. 위에서 '주소 찾기'로 주소를 골라 주세요.</p>}
-              <button type="button" className="od-pv" onClick={() => setPv(true)}>
-                <b>{check ? "파일 검사를 마쳤어요 · 다시 검사하기" : "보내기 전에 파일을 검사해 보세요"}</b>
-                <span>{check ? (check.length ? `확인할 곳 ${check.length}가지가 주문 글에 들어갔어요` : "이상 없음") : "완성된 책처럼 넘겨 보고, 잘리는 글자와 쪽수를 확인할 수 있어요."}</span>
-              </button>
-              {pv && <PvModal item={kind} onClose={() => setPv(false)} onDone={(r) => (setCheck(r.notes), setPv(false))} />}
+              {!check && (
+                <button type="button" className="od-pv" onClick={() => setPv(true)}>
+                  <b>아직 파일을 검사하지 않았어요</b>
+                  <span>눌러서 완성된 모습을 먼저 확인해 보세요. 안 하셔도 주문은 됩니다.</span>
+                </button>
+              )}
+              {pv && <PvModal item={kind} onClose={() => setPv(false)} onDone={fromCheck} />}
               <div className="od-send">
                 <button type="button" className="btn btn-kakao" disabled={bad || needInfo} onClick={() => setAsk(true)}>
                   <Ico k="talk" /> {copied === "kakao" ? "복사됨 · 채팅창에 붙여넣기" : "카톡으로 보내기"}

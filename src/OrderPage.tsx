@@ -1,5 +1,5 @@
 // 주문서 도우미 (/order/) — 손님이 사양을 고르면 주문 글이 자동으로 완성됩니다. 가격은 보여주지 않습니다.
-import PvModal from "./PvModal";
+import PvModal, { PvCard, showPvc } from "./PvModal";
 import type { CheckResult } from "./PreviewPage";
 import { HOLIDAYS, isOffDay } from "./holidays";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
@@ -14,7 +14,7 @@ import { priceOf, won } from "./order-price";
 import { CONTACT, PAPER_GUIDE, FOLD_NOTE, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 import { DIRECT, SIDE_BIND, TOP_BIND, PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, CUT_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
 
-type Item = { check?: string[];  key: number; pid: string; vals: Vals };
+type Item = { check?: string[]; file?: string; pic?: string;  key: number; pid: string; vals: Vals };
 
 const prod = (id: string) => PRODUCTS.find((p) => p.id === id) ?? PRODUCTS[0];
 const defaults = (p: Product): Vals => settle(p, Object.fromEntries(p.fields.map((f) => [f.k, f.def])));
@@ -574,6 +574,7 @@ export function OrderRoot() {
 }
 
 // 파일 검사(/preview/) 결과 → 주문서 값
+const FILL: Record<string, boolean> = { perfect: true, spring: true, saddle: true }; // 쪽수까지 채워 주는 품목
 const PV_BACK: Record<string, string> = { perfect: "perfect", spring: "spring", saddle: "saddle", leaflet: "sheet" };
 function fromCheck(it: Item, r: CheckResult): Item {
   const p = prod(it.pid);
@@ -612,7 +613,7 @@ function fromCheck(it: Item, r: CheckResult): Item {
     pick("side", r.pages > 1 ? "양면" : "단면");
     if (!pick("fold", r.fold) && pick("fold", FOLD_OTHER)) v.fold_txt = r.fold;
   }
-  return { ...it, vals: v, check: r.notes };
+  return { ...it, vals: v, check: r.notes, file: r.name, pic: r.pic };
 }
 
 export default function OrderView() {
@@ -630,8 +631,7 @@ export default function OrderView() {
   const [copied, setCopied] = useState("");
   const [ask, setAsk] = useState<"" | "kakao">("");
   const [paste, setPaste] = useState(false);
-  const [pv, setPv] = useState(false);
-  const [checked, setChecked] = useState("");
+  const [pv, setPv] = useState(0); // 파일 검사 창을 연 품목의 key (0 = 닫힘)
   useEffect(() => {
     if (!ask) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && setAsk("");
@@ -660,7 +660,6 @@ export default function OrderView() {
         sessionStorage.removeItem("dain-check");
         if (r) {
           it = fromCheck(newItem(PV_BACK[r.product] || p?.id), r);
-          setChecked(r.name);
         }
       } catch {}
     }
@@ -824,6 +823,10 @@ export default function OrderView() {
                 </span>
               </li>
             </ol>
+            <button type="button" className="od-first" onClick={() => setPv(items[0].key)}>
+              <b>파일이 있으면 먼저 넣어 보세요</b>
+              <span>완성된 모습 미리보기<Arrow /></span>
+            </button>
           </div>
           <div className="od-hero-img">
             <video
@@ -966,6 +969,7 @@ export default function OrderView() {
                       items={PRODUCTS.map((pp) => ({ key: pp.id, label: PROD_LABEL[pp.id] ?? pp.name, sub: pfOn && pp.id === "perfect" ? "점검 중" : PROD_SUB[pp.id], art: PICS["p:" + pp.id], off: pfOn && pp.id === "perfect" }))}
                     />
                   </div>
+                  <PvCard item={PV_ITEM[it.pid] || "sheet"} fill={!!FILL[it.pid]} done={it.check && { name: it.file || "", pic: it.pic, notes: it.check }} onOpen={() => setPv(it.key)} />
                   {p.note && <p className="od-note">{p.note}</p>}
                   {pfOn && it.pid === "perfect" && (
                     <p className="od-warn od-warn-box">{PF_NOTE} 다른 품목은 그대로 주문하실 수 있어요.</p>
@@ -1115,14 +1119,16 @@ export default function OrderView() {
               {pfBad && <p className="od-warn od-warn-box">무선제본은 지금 주문을 받지 않아요. 다른 품목으로 바꿔 주세요.</p>}
               {items.some((it) => FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 5) && <p className="od-warn od-warn-box">4권 이하는 <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.</p>}
               {items.some((it) => it.pid === "single" && (Number(it.vals.qty) || 0) < 50) && <p className="od-warn od-warn-box">낱장 인쇄는 50장부터 주문하실 수 있어요.</p>}
-              <button type="button" className="od-pv" onClick={() => setPv(true)}>
-                <b>{checked ? "파일 검사를 마쳤어요 · 다시 검사하기" : "보내기 전에 파일을 검사해 보세요"}</b>
-                <span>{checked ? `${checked} · ${items[0]?.check?.length ? `확인할 곳 ${items[0].check.length}가지가 주문 글에 들어갔어요` : "이상 없음"}` : "완성된 책처럼 넘겨 보고, 크기와 쪽수도 자동으로 채워 드려요."}</span>
-              </button>
-              {pv && <PvModal item={PV_ITEM[items[0]?.pid] || "perfect"} onClose={() => setPv(false)} onDone={(r) => {
-                setItems((xs) => xs.map((x, i) => (i === 0 ? fromCheck(PV_BACK[r.product] && PV_BACK[r.product] !== x.pid ? { ...newItem(PV_BACK[r.product]), key: x.key } : x, r) : x)));
-                setChecked(r.name);
-                setPv(false);
+              {items.some((it) => !it.check) && (
+                <button type="button" className="od-pv" onClick={() => setPv(items.find((it) => !it.check)!.key)}>
+                  <b>아직 파일을 검사하지 않았어요</b>
+                  <span>눌러서 완성된 모습을 먼저 확인해 보세요. 안 하셔도 주문은 됩니다.</span>
+                </button>
+              )}
+              {pv > 0 && <PvModal item={PV_ITEM[items.find((x) => x.key === pv)?.pid || ""] || "perfect"} onClose={() => setPv(0)} onDone={(r) => {
+                setItems((xs) => xs.map((x) => (x.key === pv ? fromCheck(PV_BACK[r.product] && PV_BACK[r.product] !== x.pid ? { ...newItem(PV_BACK[r.product]), key: x.key } : x, r) : x)));
+                setPv(0);
+                showPvc();
               }} />}
               <div className="od-send">
                 <button

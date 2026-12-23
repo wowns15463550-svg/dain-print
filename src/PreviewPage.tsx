@@ -360,7 +360,7 @@ const DESKS: [string, string][] = [["wood", "나무 책상"], ["mat", "작업대
 const deskUrl = (k: string) => (k === "none" ? "" : `/assets/pv-desk-${k}.webp`);
 
 /** 검사 결과를 주문서로 넘길 때 쓰는 값 (주문서 OrderPage applyCheck와 짝) */
-export type CheckResult = { product: Product; size: string; w: number; h: number; pages: number; side: "both" | "one"; coverSide: "one" | "both"; top: boolean; full: boolean; inner: string; coat: boolean; fold: string; gray: boolean; name: string; notes: string[] };
+export type CheckResult = { product: Product; size: string; w: number; h: number; pages: number; side: "both" | "one"; coverSide: "one" | "both"; top: boolean; full: boolean; inner: string; coat: boolean; fold: string; gray: boolean; name: string; notes: string[]; pic?: string };
 
 function PreviewView() {
   const [product, setProduct] = useState<Product>("perfect");
@@ -627,13 +627,29 @@ function PreviewView() {
     };
   }, [big]);
   // 검사 결과를 주문서로
-  const toOrder = () => {
+  // 주문서에 보여 줄 작은 사진 (손님 기기 안에서만 씀)
+  const thumb = async () => {
+    try {
+      const b = await Promise.race([view.current?.shot(), new Promise<null>((ok) => setTimeout(() => ok(null), 2500))]);
+      if (!b) return undefined;
+      const im = await createImageBitmap(b);
+      const c = document.createElement("canvas");
+      c.width = 640;
+      const ih = im.height * 0.94; // 아래 글자(워터마크)는 빼고
+      c.height = Math.round((ih / im.width) * 640);
+      c.getContext("2d")!.drawImage(im, 0, 0, im.width, ih, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.82);
+    } catch {
+      return undefined;
+    }
+  };
+  const toOrder = async () => {
     if (!main || !trim) return;
     const notes = issues.filter((x) => x.lv === "bad" || x.lv === "warn").map((x) => {
       const p = x.at?.pages || [];
       return x.t.replace(/ \(지금.*\)$/, "") + (p.length ? ` (${x.at!.slot === "cover" ? "표지 " : ""}${p.slice(0, 5).join("·")}${p.length > 5 ? ` 외 ${p.length - 5}` : ""}쪽)` : "");
     });
-    const r: CheckResult = { product, size: trim.name, w: Math.round(trim.W), h: Math.round(trim.H), pages: main.n, side: o.side, coverSide: o.coverSide, top: topE, full: o.paper === "mojo", inner: o.inner, coat: o.coat, fold: o.fold, gray: tone === "gray", name: main.name, notes };
+    const r: CheckResult = { product, size: trim.name, w: Math.round(trim.W), h: Math.round(trim.H), pages: main.n, side: o.side, coverSide: o.coverSide, top: topE, full: o.paper === "mojo", inner: o.inner, coat: o.coat, fold: o.fold, gray: tone === "gray", name: main.name, notes, pic: await thumb() };
     if (embed) return parent.postMessage({ dainCheck: r }, location.origin);
     try {
       sessionStorage.setItem("dain-check", JSON.stringify(r));
