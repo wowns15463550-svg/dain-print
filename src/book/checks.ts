@@ -4,6 +4,7 @@ import type { Order } from "./impose";
 import { shift } from "./print";
 import { MM, type Src } from "./source";
 
+import type { Leaf } from "./leaf";
 export type Product = "perfect" | "spring" | "saddle" | "leaflet" | "sheet";
 export type Box = { x: number; y: number; w: number; h: number }; // 파일 쪽 기준 mm
 export type PageInfo = {
@@ -23,7 +24,7 @@ export type PageInfo = {
   vlines: number[]; // 위아래로 길게 색이 바뀌는 자리 (mm)
 };
 /** 파일 한 쪽에서 실제 남는 자리. k = 파일을 몇 배로 키워(줄여) 인쇄하는지 */
-export type Trim = { x: number; y: number; w: number; h: number; W: number; H: number; name: string; bleed: number; k: number; marks: boolean; /** 비율이 달라서 맞춘 방법: in = 다 보이게(여백), fill = 꽉 채움(잘림) */ fit?: Fit; /** 끝에서 이만큼은 위험 (기본 3mm) */ safe?: number };
+export type Trim = { x: number; y: number; w: number; h: number; W: number; H: number; name: string; bleed: number; k: number; marks: boolean; /** 비율이 달라서 맞춘 방법: in = 다 보이게(여백), fill = 꽉 채움(잘림) */ fit?: Fit; /** 끝에서 이만큼은 위험 (기본 3mm) */ safe?: number; /** 왼쪽 · 오른쪽이 잘리지 않고 접히는 변 */ open?: [boolean, boolean] };
 export type Fit = "in" | "fill";
 
 export const SIZES: Record<string, [number, number]> = {
@@ -359,7 +360,7 @@ export function dangers(p: PageInfo, t: Trim): Box[] {
   const x0 = t.x, y0 = t.y, x1 = t.x + t.w, y1 = t.y + t.h;
   const hit = (b: Box) => {
     if (b.x > x1 || b.y > y1 || b.x + b.w < x0 || b.y + b.h < y0) return false; // 어차피 잘려 나가는 바깥
-    return b.x < x0 + s - eps || b.y < y0 + s - eps || b.x + b.w > x1 - s + eps || b.y + b.h > y1 - s + eps;
+    return (!t.open?.[0] && b.x < x0 + s - eps) || b.y < y0 + s - eps || (!t.open?.[1] && b.x + b.w > x1 - s + eps) || b.y + b.h > y1 - s + eps;
   };
   return merge([...p.text.filter(hit), ...p.blobs.filter(hit)], 1.5);
 }
@@ -417,7 +418,7 @@ const r0 = (n: number) => String(Math.round(n));
 const mmx = (w: number, h: number) => `${r0(w)}×${r0(h)}mm`;
 export const PAGE_TH = 0.118; // 모조 100g 한 장 두께 (사장님 확인값: 100쪽 ≈ 5.9mm)
 
-type Slot = { src: Src; trim: Trim; pages: (PageInfo | null)[]; trims?: Trim[] };
+type Slot = { src: Src; trim: Trim; pages: (PageInfo | null)[]; trims?: Trim[]; /** 짜맞춘 리플렛과 펼친 면의 재단 자리 */ leaf?: Leaf | null; sheet?: Trim };
 const nums = (a: number[]) => a.map((i) => i + 1);
 
 /** 공통: 쪽 크기 섞임 · 가장자리 · 도련 · 화질 · 글꼴 */
@@ -439,6 +440,7 @@ function common(slot: "cover" | "main", s: Slot, label: string, noEdgeInk: boole
   const turned: number[] = [];
   for (let i = 0; i < src.n; i++) {
     const z = src.size(i);
+    if (s.leaf?.slots.some((r) => r.some((q) => q.p === i && q.scale === 1 && q.w / (s.leaf!.widths[0][0] || 1) > 0.9))) continue; // 접는 칸에 맞춰 너비만 다른 쪽
     if (Math.abs(z.w - base.w) > 2 || Math.abs(z.h - base.h) > 2) (Math.abs(z.w - base.h) <= 2 && Math.abs(z.h - base.w) <= 2 ? turned : odd).push(i);
   }
   if (turned.length) out.push({ lv: "bad", t: `${L}방향이 다른 쪽이 있어요`, d: "다른 쪽과 가로·세로가 반대예요. 그대로 인쇄하면 작게 줄거나 옆으로 누워요. 미리보기에는 다른 쪽과 같은 크기에 맞춰 보여 드려요.", at: { slot, pages: nums(turned) } });
@@ -449,25 +451,7 @@ function common(slot: "cover" | "main", s: Slot, label: string, noEdgeInk: boole
     out.push({ lv: "bad", t: `${L}크기가 섞여 있어요 (${nm(base.w, base.h)} ${base.n}쪽 · ${kinds.slice(0, 2).join(", ")} ${odd.length}쪽)`, d: `가장 많은 크기를 기준으로 모두 ${to}로 통일해서 보여 드려요. 다른 크기였던 쪽은 커지거나 작아지고 여백이 생길 수 있으니 확인해 주세요. 원하는 크기가 다르면 '완성 크기'에서 바꿔 주세요.`, at: { slot, pages: nums(odd) } });
   }
 
-  const inside = t.marks || m > 0.8;
-  if (inside && m > 5.5) out.push({ lv: "ok", t: `${L}파일 안의 재단선을 찾았어요`, d: `재단선 안쪽 ${mmx(own.w, own.h)}만 완성 크기로 보고, 바깥의 표시와 여백은 잘라 낸 모습으로 보여 드려요.` });
-  if (t.fit) {
-    const f = `파일은 ${mmx(own.w, own.h)}, ${t.name}는 ${mmx(t.W, t.H)}라 비율이 달라요.`;
-    const gx = ((own.w - t.w) / 2) * t.k; // +면 좌우가 잘림, -면 좌우가 빔
-    const gy = ((own.h - t.h) / 2) * t.k;
-    const side = Math.abs(gx) > Math.abs(gy) ? "왼쪽·오른쪽이" : "위·아래가";
-    const g = Math.max(Math.abs(gx), Math.abs(gy)).toFixed(1);
-    out.push(t.fit === "in" ? { lv: "warn", t: `${L}${t.name}에 맞추면 ${side} ${g}mm씩 비어요`, d: `${f} 내용이 모두 보이게 맞춘 모습이에요. 여백이 싫으시면 '꽉 채우기'를 눌러 보시거나 파일을 ${t.name}로 다시 만들어 주세요.` } : { lv: "bad", t: `${L}${t.name}에 꽉 채우면 ${side} ${g}mm씩 잘려요`, d: `${f} 잘리는 자리에 글자가 있는지 '재단선 보기'에서 확인해 주세요.` });
-  } else if (t.k > 1.03 || t.k < 0.97) {
-    if (src.kind === "pdf") out.push({ lv: "warn", t: `${L}크기를 ${t.k > 1 ? "키워서" : "줄여서"} 인쇄하게 돼요`, d: `파일은 ${mmx(own.w, own.h)}인데 ${t.name}(${mmx(t.W, t.H)})로 맞추면 ${t.k.toFixed(2)}배예요. 글자 크기도 같이 바뀌어요.` });
-    else out.push({ lv: "info", t: `${L}그림 파일이라 ${t.name}로 보고 확인했어요`, d: "JPG·PNG에는 실제 크기가 없어요. 다른 크기로 만드실 거면 위에서 크기를 골라 주세요." });
-  } else if (!t.name && t.bleed >= 2 && !t.marks) {
-    out.push({ lv: "info", t: `${L}별사이즈 ${mmx(t.W, t.H)} + 재단 여백 ${t.bleed}mm로 봤어요`, d: `파일은 ${mmx(own.w, own.h)}예요. 재단 여백을 뺀 크기가 맞는지 확인해 주세요.` });
-  } else if (!t.name) {
-    const near = slot === "main" ? nearSize(own.w, own.h) : "";
-    out.push({ lv: "warn", t: `${L}자주 쓰는 크기가 아니에요 (${mmx(own.w, own.h)})`, d: `일부러 정한 별사이즈면 괜찮아요. 아니라면 만들 크기에 맞춰 보세요. 여백이 생기는지, 잘리는지 바로 보여 드려요.`, size: near });
-  } else out.push({ lv: "ok", t: `${L}크기 ${t.name}${t.W > t.H && t.name !== "명함" ? " 가로" : ""} (${mmx(t.W, t.H)})${t.bleed ? ` + 재단 여백 ${t.bleed}mm` : ""}` });
-
+  if (!s.leaf) out.push(...sizing(src, t, L, slot));
   const all = s.pages.filter(Boolean).length >= src.n; // 아직 살펴보는 중이면 찾은 것만 먼저 알려 줌
   const edge = s.pages.flatMap((p, i) => (p && dangers(p, tr(i)).length ? [i] : []));
   const txt = edge.filter((i) => dangers({ ...s.pages[i]!, blobs: [] }, tr(i)).length);
@@ -490,6 +474,33 @@ function common(slot: "cover" | "main", s: Slot, label: string, noEdgeInk: boole
   else if (all && (src.color === "rgb" || src.color === "mixed")) out.push({ lv: "info", t: `${L}화면용 색(RGB) 파일이에요`, d: "인쇄할 때 CMYK로 바뀌어요. 크게 달라지는 색은 안 보여요." });
   const nf = s.pages.flatMap((p, i) => (p && p.noFont ? [i] : []));
   if (nf.length) out.push({ lv: "warn", t: `${L}글꼴이 파일 안에 안 들어 있어요`, d: "다른 글꼴로 바뀌어 나올 수 있어요. 글꼴을 포함해서 PDF로 저장하거나 글자를 윤곽선으로 바꿔 주세요.", at: { slot, pages: nums(nf) } });
+  return out;
+}
+
+/** 완성 크기 · 비율 · 재단선 안내 */
+function sizing(src: Src, t: Trim, L: string, slot: "cover" | "main"): Issue[] {
+  const out: Issue[] = [];
+  const base = baseSize(src);
+  const m = src.mark?.m || 0;
+  const own = { w: base.w - 2 * m, h: base.h - 2 * m };
+  const inside = t.marks || m > 0.8;
+  if (inside && m > 5.5) out.push({ lv: "ok", t: `${L}파일 안의 재단선을 찾았어요`, d: `재단선 안쪽 ${mmx(own.w, own.h)}만 완성 크기로 보고, 바깥의 표시와 여백은 잘라 낸 모습으로 보여 드려요.` });
+  if (t.fit) {
+    const f = `파일은 ${mmx(own.w, own.h)}, ${t.name}는 ${mmx(t.W, t.H)}라 비율이 달라요.`;
+    const gx = ((own.w - t.w) / 2) * t.k; // +면 좌우가 잘림, -면 좌우가 빔
+    const gy = ((own.h - t.h) / 2) * t.k;
+    const side = Math.abs(gx) > Math.abs(gy) ? "왼쪽·오른쪽이" : "위·아래가";
+    const g = Math.max(Math.abs(gx), Math.abs(gy)).toFixed(1);
+    out.push(t.fit === "in" ? { lv: "warn", t: `${L}${t.name}에 맞추면 ${side} ${g}mm씩 비어요`, d: `${f} 내용이 모두 보이게 맞춘 모습이에요. 여백이 싫으시면 '꽉 채우기'를 눌러 보시거나 파일을 ${t.name}로 다시 만들어 주세요.` } : { lv: "bad", t: `${L}${t.name}에 꽉 채우면 ${side} ${g}mm씩 잘려요`, d: `${f} 잘리는 자리에 글자가 있는지 '재단선 보기'에서 확인해 주세요.` });
+  } else if (t.k > 1.03 || t.k < 0.97) {
+    if (src.kind === "pdf") out.push({ lv: "warn", t: `${L}크기를 ${t.k > 1 ? "키워서" : "줄여서"} 인쇄하게 돼요`, d: `파일은 ${mmx(own.w, own.h)}인데 ${t.name}(${mmx(t.W, t.H)})로 맞추면 ${t.k.toFixed(2)}배예요. 글자 크기도 같이 바뀌어요.` });
+    else out.push({ lv: "info", t: `${L}그림 파일이라 ${t.name}로 보고 확인했어요`, d: "JPG·PNG에는 실제 크기가 없어요. 다른 크기로 만드실 거면 위에서 크기를 골라 주세요." });
+  } else if (!t.name && t.bleed >= 2 && !t.marks) {
+    out.push({ lv: "info", t: `${L}별사이즈 ${mmx(t.W, t.H)} + 재단 여백 ${t.bleed}mm로 봤어요`, d: `파일은 ${mmx(own.w, own.h)}예요. 재단 여백을 뺀 크기가 맞는지 확인해 주세요.` });
+  } else if (!t.name) {
+    const near = slot === "main" ? nearSize(own.w, own.h) : "";
+    out.push({ lv: "warn", t: `${L}자주 쓰는 크기가 아니에요 (${mmx(own.w, own.h)})`, d: `일부러 정한 별사이즈면 괜찮아요. 아니라면 만들 크기에 맞춰 보세요. 여백이 생기는지, 잘리는지 바로 보여 드려요.`, size: near });
+  } else out.push({ lv: "ok", t: `${L}크기 ${t.name}${t.W > t.H && t.name !== "명함" ? " 가로" : ""} (${mmx(t.W, t.H)})${t.bleed ? ` + 재단 여백 ${t.bleed}mm` : ""}` });
   return out;
 }
 
@@ -596,14 +607,36 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
     }
   }
   if (product === "leaflet") {
-    if (n > 2) out.push({ lv: "warn", t: `리플렛은 앞뒤 2쪽이에요 (지금 ${n}쪽)`, d: "1쪽을 겉면, 2쪽을 안쪽면으로 보여 드려요." });
-    if (n === 1) out.push({ lv: "info", t: "한 쪽만 있어서 안쪽은 비워 뒀어요" });
-    if (t.W < t.H && o.fold !== "반접지") out.push({ lv: "warn", t: "세로로 긴 파일이에요", d: "여러 번 접는 리플렛은 보통 가로로 길게 만들어요. 방향을 확인해 주세요." });
-    if (t.W > 452) out.push({ lv: "bad", t: "펼친 폭이 450mm를 넘어요", d: "펼쳤을 때 가로 450mm까지 접을 수 있어요." });
+    const z = /병풍/.test(o.fold);
+    const nm = z ? ["앞면", "뒷면"] : ["겉면", "안쪽면"];
+    const lf = main.leaf;
+    const st = main.sheet || t;
+    const need = o.fold === "반접지" ? 4 : o.fold === "4단 병풍" ? 8 : 6;
+    if (lf) {
+      const pg = (a: number[]) => a.map((p) => (p < 0 ? "빈 면" : `${p + 1}쪽`)).join(" | ");
+      const ord = lf.wide ? "1쪽은 앞표지, 2쪽은 펼친 안쪽, 3쪽은 뒤표지예요." : lf.one ? "한쪽 면만 있어서 반대쪽은 비워 뒀어요." : o.fold === "반접지" ? "1쪽은 앞표지, 2·3쪽은 펼친 안쪽, 4쪽은 뒤표지예요." : z ? `1~${need / 2}쪽은 앞면, ${need / 2 + 1}~${need}쪽은 뒷면이에요.` : "1쪽은 앞표지, 2·3·4쪽은 펼친 안쪽, 5쪽은 안으로 접히는 면, 6쪽은 뒤표지예요. 5쪽과 6쪽 순서를 꼭 확인해 주세요.";
+      out.push({ lv: "ok", t: `${n}쪽을 ${o.fold} 순서로 맞췄어요`, d: `${ord} 인쇄할 때는 ${nm[0]} ${pg(lf.sides[0])}, ${nm[1]} ${pg(lf.sides[1])} 순서로 놓여요.` });
+      const pw = st.W / (need / 2);
+      const nameOf = (w: number, h: number) => Object.keys(SIZES).find((k) => (Math.abs(w - SIZES[k][0]) < 2 && Math.abs(h - SIZES[k][1]) < 2) || (Math.abs(w - SIZES[k][1]) < 2 && Math.abs(h - SIZES[k][0]) < 2));
+      const small = nameOf(st.W / 2, st.H);
+      out.push({ lv: "info", t: `펼치면 ${st.name || mmx(st.W, st.H)}, 접으면 ${(o.fold === "반접지" && small) || `약 ${mmx(pw, st.H)}`}예요`, d: st.name === "A3" && o.fold === "반접지" ? "펼친 크기를 A4로 해서 접었을 때 A5가 되게 하시려면 '완성 크기'에서 A4를 골라 주세요." : "'완성 크기'는 펼쳤을 때 크기예요." });
+      if (lf.missing.length) out.push({ lv: "warn", t: `${lf.missing.join("·")}쪽이 없어서 빈 면으로 뒀어요`, d: `${o.fold}는 모두 ${need}쪽이에요. ${o.fold === "반접지" ? "뒤표지를" : "빠진 쪽을"} 비워 두실 거면 그대로 주문하셔도 돼요.` });
+      if (!z && need === 6) {
+        const ps = panelsOf(o.fold, st.W);
+        const off = lf.sides.flatMap((a, i) => a.filter((p, j) => p >= 0 && Math.abs(lf.widths[i][j] * st.k - (i ? ps.back : ps.front)[j]) > 0.9));
+        if (off.length) out.push({ lv: "warn", t: "쪽 너비가 접는 칸과 조금 달라요", d: `${lf.one ? "안으로 접히는 3쪽은" : "안으로 접히는 면(5쪽)과 그 뒷면(4쪽)은"} ${+ps.front[0].toFixed(1)}mm, 나머지는 ${+ps.front[1].toFixed(1)}mm여야 걸리지 않고 접혀요. 지금은 모두 비슷한 너비라 그림이 접는 선에서 1~2mm 밀릴 수 있어요.`, at: { slot: "main", pages: nums(off.sort((x, y) => x - y)) } });
+      }
+    } else if (n > 2) {
+      const base = baseSize(main.src);
+      out.push({ lv: "warn", t: `${o.fold}와 쪽수가 안 맞아요 (지금 ${n}쪽)`, d: `${o.fold}는 접은 면이 모두 ${need}쪽이거나, ${nm[0]}·${nm[1]}을 펼친 그대로 만든 2쪽이어야 해요. 지금은 앞의 두 쪽만 보여 드려요.${base.w > base.h ? " 종류가 여러 개면 두 쪽씩 나눠서 넣어 주세요." : n <= 8 ? " 접는 방법을 바꿔 보세요." : " 쪽수가 많으면 중철이 맞을 수 있어요."}` });
+    }
+    if (n === 1) out.push({ lv: "info", t: `한 쪽만 있어서 ${nm[1]}은 비워 뒀어요` });
+    if (!lf && t.W < t.H) out.push(o.fold === "반접지" ? { lv: "warn", t: `접으면 폭이 ${r0(t.W / 2)}mm로 좁아져요`, d: `세로 파일 한 쪽을 통째로 반 접은 모습이에요. 접었을 때 ${t.name || "이 크기"}가 되게 하시려면 앞표지 · 안쪽 두 쪽 · 뒤표지까지 4쪽으로 넣어 주세요.` } : { lv: "warn", t: "세로로 긴 파일이에요", d: "여러 번 접는 리플렛은 보통 가로로 길게 만들어요. 방향을 확인해 주세요." });
+    if (st.W > 452) out.push({ lv: "bad", t: `펼친 폭이 450mm를 넘어요 (${r0(st.W)}mm)`, d: "펼쳤을 때 가로 450mm까지 접을 수 있어요. '완성 크기'에서 더 작은 크기를 골라 보세요." });
     const ps = panelsOf(o.fold, t.W);
-    main.pages.slice(0, 2).forEach((p, i) => {
+    if (!lf) main.pages.slice(0, 2).forEach((p, i) => {
       if (!p) return;
-      const side = i ? "안쪽면" : "겉면";
+      const side = nm[i];
       const ls = foldLines(i ? ps.back : ps.front).map((x) => t.x + x / t.k);
       const cross = p.text.filter((b) => ls.some((x) => b.x < x - 0.8 && b.x + b.w > x + 0.8));
       if (cross.length) out.push({ lv: "warn", t: `${side}: 접는 선에 걸린 글자가 있어요`, d: `'${cross[0].s.slice(0, 18)}'${cross.length > 1 ? ` 외 ${cross.length - 1}곳` : ""}. 접힌 자리는 글자가 갈라져 보일 수 있어요.`, at: { slot: "main", pages: [i + 1] } });
@@ -617,6 +650,7 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
     if (Math.min(t.W, t.H) > 512 || Math.max(t.W, t.H) > 742) out.push({ lv: "bad", t: `B2(510×740mm)보다 커요`, d: "B2까지만 인쇄할 수 있어요." });
     if (n > 2) out.push({ lv: "info", t: `${n}쪽이 들어 있어요`, d: "종류가 여러 개면 수량을 종류마다 알려 주세요." });
   }
+  if (main.leaf && main.sheet) out.push(...sizing(main.leaf.src, main.sheet, "펼친 ", "main").map((x) => (/자주 쓰는/.test(x.t) ? { lv: "info" as const, t: `펼친 크기가 별사이즈예요 (${mmx(main.sheet!.W, main.sheet!.H)})`, d: "일부러 정한 크기면 괜찮아요. 정해진 크기로 하시려면 '완성 크기'에서 골라 주세요." } : x)));
   out.push(...common("main", main, product === "perfect" ? "내지" : "", product === "spring" && o.paper === "copy"));
   if (main.pages.every(Boolean) && book) {
     const col = main.pages.filter((p) => p?.colored).length;

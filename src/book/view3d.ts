@@ -781,12 +781,13 @@ export class View3D {
     } else {
       // 병풍: 번갈아 접힘
       const t = Math.PI * ease(k);
+      const lift = Math.sin(t) * P[0].W + gap * (n - 1) * k;
       let x = 0;
       let y = 0;
       for (let i = 0; i < n; i++) {
-        const a = i % 2 ? t : 0;
-        const th = i % 2 ? Math.PI - (Math.PI - a) : 0;
-        place(i, x, y + gap * i * k, th);
+        // 첫 칸이 맨 위에 남게 다음 칸을 아래로 접어 넣음
+        const th = i % 2 ? -t : 0;
+        place(i, x, lift + y - gap * i * k, th);
         x += Math.cos(th) * P[i].W;
         y += Math.sin(th) * P[i].W;
       }
@@ -802,6 +803,11 @@ export class View3D {
     this.foldTo = k;
     this.dirty = true;
     this.onChange(k, 1);
+  }
+  /** 접힘 · 뒤집힘을 한 번에 (앞표지 · 안쪽 · 뒤표지 버튼) */
+  pose2(fold: number, flip: number) {
+    this.flipTo = flip;
+    this.setFold(fold);
   }
   flip() {
     this.flipTo = this.flipTo ? 0 : 1;

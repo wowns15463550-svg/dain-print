@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import type { CheckResult } from "./PreviewPage";
 
-export default function PvModal({ item, onDone, onClose }: { item: string; onDone: (r: CheckResult) => void; onClose: () => void }) {
+export default function PvModal({ item, fold, onDone, onClose }: { item: string; fold?: string; onDone: (r: CheckResult) => void; onClose: () => void }) {
   useEffect(() => {
     const m = (e: MessageEvent) => {
       if (e.origin === location.origin && e.data?.dainCheck) onDone(e.data.dainCheck);
@@ -26,7 +26,7 @@ export default function PvModal({ item, onDone, onClose }: { item: string; onDon
           <b>파일 검사 · 책 미리보기</b>
           <button type="button" onClick={onClose}>닫기 ✕</button>
         </div>
-        <iframe src={`/preview/?embed=1&item=${item}`} title="파일 검사" />
+        <iframe src={`/preview/?embed=1&item=${item}${fold ? `&fold=${encodeURIComponent(fold)}` : ""}`} title="파일 검사" />
       </div>
     </div>,
     document.body,

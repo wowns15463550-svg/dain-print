@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import { Arrow } from "./App";
 import { Shell } from "./ServicePage";
 import { FileError, openFiles, openSample, type Src } from "./book/source";
+import { gather, guessFold, isZ, pageTrims, sideInfo } from "./book/leaf";
 import { unfold, type Order } from "./book/impose";
 import { toned, type Tone } from "./book/print";
 import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, panelsOf, sheetTh, trimAt, baseSize, planCover, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
@@ -128,14 +129,15 @@ async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Tri
   const cropAt = (i: number) => boxOf(trims[i] || mt);
   if (product === "leaflet" || product === "sheet") {
     const ps = product === "leaflet" ? panelsOf(o.fold, W) : panelsOf("", W);
+    const up = product === "sheet" || isZ(o.fold);
     const fo: FaceOpt = { W, H, tone, fin: o.coat && canCoat(o.inner) ? "matte" : finOf(o.inner) };
     return {
       model: {
         kind: "fold", W, H,
-        // 안쪽면을 위로 놓고 접음. 낱장은 1쪽이 위
+        // 안쪽면을 위로 놓고 접음. 낱장과 병풍은 1쪽이 위
         panels: ps.back,
-        inner: product === "sheet" ? face(main, 0, cropAt(0), fo) : main.n > 1 ? face(main, 1, cropAt(1), fo) : { key: "wi", color: "#fff" },
-        outer: product === "sheet" ? (main.n > 1 ? face(main, 1, cropAt(1), fo) : { key: "wo", color: "#fff" }) : face(main, 0, cropAt(0), fo),
+        inner: up ? face(main, 0, cropAt(0), fo) : main.n > 1 ? face(main, 1, cropAt(1), fo) : { key: "wi", color: "#fff" },
+        outer: up ? (main.n > 1 ? face(main, 1, cropAt(1), fo) : { key: "wo", color: "#fff" }) : face(main, 0, cropAt(0), fo),
         type: product === "sheet" ? "" : o.fold,
       },
       f: [], b: [], wrap: false,
@@ -395,6 +397,10 @@ function PreviewView() {
     return unfold(m, m.spread, o.split);
   }, [src.main, product, o.split]);
   const cover = product === "perfect" ? src.cover : null;
+  // 리플렛: 접은 한 면씩 온 파일이면 겉면 · 안쪽면으로 짜맞춤
+  const canLeaf = useMemo(() => (product === "leaflet" && main ? gather(main, o.fold) : null), [main, product, o.fold]);
+  const leaf = o.split === "none" ? null : canLeaf;
+  const paper = leaf ? leaf.src : main; // 실제로 인쇄되는 종이
 
   // 주소에 ?item= 이 있으면 그 품목부터
   useEffect(() => {
@@ -406,6 +412,8 @@ function PreviewView() {
     const q = new URLSearchParams(location.search).get("item");
     const p = PRODUCTS.find((x) => x.id === q || x.slug === q || (q === "flyer-leaflet" || q === "business-card" ? x.id === "sheet" : false));
     if (p) setProduct(p.id);
+    const fd = new URLSearchParams(location.search).get("fold") || "";
+    if (FOLDS.includes(fd)) set({ fold: fd });
     return () => {
       Object.values(live.current).forEach((s) => s?.close());
       view.current?.dispose();
@@ -432,11 +440,17 @@ function PreviewView() {
       if (k === "cover") set({ coverSide: s.n >= 4 ? "both" : "one" });
       if (k === "cover") set({ joined: false });
       if (k === "main") set({ fit: "in", split: "auto" });
+      if (k === "main") fitFold(s);
     } catch (e) {
       setErr((v) => ({ ...v, [k]: e instanceof FileError ? e.message : "파일을 열지 못했어요. 다른 파일로 해 보시거나 카톡으로 보내 주세요." }));
     }
     setOpen("");
   };
+  // 쪽수에 맞는 접는 방법으로 (4쪽 = 반접지, 6쪽 = 3단, 8쪽 = 4단 병풍)
+  const fitFold = (s: Src) => setO((v) => {
+    const g = guessFold(s);
+    return g && !gather(s, v.fold) ? { ...v, fold: g } : v;
+  });
   const demo = () => {
     setSample(true);
     setO(DEF);
@@ -451,6 +465,7 @@ function PreviewView() {
     setTop(false);
     set({ size: "auto", joined: false, split: "auto", coat: false, inner: p === "leaflet" ? "스노우지 200g" : p === "sheet" ? "스노우지 100g" : "모조지 100g" });
     setMode(p === "sheet" ? "flat" : "3d");
+    if (p === "leaflet" && src.main && !sample) fitFold(src.main);
     if (sample) {
       put("cover", null);
       put("main", null);
@@ -459,14 +474,14 @@ function PreviewView() {
   };
 
   const trim = useMemo<Trim | null>(() => {
-    if (!main) return null;
-    const z = baseSize(main);
-    const t = trimOf(z.w, z.h, o.size, main.kind === "img", product === "spring" ? ["A4", "A5", "B5", "B6"] : P.sizes.includes("A5") ? P.sizes : ["A4", "A5", "B5", "B6"], main.mark, o.fit);
+    if (!main || !paper) return null;
+    const z = baseSize(paper);
+    const t = trimOf(z.w, z.h, o.size, main.kind === "img", product === "spring" ? ["A4", "A5", "B5", "B6"] : P.sizes.includes("A5") ? P.sizes : ["A4", "A5", "B5", "B6"], paper.mark, o.fit);
     return product === "spring" && o.paper === "copy" ? { ...t, safe: 5 } : t;
-  }, [main, o.size, o.fit, o.paper, product]);
+  }, [main, paper, o.size, o.fit, o.paper, product]);
   // 크기가 섞인 파일은 가장 많은 크기로 통일
-  const trims = useMemo<Trim[]>(() => (main && trim ? Array.from({ length: main.n }, (_, i) => trimAt(main, i, trim, o.fit)) : []), [main, trim, o.fit]);
-  const mixed = trims.some((t) => t !== trim);
+  const trims = useMemo<Trim[]>(() => (main && trim ? (leaf ? pageTrims(main, leaf, trim) : Array.from({ length: main.n }, (_, i) => trimAt(main, i, trim, o.fit))) : []), [main, leaf, trim, o.fit]);
+  const mixed = !leaf && trims.some((t) => t !== trim);
   // 한 장으로 이어진 표지가 2쪽이면 바깥 · 안쪽이 짜진 양면 표지
   useEffect(() => {
     if (cover && trim && cover.n === 2 && planCover(cover, trim.W, trim.H, "one").mode === "wrap") set({ coverSide: "both" });
@@ -522,17 +537,17 @@ function PreviewView() {
       on = false;
     };
   }, []);
-  useEffect(() => run("main", main, trim, product === "leaflet", trims), [main, trims, product]);
+  useEffect(() => run("main", main, trim, product === "leaflet" && !leaf, trims), [main, trims, product]);
   useEffect(() => run("cover", cover, coverTrim, false), [cover, coverTrim]);
 
   // 3D 만들기
   useEffect(() => {
-    if (!main || !trim) {
+    if (!main || !paper || !trim) {
       setBuilt(null);
       return;
     }
     let on = true;
-    build(product, o, topE, main, trim, trims, cover, coverTrim, tone).then((x) => on && setBuilt(x)).catch(() => {});
+    build(product, o, topE, paper, trim, leaf ? [] : trims, cover, coverTrim, tone).then((x) => on && setBuilt(x)).catch(() => {});
     return () => {
       on = false;
     };
@@ -561,8 +576,9 @@ function PreviewView() {
           return;
         }
       }
-      const id = (main?.id || "") + product;
+      const id = (paper?.id || "") + product;
       view.current.set(built.model, lastMain.current === id);
+      if (leaf && lastMain.current !== id) view.current.pose2(leaf.one ? 0 : 1, 0); // 한 면씩 온 파일은 앞표지로 접힌 모습부터
       lastMain.current = id;
     })();
     return () => {
@@ -585,8 +601,8 @@ function PreviewView() {
   };
 
   const issues = useMemo<Issue[]>(
-    () => (main || cover ? judge(product, o, main && trim ? { src: main, trim, pages: info.main, trims } : null, cover && coverTrim ? { src: cover, trim: coverTrim, pages: info.cover } : null, plan) : []),
-    [product, o, main, cover, trim, coverTrim, info, plan, trims],
+    () => (main || cover ? judge(product, o, main && trim ? { src: main, trim: leaf ? trims[0] : trim, pages: info.main, trims, leaf, sheet: leaf ? trim : undefined } : null, cover && coverTrim ? { src: cover, trim: coverTrim, pages: info.cover } : null, plan) : []),
+    [product, o, main, leaf, cover, trim, coverTrim, info, plan, trims],
   );
   const doneN = info.main.filter(Boolean).length + info.cover.filter(Boolean).length;
   const allN = info.main.length + info.cover.length;
@@ -720,7 +736,7 @@ function PreviewView() {
               <Drop
                 id="pv-main"
                 label={product === "perfect" ? "내지" : product === "leaflet" ? "리플렛 파일" : product === "sheet" ? "인쇄할 파일" : "표지부터 끝까지 PDF 하나"}
-                hint={product === "perfect" ? "1쪽부터 순서대로 PDF 하나로 넣어 주세요" : product === "leaflet" ? "1쪽은 겉면, 2쪽은 안쪽면이에요" : product === "sheet" ? "PDF, JPG, PNG를 넣어 주세요" : "표지와 내지가 하나로 된 PDF를 넣어 주세요"}
+                hint={product === "perfect" ? "1쪽부터 순서대로 PDF 하나로 넣어 주세요" : product === "leaflet" ? "펼친 앞뒤 2쪽도, 한 면씩 4쪽 · 6쪽도 돼요" : product === "sheet" ? "PDF, JPG, PNG를 넣어 주세요" : "표지와 내지가 하나로 된 PDF를 넣어 주세요"}
                 src={main}
                 busy={open === "main"}
                 err={err.main}
@@ -751,9 +767,10 @@ function PreviewView() {
                 )}
                 {product !== "perfect" && canCoat(o.inner) && <Seg label={product === "saddle" ? "표지 코팅" : "코팅"} v={o.coat ? "y" : "n"} opts={[["n", "없음"], ["y", "무광코팅"]]} on={(v) => set({ coat: v === "y" })} />}
                 {product === "leaflet" && <Seg label="접는 방법" v={o.fold} opts={FOLDS.map((x) => [x, x])} on={(v) => set({ fold: v })} />}
+                {canLeaf && <Seg label="파일 한 쪽이 무엇인가요?" v={leaf ? "p" : "s"} opts={[["p", "접은 한 면"], ["s", "펼친 전체"]]} on={(v) => set({ split: v === "p" ? "auto" : "none" })} />}
                 {sizeOpts.length > 0 && (
                   <label className="pv-opt pv-size">
-                    <span>완성 크기</span>
+                    <span>{product === "leaflet" ? "완성 크기 (펼쳤을 때)" : "완성 크기"}</span>
                     <select value={o.size} onChange={(e) => set({ size: e.target.value, fit: "in" })}>
                       <option value="auto">파일 크기대로{trim?.name && o.size === "auto" ? ` (${trim.name})` : ""}</option>
                       {sizeOpts.map((s) => (
@@ -801,9 +818,11 @@ function PreviewView() {
                       </>
                     )
                   ) : (
-                    main && Array.from({ length: Math.min(main.n, product === "leaflet" ? 2 : 1) }, (_, k) => {
-                      const i = product === "leaflet" ? k : Math.min(cur, main.n - 1);
-                      return <Flat tone={tone} key={main.id + i} src={main} i={i} trim={trims[i] || trim} info={info.main[i]} title={product === "leaflet" ? (k ? "안쪽면 (2쪽)" : "겉면 (1쪽)") : `${i + 1}쪽`} folds={folds ? { x: foldLines(k ? folds.back : folds.front), w: k ? folds.back : folds.front, n: folds.names[k ? 1 : 0] } : undefined} />;
+                    paper && Array.from({ length: Math.min(paper.n, product === "leaflet" ? 2 : 1) }, (_, k) => {
+                      const i = product === "leaflet" ? k : Math.min(cur, paper.n - 1);
+                      const pn = leaf ? leaf.sides[k].map((p) => (p < 0 ? "빈 면" : `${p + 1}쪽`)).join(" | ") : `${k + 1}쪽`;
+                      const sd = isZ(o.fold) ? ["앞면", "뒷면"] : ["겉면", "안쪽면"];
+                      return <Flat tone={tone} key={paper.id + i} src={paper} i={i} trim={leaf ? trim : trims[i] || trim} info={leaf ? sideInfo(leaf, i, info.main) : info.main[i]} title={product === "leaflet" ? `${sd[k]} (${pn})` : `${i + 1}쪽`} folds={folds ? { x: foldLines(k ? folds.back : folds.front), w: k ? folds.back : folds.front, n: folds.names[k ? 1 : 0] } : undefined} />;
                     })
                   )}
                 </div>
@@ -864,11 +883,12 @@ function PreviewView() {
                   <>
                     {product === "leaflet" && (
                       <>
-                        <button type="button" className="t" onClick={() => view.current?.setFold(0)}>펼치기</button>
-                        <button type="button" className="t" onClick={() => view.current?.setFold(1)}>접기</button>
+                        {(isZ(o.fold) ? [["접은 앞", 1, 0], ["펼친 앞면", 0, 0], ["접은 뒤", 1, 1], ["펼친 뒷면", 0, 1]] : [["앞표지", 1, 0], ["안쪽 펼치기", 0, 0], ["뒤표지", 1, 1], ["겉면 펼치기", 0, 1]] as [string, number, number][]).map(([n, a, b]) => (
+                          <button key={n} type="button" className="t" onClick={() => view.current?.pose2(a as number, b as number)}>{n}</button>
+                        ))}
                       </>
                     )}
-                    <button type="button" className="t" onClick={() => view.current?.flip()}>뒤집기</button>
+                    {product !== "leaflet" && <button type="button" className="t" onClick={() => view.current?.flip()}>뒤집기</button>}
                   </>
                 )}
               </div>

@@ -1125,7 +1125,7 @@ export default function OrderView() {
                   <span>눌러서 완성된 모습을 먼저 확인해 보세요. 안 하셔도 주문은 됩니다.</span>
                 </button>
               )}
-              {pv > 0 && <PvModal item={PV_ITEM[items.find((x) => x.key === pv)?.pid || ""] || "perfect"} onClose={() => setPv(0)} onDone={(r) => {
+              {pv > 0 && <PvModal item={PV_ITEM[items.find((x) => x.key === pv)?.pid || ""] || "perfect"} fold={String(items.find((x) => x.key === pv)?.vals.fold || "")} onClose={() => setPv(0)} onDone={(r) => {
                 setItems((xs) => xs.map((x) => (x.key === pv ? fromCheck(PV_BACK[r.product] && PV_BACK[r.product] !== x.pid ? { ...newItem(PV_BACK[r.product]), key: x.key } : x, r) : x)));
                 setPv(0);
                 showPvc();
