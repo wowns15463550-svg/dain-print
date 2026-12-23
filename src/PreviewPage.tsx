@@ -8,6 +8,7 @@ import { gather, guessFold, isZ, pageTrims, sideInfo } from "./book/leaf";
 import { unfold, type Order } from "./book/impose";
 import { toned, type Tone } from "./book/print";
 import { panZoom } from "./book/wheel";
+import Overview, { type Side, type Spread } from "./Overview";
 import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, panelsOf, sheetTh, trimAt, baseSize, planCover, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
 import type { Face, Model, Sheet, View3D } from "./book/view3d";
 
@@ -383,6 +384,7 @@ function PreviewView() {
   const [desk, setDesk] = useState("wood");
   const [big, setBig] = useState(false);
   const [embed, setEmbed] = useState(false);
+  const [all, setAll] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<View3D | null>(null);
@@ -461,6 +463,7 @@ function PreviewView() {
   };
   const pick = (p: Product) => {
     if (p === product) return;
+    setAll(false);
     setProduct(p);
     setCur(0);
     setTop(false);
@@ -707,8 +710,40 @@ function PreviewView() {
   const L: Ref = built && isBook && cur > 0 ? built.b[cur - 1] ?? null : null;
   const R: Ref = built && isBook && cur < total ? built.f[cur] ?? null : null;
   const pvc = product === "spring" && isBook;
-  const pname = (r: Ref, left: boolean) => (pvc && (left ? cur === 1 : cur === total - 1) ? "PVC 필름" : r ? (r.slot === "cover" ? "표지" : `${r.page + 1}쪽`) : left ? (cur === 0 ? "" : "빈 면") : cur === total ? "" : "빈 면");
-  const where = !isBook ? "" : cur === 0 ? (pvc ? "앞 필름 덮은 모습" : "앞표지") : cur === total ? (pvc ? "뒤 필름 덮은 모습" : "뒤표지") : [pname(L, true), pname(R, false)].filter(Boolean).join(" · ");
+  const pname = (r: Ref, left: boolean, at = cur) => (pvc && (left ? at === 1 : at === total - 1) ? "PVC 필름" : r ? (r.slot === "cover" ? "표지" : `${r.page + 1}쪽`) : left ? (at === 0 ? "" : "빈 면") : at === total ? "" : "빈 면");
+  const LRof = (at: number): [Ref, Ref] => [built && isBook && at > 0 ? built.b[at - 1] ?? null : null, built && isBook && at < total ? built.f[at] ?? null : null];
+  const whereOf = (at: number) => !isBook ? "" : at === 0 ? (pvc ? "앞 필름 덮은 모습" : "앞표지") : at === total ? (pvc ? "뒤 필름 덮은 모습" : "뒤표지") : [pname(LRof(at)[0], true, at), pname(LRof(at)[1], false, at)].filter(Boolean).join(" · ");
+  const where = whereOf(cur);
+  // 전체 보기에 넣을 펼침면 목록
+  const canAll = !!main && !!trim && (isBook ? !!built : product === "sheet" && main.n > 1);
+  const spreads = useMemo<Spread[]>(() => {
+    if (!all || !canAll || !main || !trim) return [];
+    const mark = new Map<string, { lv: "bad" | "warn"; why: string }>();
+    for (const x of issues) {
+      if (x.lv !== "bad" && x.lv !== "warn") continue;
+      const why = x.t.replace(/ \(지금.*\)$/, "");
+      if (!x.at || x.at.pages.length > 0.6 * (x.at.slot === "cover" ? 99 : Math.max(8, main.n))) continue; // 거의 모든 쪽에 붙는 것은 빼고
+      for (const p of x.at.pages) {
+        const k = x.at.slot + p;
+        const o = mark.get(k);
+        if (!o) mark.set(k, { lv: x.lv, why });
+        else if (o.lv === "warn" && x.lv === "bad") mark.set(k, { lv: "bad", why });
+      }
+    }
+    const side = (r: Ref, left: boolean): Side => {
+      const s = r?.slot === "cover" ? cover : main;
+      const t = r?.slot === "cover" ? coverTrim : r ? trims[r.page] || trim : null;
+      if (!r || !s || !t || r.page >= s.n) return null;
+      const wrap = r.slot === "cover" && plan.mode === "wrap";
+      const w = wrap ? Math.min(t.w, trim.w) : t.w;
+      return { src: s, page: r.page, crop: { x: wrap && !left ? t.x + t.w - w : t.x, y: t.y, w, h: t.h }, ...mark.get(r.slot + (r.page + 1)) };
+    };
+    if (!isBook) return Array.from({ length: main.n }, (_, i) => ({ i, name: `${i + 1}쪽`, sides: [side({ slot: "main", page: i }, true)] }));
+    return Array.from({ length: total + 1 }, (_, i) => {
+      const [l, r] = LRof(i);
+      return { i, name: whereOf(i), sides: i === 0 ? [side(r, false)] : i === total ? [side(l, true)] : [side(l, true), side(r, false)] };
+    });
+  }, [all, canAll, built, issues, trims, main, cover]);
   const bare = product === "spring" && o.paper === "copy"; // 재단하지 않는 기본 스프링
   const flatOf = (r: Ref, side: "l" | "r") => {
     const none = pvc && (side === "r" ? cur === 1 : cur === total - 1) ? "PVC 필름 (투명)" : "빈 면";
@@ -855,6 +890,7 @@ function PreviewView() {
                   <button type="button" aria-pressed={mode === "flat"} onClick={() => setMode("flat")}>
                     재단선 보기
                   </button>
+                  {canAll && <button type="button" onClick={() => setAll(true)}>전체 보기</button>}
                 </div>
               )}
               {main && mode === "3d" && !busy3 && <img className="pv-logo" src="/assets/logo-dain.svg" alt="" />}
@@ -883,6 +919,13 @@ function PreviewView() {
                 </>
               )}
               {busy3 && mode === "3d" && <span className="pv-busy">그림을 불러오는 중…</span>}
+              {all && canAll && trim && (
+                <Overview list={spreads} cur={cur} ar={trim.W / trim.H} tone={tone} top={topE} onClose={() => setAll(false)} onPick={(i) => {
+                  setAll(false);
+                  if (isBook) view.current?.goto(i);
+                  setCur(i);
+                }} />
+              )}
               {sample && main && <span className="pv-tag">예시 파일</span>}
             </div>
 
