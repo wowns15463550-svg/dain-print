@@ -3,8 +3,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 /** 한 면의 그림. draw가 없으면 빈 종이 */
-export type Face = { key: string; draw?: (px: number) => Promise<HTMLCanvasElement>; color?: string };
-export type Sheet = { f: Face; b: Face; th: number; cover?: boolean };
+export type Face = { key: string; draw?: (px: number) => Promise<HTMLCanvasElement>; color?: string; /** 종이 · 코팅 느낌 */ fin?: string };
+export type Sheet = { f: Face; b: Face; th: number; cover?: boolean; /** 반투명 PVC 필름 */ film?: boolean };
 export type BookModel = { kind: "book"; W: number; H: number; sheets: Sheet[]; binding: "perfect" | "spring" | "saddle"; spine?: Face; top: boolean };
 export type FoldModel = { kind: "fold"; W: number; H: number; /** 안쪽면 기준 왼쪽부터 */ panels: number[]; inner: Face; outer: Face; type: string };
 export type Model = BookModel | FoldModel;
@@ -41,7 +41,10 @@ export class View3D {
   private flipK = 0;
   private flipTo = 0;
   private parts: any = {};
-  private tween: { p0: any; p1: any; t0: number } | null = null;
+  private tween: { p0: any; p1: any; t0: number; q0?: any; q1?: any } | null = null;
+  private lights: any = {};
+  private glow = 0; // 0 = 평소 빛, 1 = 옆에서 비추는 빛 (종이 질감)
+  private glowTo = 0;
   private still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private px: number;
   private keep: number;
@@ -59,8 +62,13 @@ export class View3D {
     this.r.shadowMap.type = THREE.PCFShadowMap;
     this.r.toneMapping = THREE.NoToneMapping; // 색을 되도록 그대로
     el.appendChild(this.r.domElement);
-    const amb = new THREE.HemisphereLight("#ffffff", "#e9edf6", 2.05);
-    const key = new THREE.DirectionalLight("#ffffff", 1.35);
+    const amb = new THREE.HemisphereLight("#ffffff", "#e9edf6", 1.8);
+    const key = new THREE.DirectionalLight("#ffffff", 1.3);
+    // 뒤쪽 창가 빛: 종이를 비스듬히 보면 코팅 · 종이마다 다르게 반짝임
+    const rim = new THREE.DirectionalLight("#ffffff", 0.5);
+    rim.position.set(0.8, 4.2, -6);
+    this.scene.add(rim);
+    this.lights = { amb, key, rim };
     key.position.set(-3.2, 8, 2.6);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -116,6 +124,7 @@ export class View3D {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     this.tex.forEach((x) => x.t.dispose());
+    this.grains.forEach((t) => t.dispose());
     this.clear();
     this.ctl.dispose();
     this.r.dispose();
@@ -219,9 +228,10 @@ export class View3D {
     this.aim();
     this.ctl.minDistance = d * 0.22;
     this.ctl.maxDistance = d * 1.9;
-    this.ctl.target.set(0, 0, 0);
-    if (smooth && !this.still) this.tween = { p0: this.cam.position.clone(), p1: to, t0: performance.now() };
+    this.glowTo = 0;
+    if (smooth && !this.still) this.tween = { p0: this.cam.position.clone(), p1: to, q0: this.ctl.target.clone(), q1: new THREE.Vector3(), t0: performance.now() };
     else {
+      this.ctl.target.set(0, 0, 0);
       this.tween = null;
       this.cam.position.copy(to);
       this.ctl.update();
@@ -229,17 +239,92 @@ export class View3D {
     this.dirty = true;
   }
   zoom(k: number) {
-    const to = this.cam.position.clone().multiplyScalar(k);
+    const c = this.ctl.target;
+    const to = this.cam.position.clone().sub(c).multiplyScalar(k);
     const l = Math.min(this.ctl.maxDistance, Math.max(this.ctl.minDistance, to.length()));
-    this.tween = { p0: this.cam.position.clone(), p1: to.setLength(l), t0: performance.now() };
+    this.tween = { p0: this.cam.position.clone(), p1: to.setLength(l).add(c), t0: performance.now() };
   }
 
   // ── 그림 ──
   private paper(): any {
-    return new THREE.MeshLambertMaterial({ color: "#ffffff" });
+    return new THREE.MeshPhongMaterial({ color: "#ffffff", specular: "#000000", shininess: 10 });
+  }
+  // ── 종이 느낌 ──
+  private grains = new Map<string, any>();
+  private grain(kind: string) {
+    const got = this.grains.get(kind);
+    if (got) return got;
+    const N = 256;
+    const c = document.createElement("canvas");
+    c.width = c.height = N;
+    const g = c.getContext("2d")!;
+    const im = g.createImageData(N, N);
+    const h = new Float32Array(N * N);
+    const rnd = (() => {
+      let x = 77;
+      return () => ((x = (x * 16807) % 2147483647) / 2147483647);
+    })();
+    // 이어 붙여도 표가 안 나는 무늬: 작은 점(랑데뷰의 펠트 결) 또는 짧은 섬유(모조)
+    const dab = (x: number, y: number, rx: number, ry: number, a: number, v: number) => {
+      const R = Math.ceil(Math.max(rx, ry));
+      const ca = Math.cos(a), sa = Math.sin(a);
+      for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+        const u = (i * ca + j * sa) / rx;
+        const w = (-i * sa + j * ca) / ry;
+        const q = u * u + w * w;
+        if (q < 1) h[((y + j + N) % N) * N + ((x + i + N) % N)] += v * (1 - q);
+      }
+    };
+    const R = (n: number) => Math.floor(rnd() * n);
+    if (kind === "rdv") for (let i = 0; i < 2600; i++) dab(R(N), R(N), 3 + rnd() * 5, 2 + rnd() * 3, rnd() * 3.14, rnd() - 0.5);
+    else if (kind === "mojo") for (let i = 0; i < 3800; i++) dab(R(N), R(N), 3 + rnd() * 5, 0.9 + rnd() * 0.7, rnd() * 3.14, (rnd() - 0.5) * 0.7);
+    else for (let i = 0; i < 2600; i++) dab(R(N), R(N), 1.5 + rnd(), 1.5 + rnd(), 0, (rnd() - 0.5) * 0.25);
+    for (let i = 0; i < h.length; i++) {
+      const v = Math.max(0, Math.min(255, 128 + h[i] * 70));
+      im.data.set([v, v, v, 255], i * 4);
+    }
+    g.putImageData(im, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    this.grains.set(kind, t);
+    return t;
+  }
+  private finish(mat: any, fin = "") {
+    if (mat.userData.fin === fin || !mat.specular) return;
+    mat.userData.fin = fin;
+    const F: Record<string, [string, number, string, number]> = {
+      //            반사 세기, 모임, 결, 결 깊이
+      matte: ["#686868", 11, "", 0],
+      snow: ["#343434", 30, "snow", 0.25],
+      mojo: ["#000000", 4, "mojo", 0.8],
+      rdv: ["#1a1a1a", 10, "rdv", 1.9],
+    };
+    const [sp, sh, b, k] = F[fin] || ["#000000", 4, "", 0];
+    mat.specular.set(sp);
+    mat.shininess = sh;
+    const t = b ? this.grain(b) : null;
+    if (t && this.m) t.repeat.set(this.m.W / 20, this.m.H / 20);
+    if (!mat.bumpMap !== !t) mat.needsUpdate = true;
+    mat.bumpMap = t;
+    mat.bumpScale = k;
+  }
+  /** 종이 결이 보이게 비스듬히 가까이 */
+  feel() {
+    if (!this.m) return;
+    const { d } = this.pose(false);
+    const m = this.m;
+    // 펼친 책은 오른쪽 쪽 가운데를 봄
+    const open = m.kind === "book" && this.cur > 0 && this.cur < m.sheets.length;
+    const q1 = this.root.localToWorld(new THREE.Vector3(open ? m.W * U * 0.5 : 0, 0, -m.H * U * 0.06));
+    const pol = 0.98;
+    const p1 = new THREE.Vector3(Math.sin(pol) * 0.18, Math.cos(pol), Math.sin(pol)).setLength(d * 0.27).add(q1);
+    this.tween = { p0: this.cam.position.clone(), p1, q0: this.ctl.target.clone(), q1, t0: performance.now() };
+    this.glowTo = 1;
   }
   private apply(mat: any, f: Face | undefined) {
     if (!f) return;
+    this.finish(mat, f.fin);
     mat.userData.key = f.key;
     if (!f.draw) {
       mat.map = null;
@@ -356,6 +441,22 @@ export class View3D {
     }
     const et = new THREE.CanvasTexture(c);
     et.colorSpace = THREE.SRGBColorSpace;
+    // 스프링 앞뒤 PVC 필름: 거의 투명하고 살짝 뿌연 판
+    const fc = document.createElement("canvas");
+    fc.width = 512;
+    fc.height = Math.round((512 * H) / W);
+    const fg = fc.getContext("2d")!;
+    const gl = fg.createLinearGradient(0, 0, fc.width, fc.height);
+    [[0, 0.2], [0.3, 0.26], [0.42, 0.42], [0.54, 0.26], [1, 0.2]].forEach(([q, al]) => gl.addColorStop(q, `rgba(244,248,252,${al})`));
+    fg.fillStyle = gl;
+    fg.fillRect(0, 0, fc.width, fc.height);
+    fg.strokeStyle = "rgba(255,255,255,.75)";
+    fg.lineWidth = 3;
+    fg.strokeRect(1.5, 1.5, fc.width - 3, fc.height - 3);
+    const ft = new THREE.CanvasTexture(fc);
+    ft.colorSpace = THREE.SRGBColorSpace;
+    const filmMat = new THREE.MeshPhongMaterial({ map: ft, transparent: true, side: THREE.DoubleSide, depthWrite: false, specular: "#6a6a6a", shininess: 40 });
+    P.filmMat = filmMat;
     const box = () => {
       const G = new THREE.Group();
       const mk = (mat: any) => {
@@ -372,7 +473,11 @@ export class View3D {
       top.receiveShadow = true;
       G.add(top);
       this.body.add(G);
-      return { G, low, mid, up, top };
+      const film = new THREE.Mesh(new THREE.PlaneGeometry(W, H), filmMat);
+      film.geometry.rotateX(-Math.PI / 2);
+      film.visible = false;
+      G.add(film);
+      return { G, low, mid, up, top, film };
     };
     P.R = box();
     P.L = box();
@@ -388,6 +493,7 @@ export class View3D {
       s.castShadow = s.receiveShadow = true;
       s.frustumCulled = false;
       s.visible = false;
+      s.userData.mat = mat;
       this.body.add(s);
       return s;
     });
@@ -469,13 +575,17 @@ export class View3D {
     if (b <= a) return;
     const t = this.thick(m, a, b);
     const sg = right ? 1 : -1;
+    // 필름 한 장만 있는 쪽은 책상이 비쳐 보임
+    const only = b - a === 1 && !!m.sheets[a].film;
+    S.film.visible = only;
+    S.top.visible = !only;
     // 바닥 쪽 · 위쪽 표지
     const lowI = right ? b - 1 : a;
     const upI = right ? a : b - 1;
     const lo = m.sheets[lowI].cover ? m.sheets[lowI].th * U : 0;
     const hi = m.sheets[upI].cover && upI !== lowI ? m.sheets[upI].th * U : 0;
     const put = (o: any, y: number, th: number) => {
-      o.visible = th > 0;
+      o.visible = th > 0 && !only;
       if (th > 0) {
         o.scale.set(W, th, H);
         o.position.set((sg * W) / 2, y + th / 2, 0);
@@ -487,6 +597,7 @@ export class View3D {
     if (lo) S.low.material.color.set(this.coverColor(right ? m.sheets[lowI].b : m.sheets[lowI].f));
     if (hi) S.up.material.color.set(this.coverColor(right ? m.sheets[upI].f : m.sheets[upI].b));
     S.top.position.set((sg * W) / 2, t + 0.0012, 0);
+    S.film.position.copy(S.top.position);
     // 낮은 쪽은 책등 쪽이 들리고 바깥이 바닥에 닿음
     const lift = Math.max(0, h - t);
     S.G.position.y = lift;
@@ -512,11 +623,16 @@ export class View3D {
     this.stack(m, P.R, rN, n, true, h - (tr > tl ? mv * (1 - e) : 0));
     this.stack(m, P.L, 0, lN, false, h - (tl >= tr ? mv * e : 0));
     // 넘어가는 장
-    P.sheet.forEach((s: any) => (s.visible = !!A));
+    const pvc = !!A && !!m.sheets[i].film;
+    P.sheet.forEach((s: any, k: number) => {
+      s.visible = !!A && !(pvc && k);
+      s.material = pvc ? P.filmMat : s.userData.mat;
+      s.castShadow = !pvc;
+    });
     if (A) {
       const a0 = -Math.asin(Math.min(0.9, Math.max(0, h - tr) / W));
       const a1 = Math.PI + Math.asin(Math.min(0.9, Math.max(0, h - tl) / W));
-      const stiff = m.sheets[i].cover && m.binding !== "saddle" ? 0.1 : 0.42;
+      const stiff = (m.sheets[i].cover && m.binding !== "saddle") || pvc ? 0.1 : 0.42;
       const pos = P.sheet[0].geometry.attributes.position;
       let x = 0;
       let y = h + 0.003;
@@ -537,8 +653,10 @@ export class View3D {
       P.sheet[1].geometry.attributes.position.needsUpdate = true;
       P.sheet[1].geometry.attributes.normal.array.set(P.sheet[0].geometry.attributes.normal.array);
       P.sheet[1].geometry.attributes.normal.needsUpdate = true;
-      this.apply(P.sheet[0].material, m.sheets[i].f);
-      this.apply(P.sheet[1].material, m.sheets[i].b);
+      if (!pvc) {
+        this.apply(P.sheet[0].material, m.sheets[i].f);
+        this.apply(P.sheet[1].material, m.sheets[i].b);
+      }
     }
     // 덮였을 때는 가운데로
     const cen = (k: number) => (k === 0 ? -W / 2 : k === n ? W / 2 : 0);
@@ -702,7 +820,17 @@ export class View3D {
     if (this.tween) {
       const k = ease(cl((now - this.tween.t0) / 520));
       this.cam.position.lerpVectors(this.tween.p0, this.tween.p1, k);
+      if (this.tween.q1) this.ctl.target.lerpVectors(this.tween.q0, this.tween.q1, k);
       if (k >= 1) this.tween = null;
+      this.dirty = true;
+    }
+    if (this.glow !== this.glowTo) {
+      this.glow = this.glow < this.glowTo ? Math.min(this.glowTo, this.glow + dt / 500) : Math.max(this.glowTo, this.glow - dt / 500);
+      const { amb, key, rim } = this.lights;
+      amb.intensity = mix(1.8, 1.05, this.glow);
+      key.intensity = mix(1.3, 0.45, this.glow);
+      rim.intensity = mix(0.5, 3.9, this.glow);
+      rim.position.y = mix(4.2, 2.3, this.glow);
       this.dirty = true;
     }
     this.ctl.update();

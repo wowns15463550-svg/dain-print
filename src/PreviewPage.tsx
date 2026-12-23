@@ -1,11 +1,12 @@
 // 파일 검사 · 책 미리보기 (/preview/) — 손님 기기 안에서만 파일을 열어 책 모양으로 보여 주고 간단한 실수를 알려 줌
+import { SADDLE_CHANGE_MAX } from "./order-options";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { Arrow } from "./App";
 import { Shell } from "./ServicePage";
 import { FileError, openFiles, openSample, type Src } from "./book/source";
 import { unfold, type Order } from "./book/impose";
 import { toned, type Tone } from "./book/print";
-import { analyze, dangers, foldLines, judge, PAPERS, panelsOf, sheetTh, trimAt, baseSize, planCover, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
+import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, panelsOf, sheetTh, trimAt, baseSize, planCover, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
 import type { Face, Model, Sheet, View3D } from "./book/view3d";
 
 const PRODUCTS: { id: Product; name: string; sub: string; slug: string; sizes: string[] }[] = [
@@ -16,16 +17,17 @@ const PRODUCTS: { id: Product; name: string; sub: string; slug: string; sizes: s
   { id: "sheet", name: "포스터 · 전단 · 명함", sub: "재단선 확인", slug: "poster", sizes: ["B2", "A2", "B3", "A3", "A4", "A5", "B4", "B5", "B6", "A6", "명함"] },
 ];
 const FOLDS = ["3단 접지", "반접지", "3단 병풍", "4단 병풍"];
-const DEF: Opts = { size: "auto", side: "both", coverSide: "one", paper: "copy", fold: "3단 접지", joined: false, fit: "in", inner: "모조지 100g", split: "auto" };
+const DEF: Opts = { size: "auto", side: "both", coverSide: "one", paper: "copy", fold: "3단 접지", joined: false, fit: "in", inner: "모조지 100g", coat: false, split: "auto" };
 type SlotId = "cover" | "main";
 type Ref = { slot: SlotId; page: number } | null;
 
 // ── 한 면 그림 만들기 ──
-type FaceOpt = { tone?: Tone; tint?: string; W: number; H: number; spine?: "l" | "r"; margin?: boolean; holes?: boolean; film?: boolean; top?: boolean };
+type FaceOpt = { fin?: string; tone?: Tone; tint?: string; W: number; H: number; spine?: "l" | "r"; margin?: boolean; holes?: boolean; film?: boolean; top?: boolean };
 function face(src: Src, i: number, crop: Box, o: FaceOpt): Face {
   const key = [src.id, i, crop.x, crop.y, crop.w, crop.h, JSON.stringify(o)].join("|");
   return {
     key,
+    fin: o.fin,
     draw: async (px) => {
       const s = px / Math.max(o.W, o.H); // px / 완성 mm
       const k = o.W / crop.w; // 파일 mm → 완성 mm
@@ -74,7 +76,10 @@ function face(src: Src, i: number, crop: Box, o: FaceOpt): Face {
 }
 function finish(c: HTMLCanvasElement, g: CanvasRenderingContext2D, s: number, o: FaceOpt) {
   if (o.film) {
-    g.fillStyle = "rgba(244,246,250,.3)";
+    // PVC 필름을 덮은 모습: 살짝 뿌옇고 비스듬한 빛 한 줄
+    const q = g.createLinearGradient(0, 0, c.width, c.height);
+    [[0, 0.17], [0.3, 0.2], [0.42, 0.36], [0.54, 0.2], [1, 0.17]].forEach(([k, a]) => q.addColorStop(k, `rgba(244,248,252,${a})`));
+    g.fillStyle = q;
     g.fillRect(0, 0, c.width, c.height);
   }
   if (o.spine) {
@@ -96,9 +101,10 @@ function finish(c: HTMLCanvasElement, g: CanvasRenderingContext2D, s: number, o:
   }
 }
 function blankFace(key: string, o: FaceOpt, color = o.tint || "#ffffff"): Face {
-  if (!o.spine) return { key, color };
+  if (!o.spine) return { key, color, fin: o.fin };
   return {
     key: "blank|" + key + JSON.stringify(o) + color,
+    fin: o.fin,
     draw: async (px) => {
       const s = px / 2 / Math.max(o.W, o.H);
       const c = document.createElement("canvas");
@@ -122,7 +128,7 @@ async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Tri
   const cropAt = (i: number) => boxOf(trims[i] || mt);
   if (product === "leaflet" || product === "sheet") {
     const ps = product === "leaflet" ? panelsOf(o.fold, W) : panelsOf("", W);
-    const fo: FaceOpt = { W, H, tone };
+    const fo: FaceOpt = { W, H, tone, fin: o.coat && canCoat(o.inner) ? "matte" : finOf(o.inner) };
     return {
       model: {
         kind: "fold", W, H,
@@ -148,18 +154,31 @@ async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Tri
   const last = f.length - 1;
   const mk = (r: Ref, right: boolean, i: number): Face => {
     const outer = (right && i === 0) || (!right && i === last);
-    const fo: FaceOpt = { W, H, top, tone, tint: product === "perfect" ? PAPERS[o.inner]?.tint : undefined, holes: spring, film: spring && outer, spine: spring || !outer || product === "perfect" ? (right ? "l" : "r") : undefined, margin: spring && o.paper === "copy" };
+    const fo: FaceOpt = { W, H, top, tone, tint: product === "perfect" ? PAPERS[o.inner]?.tint : undefined, holes: spring,
+      fin: spring ? "mojo" : product === "saddle" && outer && o.coat && canCoat(o.inner) ? "matte" : finOf(o.inner), spine: spring || !outer || product === "perfect" ? (right ? "l" : "r") : undefined, margin: spring && o.paper === "copy" };
     return r ? face(main, r.page, cropAt(r.page), fo) : blankFace("b", fo);
   };
-  const sheets: Sheet[] = f.map((r, i) => ({ f: mk(r, true, i), b: mk(b[i], false, i), th: product === "perfect" ? sheetTh(o.inner) : 0.118 }));
+  const sheets: Sheet[] = f.map((r, i) => ({ f: mk(r, true, i), b: mk(b[i], false, i), th: spring ? 0.118 : sheetTh(o.inner) }));
+  if (spring && sheets.length) {
+    // 앞뒤 무광 반투명 PVC 필름
+    const fo = (right: boolean): FaceOpt => ({ W, H, top, tone, fin: "snow", holes: true, film: true, spine: right ? "l" : "r", margin: o.paper === "copy" });
+    const under = (r: Ref, right: boolean) => (r ? face(main, r.page, cropAt(r.page), fo(right)) : blankFace("fb", fo(right)));
+    const pvc: Face = { key: "pvc", color: "#ffffff" };
+    sheets.unshift({ f: under(f[0], true), b: pvc, th: 0.2, film: true });
+    sheets.push({ f: pvc, b: under(b[b.length - 1], false), th: 0.2, film: true });
+    f.unshift(f[0]);
+    b.push(b[b.length - 1]);
+    b.unshift(null);
+    f.push(null);
+  }
   let spine: Face | undefined;
   let wrap = false;
   if (product === "perfect") {
     const plan = planCover(cover, W, H, o.coverSide);
     const T = sheets.length * sheetTh(o.inner) + 0.5;
-    const fo: FaceOpt = { W, H, top, tone };
+    const fo: FaceOpt = { W, H, top, tone, fin: "matte" }; // 무선 표지는 스노우지 250g 무광코팅 고정
     const inn = (right: boolean, src?: Src, page = 0, crop?: Box): Face => {
-      const q: FaceOpt = { ...fo, spine: right ? "l" : "r" };
+      const q: FaceOpt = { ...fo, fin: "snow", spine: right ? "l" : "r" };
       return src && crop ? face(src, page, crop, q) : blankFace("in", q);
     };
     let cf: Face = { key: "cf", color: "#f1f3f7" };
@@ -336,11 +355,12 @@ function Seg<T extends string>({ label, v, opts, on }: { label: string; v: T; op
   );
 }
 
+const SADDLE_THICK_OK = ["모조지 100g", "스노우지 100g", "스노우지 120g"]; // 28쪽부터 고를 수 있는 종이
 const DESKS: [string, string][] = [["wood", "나무 책상"], ["mat", "작업대"], ["linen", "린넨"], ["none", "기본"]];
 const deskUrl = (k: string) => (k === "none" ? "" : `/assets/pv-desk-${k}.webp`);
 
 /** 검사 결과를 주문서로 넘길 때 쓰는 값 (주문서 OrderPage applyCheck와 짝) */
-export type CheckResult = { product: Product; size: string; w: number; h: number; pages: number; side: "both" | "one"; coverSide: "one" | "both"; top: boolean; full: boolean; inner: string; fold: string; gray: boolean; name: string; notes: string[] };
+export type CheckResult = { product: Product; size: string; w: number; h: number; pages: number; side: "both" | "one"; coverSide: "one" | "both"; top: boolean; full: boolean; inner: string; coat: boolean; fold: string; gray: boolean; name: string; notes: string[] };
 
 function PreviewView() {
   const [product, setProduct] = useState<Product>("perfect");
@@ -429,7 +449,7 @@ function PreviewView() {
     setProduct(p);
     setCur(0);
     setTop(false);
-    set({ size: "auto", joined: false, split: "auto" });
+    set({ size: "auto", joined: false, split: "auto", coat: false, inner: p === "leaflet" ? "스노우지 200g" : p === "sheet" ? "스노우지 100g" : "모조지 100g" });
     setMode(p === "sheet" ? "flat" : "3d");
     if (sample) {
       put("cover", null);
@@ -454,6 +474,10 @@ function PreviewView() {
   // A4 · B5 가로형 무선·중철은 위로 넘기는 책만 가능
   const topOnly = !!trim && (product === "perfect" || product === "saddle") && trim.W > trim.H && trim.W > 213;
   const topE = top || topOnly;
+  // 쪽수가 많은 중철은 두꺼운 종이를 못 씀
+  useEffect(() => {
+    if (product === "saddle" && main && main.n > SADDLE_CHANGE_MAX && !SADDLE_THICK_OK.includes(o.inner)) set({ inner: "모조지 100g", coat: false });
+  }, [product, main, o.inner]);
   const plan = useMemo(() => planCover(cover, trim?.W || 210, trim?.H || 297, o.coverSide), [cover, trim, o.coverSide]);
   const coverTrim = useMemo<Trim | null>(() => {
     if (!cover) return null;
@@ -512,7 +536,7 @@ function PreviewView() {
     return () => {
       on = false;
     };
-  }, [main, cover, trims, coverTrim, product, o.side, o.coverSide, o.paper, o.inner, o.fold, o.joined, topE, tone]);
+  }, [main, cover, trims, coverTrim, product, o.side, o.coverSide, o.paper, o.inner, o.coat, o.fold, o.joined, topE, tone]);
   const lastMain = useRef("");
   useEffect(() => {
     if (!built) {
@@ -609,7 +633,7 @@ function PreviewView() {
       const p = x.at?.pages || [];
       return x.t.replace(/ \(지금.*\)$/, "") + (p.length ? ` (${x.at!.slot === "cover" ? "표지 " : ""}${p.slice(0, 5).join("·")}${p.length > 5 ? ` 외 ${p.length - 5}` : ""}쪽)` : "");
     });
-    const r: CheckResult = { product, size: trim.name, w: Math.round(trim.W), h: Math.round(trim.H), pages: main.n, side: o.side, coverSide: o.coverSide, top: topE, full: o.paper === "mojo", inner: o.inner, fold: o.fold, gray: tone === "gray", name: main.name, notes };
+    const r: CheckResult = { product, size: trim.name, w: Math.round(trim.W), h: Math.round(trim.H), pages: main.n, side: o.side, coverSide: o.coverSide, top: topE, full: o.paper === "mojo", inner: o.inner, coat: o.coat, fold: o.fold, gray: tone === "gray", name: main.name, notes };
     if (embed) return parent.postMessage({ dainCheck: r }, location.origin);
     try {
       sessionStorage.setItem("dain-check", JSON.stringify(r));
@@ -621,7 +645,7 @@ function PreviewView() {
     setMode("flat");
     if (isBook && built) {
       const hit = (a: Ref[]) => a.findIndex((r) => r && r.slot === slot && r.page === page);
-      const i = hit(built.f);
+      const i = built.f.map((r) => !!r && r.slot === slot && r.page === page).lastIndexOf(true); // 스프링은 필름 다음 장이 진짜 1쪽
       const j = hit(built.b);
       const to = i >= 0 ? i : j >= 0 ? j + 1 : cur;
       view.current?.goto(to);
@@ -633,11 +657,13 @@ function PreviewView() {
   // 지금 펼쳐진 쪽
   const L: Ref = built && isBook && cur > 0 ? built.b[cur - 1] ?? null : null;
   const R: Ref = built && isBook && cur < total ? built.f[cur] ?? null : null;
-  const pname = (r: Ref, left: boolean) => (r ? (r.slot === "cover" ? "표지" : `${r.page + 1}쪽`) : left ? (cur === 0 ? "" : "빈 면") : cur === total ? "" : "빈 면");
-  const where = !isBook ? "" : cur === 0 ? "앞표지" : cur === total ? "뒤표지" : [pname(L, true), pname(R, false)].filter(Boolean).join(" · ");
+  const pvc = product === "spring" && isBook;
+  const pname = (r: Ref, left: boolean) => (pvc && (left ? cur === 1 : cur === total - 1) ? "PVC 필름" : r ? (r.slot === "cover" ? "표지" : `${r.page + 1}쪽`) : left ? (cur === 0 ? "" : "빈 면") : cur === total ? "" : "빈 면");
+  const where = !isBook ? "" : cur === 0 ? (pvc ? "앞 필름 덮은 모습" : "앞표지") : cur === total ? (pvc ? "뒤 필름 덮은 모습" : "뒤표지") : [pname(L, true), pname(R, false)].filter(Boolean).join(" · ");
   const bare = product === "spring" && o.paper === "copy"; // 재단하지 않는 기본 스프링
   const flatOf = (r: Ref, side: "l" | "r") => {
-    if (!r) return <div className="pv-flat pv-none" style={{ ["--ar" as any]: (trim?.W || 1) / (trim?.H || 1), aspectRatio: `${trim?.W} / ${trim?.H}` }}><span>빈 면</span></div>;
+    const none = pvc && (side === "r" ? cur === 1 : cur === total - 1) ? "PVC 필름 (투명)" : "빈 면";
+    if (!r) return <div className="pv-flat pv-none" style={{ ["--ar" as any]: (trim?.W || 1) / (trim?.H || 1), aspectRatio: `${trim?.W} / ${trim?.H}` }}><span>{none}</span></div>;
     const s = r.slot === "cover" ? cover : main;
     const t = r.slot === "cover" ? coverTrim : trims[r.page] || trim;
     if (!s || !t || r.page >= s.n) return null;
@@ -699,14 +725,15 @@ function PreviewView() {
                     on={(v) => set({ split: v as Order | "none" })}
                   />
                 )}
-                {product === "perfect" && (
+                {PAPER_OF[product].length > 0 && (
                   <label className="pv-opt pv-size">
-                    <span>내지 종이 (책등 두께)</span>
-                    <select value={o.inner} onChange={(e) => set({ inner: e.target.value })}>
-                      {Object.keys(PAPERS).map((x) => <option key={x}>{x}</option>)}
+                    <span>{product === "perfect" ? "내지 종이 (책등 두께 · 질감)" : "종이 (질감)"}</span>
+                    <select value={o.inner} onChange={(e) => set({ inner: e.target.value, coat: o.coat && canCoat(e.target.value) })}>
+                      {PAPER_OF[product].filter((x) => product !== "saddle" || !main || main.n <= SADDLE_CHANGE_MAX || SADDLE_THICK_OK.includes(x)).map((x) => <option key={x}>{x}</option>)}
                     </select>
                   </label>
                 )}
+                {product !== "perfect" && canCoat(o.inner) && <Seg label={product === "saddle" ? "표지 코팅" : "코팅"} v={o.coat ? "y" : "n"} opts={[["n", "없음"], ["y", "무광코팅"]]} on={(v) => set({ coat: v === "y" })} />}
                 {product === "leaflet" && <Seg label="접는 방법" v={o.fold} opts={FOLDS.map((x) => [x, x])} on={(v) => set({ fold: v })} />}
                 {sizeOpts.length > 0 && (
                   <label className="pv-opt pv-size">
@@ -782,6 +809,7 @@ function PreviewView() {
                   <button type="button" onClick={() => view.current?.zoom(1.28)} aria-label="작게">－</button>
                   <button type="button" onClick={() => view.current?.home(true, true)}>위에서</button>
                   <button type="button" onClick={() => view.current?.home()}>처음 자리</button>
+                  <button type="button" onClick={() => view.current?.feel()}>종이 질감</button>
                   <button type="button" onClick={savePic}>사진 저장</button>
                 </div>
               )}

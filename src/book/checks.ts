@@ -108,6 +108,31 @@ export function trimAt(src: Src, i: number, base: Trim, fit: Fit): Trim {
 }
 
 // ── 쪽 살펴보기 ──
+/** 글자처럼 같은 색 · 비슷한 크기로 모여 있는 것, 또는 모양이 복잡한 마크만 남김 */
+function marksOnly(list: (Box & { c: number[]; cx: number })[]): Box[] {
+  const left = list.slice();
+  const out: Box[] = [];
+  while (left.length) {
+    const g = [left.pop()!];
+    for (let i = 0; i < g.length; i++)
+      for (let j = left.length - 1; j >= 0; j--) {
+        const a = g[i];
+        const b = left[j];
+        const size = Math.max(a.w, a.h, b.w, b.h);
+        const gapX = Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w);
+        const gapY = Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h);
+        const same = Math.abs(a.c[0] - b.c[0]) + Math.abs(a.c[1] - b.c[1]) + Math.abs(a.c[2] - b.c[2]) < 70;
+        if (same && gapX < size * 0.9 && gapY < size * 0.9) g.push(...left.splice(j, 1));
+      }
+    const x0 = Math.min(...g.map((b) => b.x)), y0 = Math.min(...g.map((b) => b.y));
+    const box = { x: x0, y: y0, w: Math.max(...g.map((b) => b.x + b.w)) - x0, h: Math.max(...g.map((b) => b.y + b.h)) - y0 };
+    const big = Math.max(...g.map((b) => Math.max(b.w, b.h)));
+    const cx = g.filter((b) => b.cx > 2.3).length;
+    if (big < 1.3) continue; // 점 · 티끌
+    if ((g.length >= 3 && cx >= g.length * 0.34) || (g.length < 3 && big > 3 && g.some((b) => b.cx > 3))) out.push(box);
+  }
+  return out;
+}
 function scan(c: HTMLCanvasElement, w: number, h: number, t: Trim, lines: boolean) {
   const W = c.width;
   const H = c.height;
@@ -136,9 +161,9 @@ function scan(c: HTMLCanvasElement, w: number, h: number, t: Trim, lines: boolea
   const X1 = Math.min(W, Math.round((t.x + t.w) * s)) - 1;
   const Y1 = Math.min(H, Math.round((t.y + t.h) * s)) - 1;
   const safe = Math.max(2, Math.round(((t.safe ?? SAFE) / t.k) * s));
-  const deep = Math.max(safe + 4, Math.round((11 / t.k) * s));
+  const deep = Math.max(safe + 4, Math.round(Math.min((26 / t.k) * s, Math.min(X1 - X0, Y1 - Y0) * 0.4))); // 옆 글자까지 보고 글자인지 판단
   const at = (x: number, y: number) => (y * W + x) * 4;
-  const blobs: Box[] = [];
+  const blobs: (Box & { c: number[]; cx: number })[] = [];
   let edgeInk = 0;
   if (!blank && X1 - X0 > deep * 2 && Y1 - Y0 > deep * 2) {
     // 네 변: a = 변을 따라, b = 안쪽으로 깊이
@@ -171,15 +196,18 @@ function scan(c: HTMLCanvasElement, w: number, h: number, t: Trim, lines: boolea
       for (let a = 0; a < len; a++)
         for (let b = 0; b < deep; b++) {
           const p = px(a, b);
-          const far = Math.abs(d[p] - bg[0]) + Math.abs(d[p + 1] - bg[1]) + Math.abs(d[p + 2] - bg[2]) > 110;
-          if (far) mask[b * len + a] = 1;
+          const df = Math.abs(d[p] - bg[0]) + Math.abs(d[p + 1] - bg[1]) + Math.abs(d[p + 2] - bg[2]);
+          if (df > 110) mask[b * len + a] = 1;
+          else if (df > 36) mask[b * len + a] = 3; // 바탕이 고르지 않은 자리
           else if (b < safe) same++;
         }
       if (same / (len * safe) < 0.72) return;
       const st: number[] = [];
-      for (let i = 0; i < len * safe; i++) {
+      for (let i = 0; i < len * deep; i++) {
         if (mask[i] !== 1) continue;
-        let a0 = len, a1 = 0, b0 = deep, b1 = 0, cnt = 0;
+        let a0 = len, a1 = 0, b0 = deep, b1 = 0, cnt = 0, rim = 0;
+        const sum = [0, 0, 0];
+        let sq = 0;
         st.push(i);
         mask[i] = 2;
         while (st.length) {
@@ -187,6 +215,8 @@ function scan(c: HTMLCanvasElement, w: number, h: number, t: Trim, lines: boolea
           const b = (j / len) | 0;
           const a = j - b * len;
           cnt++;
+          const q = px(a, b);
+          for (let k = 0; k < 3; k++) (sum[k] += d[q + k]), (sq += d[q + k] * d[q + k]);
           if (a < a0) a0 = a;
           if (a > a1) a1 = a;
           if (b < b0) b0 = b;
@@ -194,7 +224,10 @@ function scan(c: HTMLCanvasElement, w: number, h: number, t: Trim, lines: boolea
           for (const [da, db] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             const na = a + da;
             const nb = b + db;
-            if (na >= 0 && nb >= 0 && na < len && nb < deep && mask[nb * len + na] === 1) {
+            if (na < 0 || nb < 0 || na >= len || nb >= deep) continue;
+            const mk = mask[nb * len + na];
+            if (mk !== 1 && mk !== 2) rim++;
+            if (mk === 1) {
               mask[nb * len + na] = 2;
               st.push(nb * len + na);
             }
@@ -202,8 +235,25 @@ function scan(c: HTMLCanvasElement, w: number, h: number, t: Trim, lines: boolea
         }
         // 끝까지 닿은 것은 배경 그림, 모서리에 걸친 것은 옆 변의 배경
         if (b0 < 1 || a0 < 1 || a1 > len - 2 || cnt < 3) continue;
+        // 글자 · 마크인지 가려냄: 한 가지 색이고, 둘레가 고른 바탕이고, 크기가 적당해야 함 (사진 · 무늬 · 띠 · 테두리는 뺌)
+        const long = Math.max(a1 - a0, b1 - b0) + 1;
+        const thin = Math.min(a1 - a0, b1 - b0) + 1;
+        if (long > 42 * s || long < 0.9 * s || (long > 14 * s && long / thin > 9)) continue;
+        const c = sum.map((v) => v / cnt);
+        const sd = Math.sqrt(Math.max(0, sq / cnt - c[0] * c[0] - c[1] * c[1] - c[2] * c[2]) / 3);
+        if (sd > 64) continue; // 가장자리가 부드럽게 번지는 만큼은 봐 줌
+        const g = Math.max(1, Math.round(s));
+        let flat = 0;
+        let rough = 0;
+        for (let b = Math.max(0, b0 - g); b <= Math.min(deep - 1, b1 + g); b++)
+          for (let a = Math.max(0, a0 - g); a <= Math.min(len - 1, a1 + g); a++) {
+            const v = mask[b * len + a];
+            if (v === 0) flat++;
+            else if (v === 3) rough++;
+          }
+        if (rough > (flat + rough) * 0.45 + rim * 0.6) continue;
         const bx = si < 2 ? { x: X0 + a0, y: si === 0 ? Y0 + b0 : Y1 - b1, w: a1 - a0 + 1, h: b1 - b0 + 1 } : { x: si === 2 ? X0 + b0 : X1 - b1, y: Y0 + a0, w: b1 - b0 + 1, h: a1 - a0 + 1 };
-        blobs.push({ x: bx.x / s, y: bx.y / s, w: bx.w / s, h: bx.h / s });
+        blobs.push({ x: bx.x / s, y: bx.y / s, w: bx.w / s, h: bx.h / s, c, cx: (rim * rim) / (12.57 * cnt) });
       }
     });
   }
@@ -234,7 +284,7 @@ function scan(c: HTMLCanvasElement, w: number, h: number, t: Trim, lines: boolea
     }
     flush();
   }
-  return { blank, blobs: merge(blobs), edgeInk, vlines, vivid, colored };
+  return { blank, blobs: marksOnly(blobs), edgeInk, vlines, vivid, colored };
 }
 function merge(bs: Box[], gap = 2.2): Box[] {
   const out = bs.map((b) => ({ ...b }));
@@ -317,7 +367,7 @@ export function dangers(p: PageInfo, t: Trim): Box[] {
 // ── 판정 ──
 export type Issue = { lv: "bad" | "warn" | "info" | "ok"; t: string; d?: string; at?: { slot: "cover" | "main"; pages: number[] }; size?: string };
 export type Folds = { front: number[]; back: number[]; names: [string[], string[]] };
-export type Opts = { size: string; side: "both" | "one"; coverSide: "one" | "both"; paper: "copy" | "mojo"; fold: string; joined: boolean; fit: Fit; inner: string; split: "auto" | "none" | Order };
+export type Opts = { size: string; side: "both" | "one"; coverSide: "one" | "both"; paper: "copy" | "mojo"; fold: string; joined: boolean; fit: Fit; inner: string; coat: boolean; split: "auto" | "none" | Order };
 
 /** 내지 종이별 한 쪽 두께(mm) — brprint.co.kr 책등 계산기 값 (모조 백색 100g 0.059는 사장님 기준 100쪽 5.9mm와 같음) */
 export const PAPERS: Record<string, { p: number; tint?: string }> = {
@@ -332,7 +382,21 @@ export const PAPERS: Record<string, { p: number; tint?: string }> = {
   "랑데뷰 105g": { p: 0.064 },
   "랑데뷰 130g": { p: 0.0848 },
   "랑데뷰 160g": { p: 0.1109 },
+  "랑데뷰 190g": { p: 0.1306 },
+  "랑데뷰 240g": { p: 0.165 }, // 표에 없어 어림
+  "스노우지 200g": { p: 0.1 },
+  "스노우지 250g": { p: 0.125 }, // 표에 없어 어림
 };
+/** 품목마다 고를 수 있는 종이 (주문서 선택지와 같게) */
+export const PAPER_OF: Record<Product, string[]> = {
+  perfect: ["모조지 80g", "모조지 100g", "모조지 150g", "미색모조지 80g", "미색모조지 100g", "스노우지 100g", "스노우지 120g", "스노우지 150g", "랑데뷰 105g", "랑데뷰 130g", "랑데뷰 160g"],
+  saddle: ["모조지 100g", "모조지 150g", "스노우지 100g", "스노우지 120g", "스노우지 150g", "스노우지 200g", "스노우지 250g", "랑데뷰 130g", "랑데뷰 160g", "랑데뷰 190g"],
+  leaflet: ["스노우지 200g", "스노우지 150g", "스노우지 250g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"],
+  sheet: ["스노우지 100g", "스노우지 150g", "스노우지 200g", "스노우지 250g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"],
+  spring: [],
+};
+export const finOf = (paper: string) => (/랑데뷰/.test(paper) ? "rdv" : /스노우/.test(paper) ? "snow" : "mojo");
+export const canCoat = (paper: string) => /스노우/.test(paper) && Number(paper.match(/(\d+)g/)?.[1]) >= 190;
 export const sheetTh = (paper: string) => (PAPERS[paper]?.p ?? 0.059) * 2;
 
 /** 접는 자리 (완성 크기 기준 mm, 왼쪽부터) — 사장님 확인값: A4 97·100·100, A3 138·141·141, A5 68·71·71 */
@@ -406,10 +470,14 @@ function common(slot: "cover" | "main", s: Slot, label: string, noEdgeInk: boole
 
   const all = s.pages.filter(Boolean).length >= src.n; // 아직 살펴보는 중이면 찾은 것만 먼저 알려 줌
   const edge = s.pages.flatMap((p, i) => (p && dangers(p, tr(i)).length ? [i] : []));
-  if (edge.length) out.push(noEdgeInk
-    ? { lv: "warn", t: `${L}가장자리 흰 여백에 걸리는 글자·그림이 있어요`, d: "기본 인쇄는 사방 약 5mm가 비어서 나와요. 끝에서 5mm보다 안쪽으로 옮기거나 '풀페이지'로 바꿔 주세요.", at: { slot, pages: nums(edge) } }
-    : { lv: "bad", t: `${L}잘릴 수 있는 글자·그림이 있어요`, d: `재단할 때 1~3mm까지 움직일 수 있어요. 끝에서 ${SAFE}mm 이상 안쪽으로 옮겨 주세요.`, at: { slot, pages: nums(edge) } });
-  else if (all) out.push({ lv: "ok", t: `${L}가장자리에 위험한 글자가 안 보여요` });
+  const txt = edge.filter((i) => dangers({ ...s.pages[i]!, blobs: [] }, tr(i)).length);
+  const mk = edge.filter((i) => !txt.includes(i));
+  if (noEdgeInk && edge.length) out.push({ lv: "warn", t: `${L}가장자리 흰 여백에 걸리는 글자·마크가 있어요`, d: "기본 인쇄는 사방 약 5mm가 비어서 나와요. 끝에서 5mm보다 안쪽으로 옮기거나 '풀페이지'로 바꿔 주세요.", at: { slot, pages: nums(edge) } });
+  else {
+    if (txt.length) out.push({ lv: "bad", t: `${L}잘릴 수 있는 글자가 있어요`, d: `재단할 때 1~3mm까지 움직일 수 있어요. 글자는 끝에서 ${SAFE}mm 이상 안쪽으로 옮겨 주세요.`, at: { slot, pages: nums(txt) } });
+    if (mk.length) out.push({ lv: "warn", t: `${L}끝에 가까운 마크나 글자 모양이 있어요`, d: `로고나 글자라면 끝에서 ${SAFE}mm 이상 안쪽으로 옮겨 주세요. 배경 그림이면 그대로 두셔도 괜찮아요.`, at: { slot, pages: nums(mk) } });
+  }
+  if (all && !edge.length) out.push({ lv: "ok", t: `${L}가장자리에 잘릴 만한 글자가 안 보여요` });
   if (!noEdgeInk && t.bleed >= 0 && t.bleed < 1) {
     const ink = s.pages.flatMap((p, i) => (p && p.edgeInk ? [i] : []));
     if (ink.length) out.push({ lv: "warn", t: `${L}배경이 끝까지 있는데 재단 여백이 없어요`, d: "잘린 끝에 얇은 흰 선이 보일 수 있어요. 배경을 사방 3mm씩 더 크게 만들어 주시면 깔끔해요.", at: { slot, pages: nums(ink) } });
@@ -488,6 +556,7 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
     const sh = o.side === "both" ? Math.ceil(n / 2) : n;
     if (sh > 50) out.push({ lv: "bad", t: `한 권으로는 너무 두꺼워요 (${sh}장)`, d: "스프링은 한 권에 50장(양면 100쪽)까지예요." });
     else out.push({ lv: "ok", t: `${n}쪽 · 종이 ${sh}장` });
+    out.push({ lv: "info", t: "앞뒤에 무광 반투명 PVC 필름이 들어가요", d: "맨 앞과 맨 뒤에 필름을 한 장씩 덧대요. 필름 아래로 표지가 비쳐 보여요." });
     if (o.side === "both" && n % 2) out.push({ lv: "info", t: "쪽수가 홀수예요", d: "마지막 장 뒷면은 빈 종이로 나와요." });
     // 구멍 자리 (왼쪽으로 넘길 때 앞쪽 쪽은 왼쪽, 뒤쪽 쪽은 오른쪽)
     const hole = 8;

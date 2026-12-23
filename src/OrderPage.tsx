@@ -600,7 +600,15 @@ function fromCheck(it: Item, r: CheckResult): Item {
     if (!pick("paper", r.inner.replace("모조지", "모조")) && pick("paper", DIRECT)) v.paper_txt = r.inner;
   }
   if (it.pid === "spring") pick("paper", r.full ? "모조 100g" : "복사용지 (무림 M COPY 80g)");
+  if (it.pid === "saddle") {
+    const f = p.fields.find((y) => y.k === "paper");
+    const name = r.inner.replace("모조지", "모조");
+    if (f?.type === "pick" && (f.optsOf ? f.optsOf(v) : f.opts).includes(name)) v.paper = name;
+    pick("coat", r.coat ? "무광코팅" : "없음");
+  }
   if (it.pid === "sheet") {
+    pick("paper", r.inner);
+    pick("coat", r.coat ? "무광코팅" : "없음");
     pick("side", r.pages > 1 ? "양면" : "단면");
     if (!pick("fold", r.fold) && pick("fold", FOLD_OTHER)) v.fold_txt = r.fold;
   }
