@@ -146,6 +146,10 @@ const ASSETS = [
   // 파일 검사 책상 바닥: 위에서 똑바로 찍은 사진 (360°로 돌려도 안 늘어남)
   ["pv-top-wood.webp", "hf_20261223_105531_3dd56d29-f58d-4438-85ed-74fbc9e64645.ebbb24e18730792b76c9ea0f602b75db744d1b5a71d4db4cf864a96583c85796", { max: 2048 }],
   ["pv-top-linen.webp", "hf_20261223_105532_d65dc8a6-6501-49f2-a1de-91d089240970.3dec0e5304f6549861ec604d70b163bd2b9cfa1fde59ffce19e3a9539539b4f6", { max: 2048 }],
+  // 파일 검사 책상 둘레의 방 (초점 나간 실내, 힉스필드)
+  ["pv-room-wood.webp", "hf_20261223_113810_80f4784d-32d6-412b-aa5f-e8ae927a2a63.609bc1cf8da8a4c60c2c1ba174b78b7c0cd78b6dcf1518fc65402d59a87079c9", { max: 2048 }],
+  ["pv-room-mat.webp", "hf_20261223_113811_7892fdfb-ac4d-4f35-8710-bacff520e6a2.c1b25d27984b8bf7e82d0d7e9c594f11d6e76f9579893b18cc24e6d97c142b34", { max: 2048 }],
+  ["pv-room-linen.webp", "hf_20261223_113812_8a25ede2-58d1-4058-bf92-a3c6a210e64b.0090b1386f86759e4b1213d9d7c2ffe555513606b88f236d516eca2c39c91095", { max: 2048 }],
 ];
 
 // 작업 과정 짧은 영상(5초) — 있으면 건너뛰고, 받다가 실패해도 배포는 막지 않는다
