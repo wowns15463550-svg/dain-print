@@ -162,7 +162,10 @@ export async function checkPdf(file: File): Promise<CheckResult> {
 
   // 1) 사이즈 · 도련
   if (hit) {
-    if (hit.bleed > 0) lines.push(`✅ 사이즈: ${sizeLabel(hit)} (${fmt(hit.w)}×${fmt(hit.h)}mm) + 도련 ${hit.bleed}mm`);
+    if (hit.name === "명함" && hit.bleed < 2) {
+      lines.push(`⚠️ 명함 파일은 94×54mm로 만들어 주세요. 지금은 ${fmt(hit.w + hit.bleed * 2)}×${fmt(hit.h + hit.bleed * 2)}mm라 사방 2mm 작업 여백이 부족합니다.`);
+      ok = false;
+    } else if (hit.bleed > 0) lines.push(`✅ 사이즈: ${sizeLabel(hit)} (${fmt(hit.w)}×${fmt(hit.h)}mm) + 도련 ${hit.bleed}mm`);
     else {
       lines.push(`✅ 사이즈: ${sizeLabel(hit)} (${fmt(hit.w)}×${fmt(hit.h)}mm)`);
       lines.push(`⚠️ 도련(재단 여백)이 없습니다. 가장자리를 얇게 재단(약시)하면 ${hit.name}보다 조금 작아질 수 있습니다.`);

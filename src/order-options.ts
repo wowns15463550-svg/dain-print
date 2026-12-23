@@ -248,7 +248,7 @@ export const PRODUCTS: Product[] = [
     id: "card",
     name: "명함",
     slug: "business-card",
-    note: "완성 90 × 50mm가 기본이에요. 작업 파일은 사방 2mm 여백을 더한 94 × 54mm(최소 92 × 52mm)로 만들어 주시고, 글자 · 로고는 안쪽에 두세요. PDF로 보내 주세요. 접수 후 이상 없으면 2~3시간 안에 나옵니다.",
+    note: "완성 90 × 50mm가 기본이에요. 작업 파일은 사방 2mm 여백을 더한 94 × 54mm로 만들어 주시고, 글자 · 로고는 안쪽에 두세요. PDF로 보내 주세요. 접수 후 이상 없으면 2~3시간 안에 나옵니다.",
     fields: [
       { k: "csize", label: "크기", type: "pick", opts: ["90×50 (기본)", OTHER], def: "90×50 (기본)", pic: true },
       { k: "csize2", label: "그 외 크기", type: "pick", opts: ["90×45", "90×54", "90×90 (정사각)", "90×127", "90×136"], def: "90×45", pic: true, showIf: (v) => v.csize === OTHER, hint: "가로 90mm 기준의 다른 크기예요. 이 크기도 사방 2mm 여백을 더해 작업해 주세요." },

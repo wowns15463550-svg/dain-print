@@ -294,7 +294,7 @@ writeFileSync(
   "dist/templates/index.html",
   page({
     title: "인쇄 작업 템플릿 무료 받기 · 3단 리플렛 · 명함 · A4 전단 | 다인인쇄소",
-    desc: "A4 3단 리플렛(97 · 100 · 100mm), 명함(92 × 52mm), A4 전단(216 × 303mm) 작업 템플릿 PDF. 재단선 · 안전선 · 접는 선이 그려져 있어 바로 쓸 수 있습니다. 충무로 다인인쇄소.",
+    desc: "A4 3단 리플렛(97 · 100 · 100mm), 명함(94 × 54mm), A4 전단(216 × 303mm) 작업 템플릿 PDF. 재단선 · 안전선 · 접는 선이 그려져 있어 바로 쓸 수 있습니다. 충무로 다인인쇄소.",
     url: `${SITE_URL}templates/`,
     body: renderTemplates(),
     ld: {

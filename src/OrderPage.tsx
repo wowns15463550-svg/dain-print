@@ -384,7 +384,7 @@ function PaperPick({ f, v, set }: { f: Extract<Field, { type: "pick" }>; v: Vals
 
 // 접지 칸 크기 안내 (A3·A4·A5는 사장님 확인값, B4·B5·B6·A6은 3mm 규칙으로 계산한 소수점 값)
 // 주문서 품목 → 파일 검사 페이지(/preview/)의 품목
-const PV_ITEM: Record<string, string> = { perfect: "perfect", spring: "spring", saddle: "saddle", sheet: "leaflet", flyer: "sheet", card: "sheet", poster: "sheet", single: "sheet", form: "sheet" };
+const PV_ITEM: Record<string, string> = { perfect: "perfect", spring: "spring", saddle: "saddle", sheet: "leaflet", flyer: "sheet", card: "card", poster: "sheet", single: "sheet", form: "sheet" };
 
 const FOLD_PANELS: Record<string, { front: [string, number][]; back: [string, number][] }> = {
   "A4|3단 접지": {
@@ -575,8 +575,8 @@ export function OrderRoot() {
 }
 
 // 파일 검사(/preview/) 결과 → 주문서 값
-const FILL: Record<string, boolean> = { perfect: true, spring: true, saddle: true }; // 쪽수까지 채워 주는 품목
-const PV_BACK: Record<string, string> = { perfect: "perfect", spring: "spring", saddle: "saddle", leaflet: "sheet" };
+const FILL: Record<string, boolean> = { perfect: true, spring: true, saddle: true, card: true }; // 쪽수까지 채워 주는 품목
+const PV_BACK: Record<string, string> = { perfect: "perfect", spring: "spring", saddle: "saddle", leaflet: "sheet", card: "card" };
 function fromCheck(it: Item, r: CheckResult): Item {
   const p = prod(it.pid);
   const v: Vals = { ...it.vals };
@@ -607,6 +607,16 @@ function fromCheck(it: Item, r: CheckResult): Item {
     const name = r.inner.replace("모조지", "모조");
     if (f?.type === "pick" && (f.optsOf ? f.optsOf(v) : f.opts).includes(name)) v.paper = name;
     pick("coat", r.coat ? "무광코팅" : "없음");
+  }
+  if (it.pid === "card") {
+    const f = p.fields.find((y) => y.k === "csize2");
+    const o2 = f?.type === "pick" ? f.opts.find((x) => x.startsWith(r.size)) : undefined;
+    if (r.size !== "명함" && o2) {
+      v.csize = OTHER;
+      v.csize2 = o2;
+    } else v.csize = "90×50 (기본)";
+    pick("paper", r.inner.replace("랑데뷰 ", "랑데뷰지 "));
+    if (r.kinds) v.kinds = r.kinds;
   }
   if (it.pid === "sheet") {
     pick("paper", r.inner);

@@ -1,5 +1,5 @@
 // 리플렛: 접은 한 면씩 따로 온 파일(4쪽 · 6쪽 · 8쪽)을 겉면 · 안쪽면 두 장으로 짜맞춤
-import { baseSize, SIZES, trimOf, type PageInfo, type Trim } from "./checks";
+import { baseSize, isCard, SIZES, trimOf, type PageInfo, type Trim } from "./checks";
 import type { Src } from "./source";
 
 type Slot = { p: number; x: number; w: number; cx: number; cy: number; scale: number };
@@ -21,7 +21,7 @@ function own(src: Src, i: number) {
   const m = src.mark?.m || 0;
   if (src.mark) return { x: m, y: m, w: z.w - 2 * m, h: z.h - 2 * m, b: src.mark.bleed };
   if (src.kind === "img") return { x: 0, y: 0, w: z.w, h: z.h, b: 0 };
-  const t = trimOf(z.w, z.h, "auto", false, Object.keys(SIZES).filter((n) => n !== "명함"));
+  const t = trimOf(z.w, z.h, "auto", false, Object.keys(SIZES).filter((n) => !isCard(n)));
   if (t.name) return { x: t.x, y: t.y, w: t.w, h: t.h, b: Math.min(5, t.bleed) };
   // 3단처럼 좁은 면: 높이로 여백을 알아냄
   const b = [0, 3, 2, 5].find((k) => [210, 297, 148, 182, 257, 128].some((h) => Math.abs(z.h - h - 2 * k) < 0.8)) ?? 0;
@@ -76,7 +76,7 @@ export function gather(src: Src, fold: string): Leaf | null {
   const H = base.h;
   const W0 = Math.max(...raw.map(sum));
   // A5 두 쪽은 296mm라 A4(297)보다 1mm 모자람 → 정해진 크기에 맞춰 살짝 늘려 흰 줄이 안 생기게
-  const std = src.kind === "img" ? undefined : Object.keys(SIZES).filter((n) => n !== "명함").map((n) => SIZES[n]).flatMap(([a, b]) => [[a, b], [b, a]]).find(([a, b]) => near(W0, a, 1.6) && near(H, b, 1.6));
+  const std = src.kind === "img" ? undefined : Object.keys(SIZES).filter((n) => !isCard(n)).map((n) => SIZES[n]).flatMap(([a, b]) => [[a, b], [b, a]]).find(([a, b]) => near(W0, a, 1.6) && near(H, b, 1.6));
   const sx = std ? std[0] / W0 : 1;
   const W = W0 * sx;
   raw.forEach((r) => r.forEach((v, j) => (r[j] = v * sx)));

@@ -42,6 +42,7 @@ const AD: Record<string, [string, string]> = {
   spring: ["내 파일, 책으로 먼저 넘겨 보세요", "PDF를 넣으면 스프링과 앞뒤 필름까지 끼운 모습으로 보여 드려요."],
   saddle: ["내 파일, 책으로 먼저 넘겨 보세요", "PDF를 넣으면 가운데를 철심으로 묶은 책으로 보여 드려요."],
   leaflet: ["접으면 어떤 모습인지 먼저 보세요", "PDF를 넣으면 접는 자리에 맞춰 접어 보여 드려요."],
+  card: ["내 명함, 앞뒤로 먼저 보세요", "PDF를 넣으면 90×50mm로 잘린 모습과 여백을 보여 드려요."],
   sheet: ["어디까지 잘리는지 먼저 보세요", "PDF나 사진을 넣으면 재단선을 그려서 보여 드려요."],
 };
 export function PvCard({ item, fill, done, onOpen }: { item: string; fill?: boolean; done?: { name: string; pic?: string; notes: string[] }; onOpen: () => void }) {
@@ -61,7 +62,7 @@ export function PvCard({ item, fill, done, onOpen }: { item: string; fill?: bool
               {done.notes.length > 4 && <li>외 {done.notes.length - 4}가지</li>}
             </ul>
           )}
-          <p>{fill ? "크기와 쪽수를 아래에 채워 두었으니 맞는지 봐 주세요. " : ""}<strong>파일은 카톡 채팅창에 따로 보내 주셔야 해요.</strong></p>
+          <p>{fill ? (item === "card" ? "크기 · 용지 · 종류 수를" : "크기와 쪽수를") + " 아래에 채워 두었으니 맞는지 봐 주세요. " : ""}<strong>파일은 카톡 채팅창에 따로 보내 주셔야 해요.</strong></p>
           <button type="button" onClick={onOpen}>다시 검사하기</button>
         </div>
       </div>
@@ -72,7 +73,7 @@ export function PvCard({ item, fill, done, onOpen }: { item: string; fill?: bool
       <span>
         <b>{t}</b>
         <em>{d}</em>
-        <em className="pvc-k">잘리는 글자 · 화질 · 쪽수까지 자동으로 확인해요{fill ? ". 크기와 쪽수는 주문서에 저절로 채워집니다." : ""}</em>
+        <em className="pvc-k">잘리는 글자 · 화질 · 쪽수까지 자동으로 확인해요{fill ? `. ${item === "card" ? "크기 · 용지 · 종류 수는" : "크기와 쪽수는"} 주문서에 저절로 채워집니다.` : ""}</em>
         <i>파일 넣고 미리보기</i>
         <small>파일은 손님 기기 안에서만 열리고 어디에도 올라가지 않아요.</small>
       </span>

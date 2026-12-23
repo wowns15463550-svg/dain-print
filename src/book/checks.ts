@@ -6,7 +6,7 @@ import { MM, type Src } from "./source";
 import type { Pre } from "./preflight";
 
 import type { Leaf } from "./leaf";
-export type Product = "perfect" | "spring" | "saddle" | "leaflet" | "sheet";
+export type Product = "perfect" | "spring" | "saddle" | "leaflet" | "sheet" | "card";
 export type Box = { x: number; y: number; w: number; h: number }; // 파일 쪽 기준 mm
 export type PageInfo = {
   w: number;
@@ -34,7 +34,9 @@ export const SIZES: Record<string, [number, number]> = {
   A3: [297, 420], A4: [210, 297], A5: [148, 210], A6: [105, 148],
   B4: [257, 364], B5: [182, 257], B6: [128, 182],
   B2: [510, 740], A2: [420, 594], B3: [360, 500], 명함: [90, 50],
+  "90×45": [90, 45], "90×54": [90, 54], "90×90": [90, 90], "90×127": [90, 127], "90×136": [90, 136],
 };
+export const isCard = (n: string) => n === "명함" || n.startsWith("90×");
 const TOL = 1.6;
 export const SAFE = 1; // 2026-12-23 사장님: 거의 끝까지 와도 대부분 안 잘림 → 정말 딱 붙은 것만 알림
 export const LOW_DPI = 60; // 누가 봐도 흐린 사진만
@@ -68,9 +70,9 @@ export function trimOf(w: number, h: number, want: string, img: boolean, names: 
   }
   if (want !== "auto" || img) {
     // 비율이 같으면 키우거나 줄여서 인쇄하는 것으로 봄
-    for (const n of want === "auto" ? ["A4", ...names.filter((x) => x !== "A4")] : cand) {
+    for (const n of want === "auto" && names.includes("A4") ? ["A4", ...names.filter((x) => x !== "A4")] : cand) {
       const [W, H] = both(n)[0];
-      for (const b of [0, 3]) {
+      for (const b of isCard(n) ? [2, 0] : [0, 3]) {
         const r = (W + 2 * b) / (H + 2 * b);
         if (Math.abs(w / h / r - 1) < 0.012) return mk(W, H, n, (W + 2 * b) / w);
       }
@@ -103,7 +105,7 @@ export function trimAt(src: Src, i: number, base: Trim, fit: Fit): Trim {
   const z = src.size(i);
   const b = baseSize(src);
   if (Math.abs(z.w - b.w) <= 2 && Math.abs(z.h - b.h) <= 2) return base;
-  const own = trimOf(z.w, z.h, "auto", src.kind === "img", Object.keys(SIZES).filter((n) => n !== "명함"));
+  const own = trimOf(z.w, z.h, "auto", src.kind === "img", Object.keys(SIZES).filter((n) => !isCard(n)));
   const r = [base.W / own.W, base.H / own.H];
   const f = fit === "in" ? Math.min(...r) : Math.max(...r);
   const k = own.k * f;
@@ -403,6 +405,7 @@ export const PAPER_OF: Record<Product, string[]> = {
   leaflet: ["스노우지 200g", "스노우지 150g", "스노우지 250g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"],
   sheet: ["스노우지 100g", "스노우지 150g", "스노우지 200g", "스노우지 250g", "랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"],
   spring: [],
+  card: ["랑데뷰 240g", "스노우지 250g"], // 명함은 이 두 가지만, 코팅 없음
 };
 export const finOf = (paper: string) => (/랑데뷰/.test(paper) ? "rdv" : /스노우/.test(paper) ? "snow" : "mojo");
 export const canCoat = (paper: string) => /스노우/.test(paper) && Number(paper.match(/(\d+)g/)?.[1]) >= 190;
@@ -537,7 +540,7 @@ function sizing(src: Src, t: Trim, L: string, slot: "cover" | "main"): Issue[] {
   } else if (!t.name) {
     const near = slot === "main" ? nearSize(own.w, own.h) : "";
     out.push({ lv: "warn", t: `${L}자주 쓰는 크기가 아니에요 (${mmx(own.w, own.h)})`, d: `일부러 정한 별사이즈면 괜찮아요. 아니라면 만들 크기에 맞춰 보세요. 여백이 생기는지, 잘리는지 바로 보여 드려요.`, size: near });
-  } else out.push({ lv: "ok", t: `${L}크기 ${t.name}${t.W > t.H && t.name !== "명함" ? " 가로" : ""} (${mmx(t.W, t.H)})${t.bleed ? ` + 재단 여백 ${t.bleed}mm` : ""}` });
+  } else out.push({ lv: "ok", t: `${L}크기 ${t.name}${t.W > t.H && !isCard(t.name) ? " 가로" : ""} (${mmx(t.W, t.H)})${t.bleed ? ` + 재단 여백 ${t.bleed}mm` : ""}` });
   return out;
 }
 
@@ -684,12 +687,22 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
       else if (offs.some((d) => d !== undefined)) out.push({ lv: "ok", t: `${side}: 면 나눔이 접는 선과 맞아요` });
     });
   }
+  if (product === "card") {
+    const need = mmx(t.W + 4, t.H + 4);
+    const b = baseSize(main.src);
+    const m = main.src.mark?.m || 0;
+    if (t.fit || t.bleed < 1.8) out.push({ lv: main.pages.some((p) => p?.edgeInk) ? "bad" : "warn", t: `작업 크기를 ${need}로 만들어 주세요`, d: `${main.src.kind === "img" ? "사진이 완성 크기에 딱 맞아서 남는 여백이 없어요" : `지금은 ${mmx((b.w - 2 * m) * (t.fit ? 1 : t.k), (b.h - 2 * m) * (t.fit ? 1 : t.k))}예요`}. 완성은 ${mmx(t.W, t.H)}이고, 자를 때 필요한 여백이 사방 2mm씩 있어야 해요. 배경만 끝까지 넓히고 글자와 로고는 그대로 두시면 돼요.` });
+    else out.push({ lv: "ok", t: "사방 2mm 작업 여백이 있어요" });
+    if (n === 1) out.push({ lv: "info", t: "앞면만 있어요", d: "뒷면도 인쇄하시려면 앞 · 뒤 2쪽으로 넣어 주세요." });
+    else if (o.side === "both" && n % 2) out.push({ lv: "warn", t: `쪽수가 홀수예요 (지금 ${n}쪽)`, d: "앞 · 뒤 · 앞 · 뒤 순서로 짝을 맞춰 주세요. 모두 앞면만 있는 명함이면 '단면'을 골라 주세요." });
+    if (n > (o.side === "both" ? 2 : 1)) out.push({ lv: "info", t: `명함 ${Math.ceil(n / (o.side === "both" ? 2 : 1))}종으로 봤어요`, d: o.side === "both" ? "두 쪽씩 앞 · 뒤로 묶었어요." : "한 쪽을 한 종류로 봤어요." });
+  }
   if (product === "sheet") {
     if (Math.min(t.W, t.H) > 512 || Math.max(t.W, t.H) > 742) out.push({ lv: "bad", t: `B2(510×740mm)보다 커요`, d: "B2까지만 인쇄할 수 있어요." });
     if (n > 2) out.push({ lv: "info", t: `${n}쪽이 들어 있어요`, d: "종류가 여러 개면 수량을 종류마다 알려 주세요." });
   }
   if (main.leaf && main.sheet) out.push(...sizing(main.leaf.src, main.sheet, "펼친 ", "main").map((x) => (/자주 쓰는/.test(x.t) ? { lv: "info" as const, t: `펼친 크기가 별사이즈예요 (${mmx(main.sheet!.W, main.sheet!.H)})`, d: "일부러 정한 크기면 괜찮아요. 정해진 크기로 하시려면 '완성 크기'에서 골라 주세요." } : x)));
-  out.push(...common("main", main, product === "perfect" ? "내지" : "", product === "spring" && o.paper === "copy"));
+  out.push(...common("main", main, product === "perfect" ? "내지" : "", product === "spring" && o.paper === "copy").filter((x) => product !== "card" || !/재단 여백이 없어요/.test(x.t)));
   if (main.pages.every(Boolean) && book) {
     const col = main.pages.filter((p) => p?.colored).length;
     if (product !== "saddle") out.push({ lv: "info", t: col === 0 ? "색이 있는 쪽이 없어요 (모두 흑백)" : `칼라 ${col}쪽 · 흑백 ${n - col}쪽` });
@@ -697,6 +710,11 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
   if (main.pages.every(Boolean) && book) out.push(...numbering(main), ...blanks(main, product === "perfect"));
   // 너무 큰 파일은 한 번만 말함
   if (out.some((x) => x.lv === "bad" && x.size)) for (let i = out.length - 1; i >= 0; i--) if (out[i].lv === "warn" && out[i].size) out.splice(i, 1);
+  if (product === "card") out.forEach((x) => {
+    const ko = (y: string) => y.replace(/파일을 명함로/g, `파일을 ${mmx(t.W + 4, t.H + 4)}로`).replace(/명함는/g, "명함은").replace(/명함(\([^)]*\))?로/g, "명함$1으로");
+    x.t = ko(x.t);
+    x.d = x.d && ko(x.d);
+  });
   if (product === "spring") out.forEach((x) => x.size && (x.size = "A4"));
   const rank = { bad: 0, warn: 1, info: 2, ok: 3 };
   return out.sort((a, b) => rank[a.lv] - rank[b.lv]);

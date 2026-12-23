@@ -201,14 +201,14 @@ export async function openFiles(files: File[]): Promise<Src> {
 }
 
 // ── 예시 파일 (직접 그린 그림) ──
-export type SampleKind = "cover" | "inner" | "booklet" | "leaflet" | "poster";
+export type SampleKind = "cover" | "inner" | "booklet" | "leaflet" | "poster" | "card";
 const HUES = ["#00AEEF", "#EC008C", "#02377C", "#F2B600", "#1E4BD2", "#EC008C"]; // 다인 로고 색
 export function openSample(kind: SampleKind): Src {
   const book = (i: number, n: number) => ({ w: 216, h: 303, p: i, n });
-  const n = kind === "cover" ? 1 : kind === "inner" ? 40 : kind === "booklet" ? 16 : kind === "leaflet" ? 2 : 1;
+  const n = kind === "cover" ? 1 : kind === "inner" ? 40 : kind === "booklet" ? 16 : kind === "leaflet" || kind === "card" ? 2 : 1;
   const T = 40 * 0.118 * 0.5; // 표지 예시의 책등 (40쪽 = 20장)
   const size = (i: number) =>
-    kind === "cover" ? { w: 420 + T + 6, h: 303 } : kind === "leaflet" ? { w: 303, h: 216 } : kind === "poster" ? { w: 420, h: 594 } : { w: book(i, n).w, h: 303 };
+    kind === "cover" ? { w: 420 + T + 6, h: 303 } : kind === "leaflet" ? { w: 303, h: 216 } : kind === "poster" ? { w: 420, h: 594 } : kind === "card" ? { w: 94, h: 54 } : { w: book(i, n).w, h: 303 };
   const paint = (g: CanvasRenderingContext2D, i: number) => {
     const { w, h } = size(i);
     const F = (px: number, wt = 700) => (g.font = `${wt} ${px}px Pretendard, "Pretendard Variable", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`);
@@ -258,6 +258,24 @@ export function openSample(kind: SampleKind): Src {
         g.fillStyle = c;
         g.fillRect(27 + k * 13, 268, 10, 10);
       });
+      return;
+    }
+    if (kind === "card") {
+      if (i) {
+        g.fillStyle = NAVY;
+        g.fillRect(0, 0, w, h);
+        mark(35, 15, 24);
+        return;
+      }
+      mark(11, 11, 12);
+      g.fillStyle = NAVY;
+      F(6.4, 900);
+      g.fillText("김다인", 11, 34);
+      F(2.5, 600);
+      g.fillText("다인인쇄소 · 예시 명함", 11, 39.5);
+      g.fillStyle = "#4A5363";
+      F(2.3, 500);
+      ["010-0000-0000", "서울 중구 충무로", "www.dainprint.co.kr"].forEach((x, k) => g.fillText(x, 55, 34 + k * 4.2));
       return;
     }
     if (kind === "poster") {

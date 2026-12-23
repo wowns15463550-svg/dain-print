@@ -7,7 +7,7 @@ import { passing, wheelK } from "./wheel";
 export type Face = { key: string; draw?: (px: number) => Promise<HTMLCanvasElement>; color?: string; /** 종이 · 코팅 느낌 */ fin?: string };
 export type Sheet = { f: Face; b: Face; th: number; cover?: boolean; /** 반투명 PVC 필름 */ film?: boolean };
 export type BookModel = { kind: "book"; W: number; H: number; sheets: Sheet[]; binding: "perfect" | "spring" | "saddle"; spine?: Face; top: boolean };
-export type FoldModel = { kind: "fold"; W: number; H: number; /** 안쪽면 기준 왼쪽부터 */ panels: number[]; inner: Face; outer: Face; type: string };
+export type FoldModel = { kind: "fold"; W: number; H: number; /** 안쪽면 기준 왼쪽부터 */ panels: number[]; inner: Face; outer: Face; type: string; /** 작은 명함을 크게 보여 줄 때의 배율 */ zoom?: number };
 export type Model = BookModel | FoldModel;
 
 const U = 0.01; // mm → 3D 단위
@@ -180,10 +180,10 @@ export class View3D {
       t.anisotropy = 8;
       // 위에서 똑바로 찍은 책상 사진을 바닥에 깔아서 어느 쪽에서 봐도 늘어나지 않음. 멀리는 거울처럼 이어지며 흐려짐
       const mat = new THREE.ShaderMaterial({
-        uniforms: { map: { value: t }, props: { value: /mat/.test(url) ? 0 : 1 } },
+        uniforms: { map: { value: t }, props: { value: /mat/.test(url) ? 0 : 1 }, zm: { value: 1 } },
         vertexShader: "varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position,1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
-        fragmentShader: `uniform sampler2D map; uniform float props; varying vec3 w;
-          void main(){ vec2 p = vec2(w.x, -w.z) / ${DESK_W.toFixed(1)}; float r = length(w.xz);
+        fragmentShader: `uniform sampler2D map; uniform float props; uniform float zm; varying vec3 w;
+          void main(){ vec2 p = vec2(w.x, -w.z) / ${DESK_W.toFixed(1)} / zm; float r = length(w.xz);
             float k = smoothstep(${(DESK_W * 0.5).toFixed(1)}, ${(DESK_W * 1.6).toFixed(1)}, r);
             vec3 one = texture2D(map, p + .5, k * 4.).rgb;
             // 사진 바깥은 물건이 없는 가운데 부분을 거울처럼 이어 붙임
@@ -463,7 +463,10 @@ export class View3D {
     mat.specular.set(sp);
     mat.shininess = sh;
     const t = b ? this.grain(b) : null;
-    if (t && this.m) t.repeat.set(this.m.W / 20, this.m.H / 20);
+    if (t && this.m) {
+      const z = (this.m.kind === "fold" && this.m.zoom) || 1;
+      t.repeat.set(this.m.W / 20 / z, this.m.H / 20 / z);
+    }
     if (!mat.bumpMap !== !t) mat.needsUpdate = true;
     mat.bumpMap = t;
     mat.bumpScale = k;
@@ -1055,6 +1058,8 @@ export class View3D {
     const hh = this.span().h / (m.kind === "book" && m.top ? 2 : 1);
     this.rack.rotation.x = a;
     this.rack.position.set(0, (Math.sin(a) * hh) / 2, m.kind === "book" ? (-Math.sin(a) * this.thick(m, 0, m.sheets.length)) / 2 : 0);
+    // 눈금 매트는 명함을 키운 만큼 같이 키워야 1cm 눈금이 맞음
+    if (this.desk) this.desk.material.uniforms.zm.value = this.desk.material.uniforms.props.value ? 1 : (m.kind === "fold" && m.zoom) || 1;
     this.lights.head.intensity = ease(this.up) * 0.95;
     this.lights.head.position.copy(this.cam.position);
     this.lights.head.target.position.copy(this.ctl.target);
