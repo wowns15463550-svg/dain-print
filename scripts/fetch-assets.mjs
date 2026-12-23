@@ -145,7 +145,7 @@ const ASSETS = [
   // 파일 검사 책상 테마 (2026-12-23)
   // 파일 검사 책상 바닥: 위에서 똑바로 찍은 사진 (360°로 돌려도 안 늘어남)
   ["pv-top-wood.webp", "hf_20261223_105531_3dd56d29-f58d-4438-85ed-74fbc9e64645.ebbb24e18730792b76c9ea0f602b75db744d1b5a71d4db4cf864a96583c85796", { max: 2048 }],
-  ["pv-top-mat.webp", "hf_20261223_105532_e30f8a7e-1c2b-41cb-8bd9-dc6ced0a70af.3eaf02aee21092486fd2c4238b7ac3d9382f0c3c06be484591735a5dd50887d0", { max: 2048 }],
+  ["pv-top-linen.webp", "hf_20261223_105532_d65dc8a6-6501-49f2-a1de-91d089240970.3dec0e5304f6549861ec604d70b163bd2b9cfa1fde59ffce19e3a9539539b4f6", { max: 2048 }],
   ["pv-desk-wood.webp", "hf_20261223_022933_2cd70ea0-b7de-4322-adff-f0bd480f44bc.a615ed5f833d212a9eb62c552dbbd82adef89b356e557b505d51c28d5816603e", { max: 1600 }],
   ["pv-desk-mat.webp", "hf_20261223_022933_760bf271-0008-42d6-9340-ac3a08d01a2e.dbd15a4143d81e50a9ec9bb5a34122513fd4b32ab0bfa40aac135603c27ae6c9", { max: 1600 }],
   ["pv-desk-linen.webp", "hf_20261223_022934_d8008fab-a39e-47be-b5a4-aa33f44a9da7.28ea6a4acc14c90fc490f037ddef6560af6f63e07b93edb4e75001882d5055ab", { max: 1600 }],
