@@ -280,3 +280,25 @@ html[data-pvbig] :is(.hdr,.qm,.fab,.mob-bar,.dc-launch,.dc-panel){display:none!i
 .pv-snd.on{background:var(--accent);color:#fff}
 @media (max-width:640px){.dn .pv-stage .pv-logo{top:106px}}
 .dn .pv-stage .pv-hint{top:62px;left:14px;right:auto;transform:none;max-width:calc(100% - 140px)}
+.pv-film{position:absolute;inset:auto 14px 62px auto;z-index:6;width:300px;max-height:calc(100% - 80px);overflow:auto;display:grid;gap:12px;padding:18px;border-radius:12px;background:#fff;box-shadow:0 12px 36px rgba(13,21,38,.28);font-size:14px}
+.pv-film>b{font-size:16px;font-weight:700}
+.pv-film small{color:#5b6577;font-size:12.5px;line-height:1.5}
+.pv-film button,.pv-film a{min-height:42px;padding:0 14px;border:1px solid #cfd6e2;border-radius:8px;background:#fff;font-size:14px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+.pv-film .hot{background:var(--accent);border-color:var(--accent);color:#fff}
+.pv-film .x{position:absolute;top:8px;right:8px;min-height:36px;width:36px;padding:0;border:0}
+.pv-film .sh{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pv-film .sh button{flex-direction:column;gap:3px;padding:10px 2px}
+.pv-film .sh button[aria-checked=true]{border-color:var(--accent);background:#eef2ff;color:var(--accent)}
+.pv-film .sh i{height:26px;display:block;border:2px solid currentColor;border-radius:3px;margin-bottom:3px;width:26px}
+.pv-film .sh i.tall{width:15px}.pv-film .sh i.wide{width:38px;height:22px;margin:2px 0 5px}
+.pv-film .sh small{font-size:11.5px;font-weight:500}
+.pv-film label{display:flex;gap:8px;align-items:center;min-height:32px}
+.pv-film label input{width:18px;height:18px;accent-color:var(--accent)}
+.pv-film video{width:100%;max-height:300px;border-radius:8px;background:#0d1526;object-fit:contain}
+.pv-film .go{display:flex;flex-wrap:wrap;gap:8px}.pv-film .go .hot{flex:1 0 100%}
+.pv-film p[role=alert]{color:#b3261e;margin:0}
+.pv-film.run{inset:0;width:auto;max-height:none;border-radius:0;box-shadow:none;background:rgba(13,21,38,.62);color:#fff;align-content:center;justify-items:center;text-align:center}
+.pv-film.run button{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}
+.pv-fbar{display:block;width:min(260px,70%);height:6px;border-radius:3px;background:rgba(255,255,255,.28);overflow:hidden}.pv-fbar i{display:block;height:100%;background:#fff}
+.pv-stage canvas{object-fit:contain}
+@media (max-width:640px){.pv-film{inset:auto 10px 10px 10px;width:auto}}

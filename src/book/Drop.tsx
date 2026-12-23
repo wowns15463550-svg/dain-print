@@ -11,7 +11,7 @@ export function Drop({ id, label, hint, src, onFiles, onClear, busy, err }: { id
   };
   return (
     <div className={"pv-drop" + (over ? " over" : "") + (src ? " has" : "") + (err ? " err" : "")} onDragOver={(e) => (e.preventDefault(), setOver(true))} onDragLeave={() => setOver(false)} onDrop={drop}>
-      <input id={id} type="file" multiple accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" onChange={(e) => (onFiles([...(e.target.files || [])]), (e.target.value = ""))} />
+      <input id={id} type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.ai,.jpg,.jpeg,.png,.webp" onChange={(e) => (onFiles([...(e.target.files || [])]), (e.target.value = ""))} />
       <label htmlFor={id}>
         <b>{label}</b>
         <span>{busy ? "파일을 여는 중이에요…" : src ? `${src.name} · ${src.n}쪽` : hint}</span>

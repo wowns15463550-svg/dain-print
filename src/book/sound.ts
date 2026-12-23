@@ -15,7 +15,7 @@ export function soundOn(): boolean {
 const bump = (x: number, c: number, w: number) => Math.exp(-(((x - c) / w) ** 2));
 
 /** 종이 한 장 소리를 그려 냄: 집어 듦(바스락) → 넘어가며 스침(쉬익) → 내려앉음(탁) */
-function paper(sr: number, stiff: boolean): Float32Array<ArrayBuffer> {
+export function paper(sr: number, stiff: boolean): Float32Array<ArrayBuffer> {
   const D = stiff ? 0.72 : 0.6;
   const n = Math.floor(sr * D);
   const out = new Float32Array(n);

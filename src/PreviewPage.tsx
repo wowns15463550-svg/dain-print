@@ -1,4 +1,5 @@
 // 파일 검사 · 책 미리보기 (/preview/) — 손님 기기 안에서만 파일을 열어 책 모양으로 보여 주고 간단한 실수를 알려 줌
+import { FilmBox } from "./FilmBox";
 import { SADDLE_CHANGE_MAX } from "./order-options";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Arrow } from "./App";
@@ -373,6 +374,7 @@ function PreviewView() {
   const [embed, setEmbed] = useState(false);
   const [all, setAll] = useState(false);
   const [up, setUp] = useState<"" | "stop" | "spin">(""); // 책을 세워서 돌려 보는 중
+  const [film, setFilm] = useState<"" | "open" | "run">(""); // 넘기는 영상 저장 창
   const [sound, setSound] = useState(false); // 처음에는 늘 무음
   const snd = useRef(false);
   snd.current = sound;
@@ -381,6 +383,7 @@ function PreviewView() {
   const view = useRef<View3D | null>(null);
   const live = useRef(src);
   live.current = src;
+  useEffect(() => setFilm(""), [product, src]);
   const P = PRODUCTS.find((x) => x.id === product)!;
   const set = (x: Partial<Opts>) => setO((v) => ({ ...v, ...x }));
   // 중철: 판이 짜진 파일이면 한 쪽씩 풀어서 씀
@@ -426,11 +429,22 @@ function PreviewView() {
     setErr((v) => ({ ...v, [k]: "" }));
     if (k === "main") setCur(0);
   };
+  const turnNo = useRef({ cover: 0, main: 0 });
   const load = async (k: SlotId, files: File[]) => {
     if (!files.length) return;
+    // 표지 · 내지 두 파일을 한꺼번에 놓으면 이름을 보고 나눠 넣음
+    if (product === "perfect" && files.length === 2) {
+      const cv = files.filter((f) => /표지|cover|커버/i.test(f.name));
+      if (cv.length === 1) {
+        await load("cover", cv);
+        return load("main", files.filter((f) => f !== cv[0]));
+      }
+    }
+    const no = ++turnNo.current[k];
     setOpen(k);
     try {
       const s = await openFiles(files);
+      if (turnNo.current[k] !== no) return s.close(); // 그 사이 다른 파일을 넣었음
       setSample(false);
       if (sample) put(k === "main" ? "cover" : "main", null);
       put(k, s);
@@ -440,6 +454,7 @@ function PreviewView() {
       if (k === "main") fitFold(s);
       if (k === "main" && product === "card") set({ side: s.n === 1 ? "one" : "both" });
     } catch (e) {
+      if (turnNo.current[k] !== no) return;
       setErr((v) => ({ ...v, [k]: e instanceof FileError ? e.message : "파일을 열지 못했어요. 다른 파일로 해 보시거나 카톡으로 보내 주세요." }));
     }
     setOpen("");
@@ -639,7 +654,8 @@ function PreviewView() {
   );
   const doneN = info.main.filter(Boolean).length + info.cover.filter(Boolean).length;
   const allN = info.main.length + info.cover.length;
-  const checking = doneN < allN;
+  // 막 넣은 순간(아직 한 쪽도 안 본 때)도 살펴보는 중으로 봄
+  const checking = doneN < allN || (!!main && !!trim && !info.main.length) || (!!cover && !!coverTrim && !info.cover.length);
   const nBad = issues.filter((x) => x.lv === "bad").length;
   const nWarn = issues.filter((x) => x.lv === "warn").length;
 
@@ -964,6 +980,7 @@ function PreviewView() {
                   <button type="button" onClick={() => view.current?.stand("back")}>뒤표지</button>
                   <button type="button" aria-pressed={up === "spin"} onClick={() => view.current?.spin(up !== "spin")}>{up === "spin" ? "멈추기" : "돌려 보기"}</button>
                   <button type="button" onClick={savePic}>사진 저장</button>
+                  <button type="button" onClick={() => setFilm("open")}>영상 저장</button>
                   <button type="button" onClick={() => view.current?.home()}>책 눕히기</button>
                 </div>
               )}
@@ -977,6 +994,7 @@ function PreviewView() {
                   <button type="button" onClick={() => view.current?.home()}>처음 자리</button>
                   <button type="button" onClick={() => view.current?.feel()}>종이 질감</button>
                   <button type="button" onClick={savePic}>사진 저장</button>
+                  <button type="button" onClick={() => setFilm("open")}>영상 저장</button>
                 </div>
               )}
               {main && mode === "flat" && (
@@ -992,6 +1010,7 @@ function PreviewView() {
                   {sound ? "소리 켜짐" : "소리 꺼짐"}
                 </button>
               )}
+              {main && mode === "3d" && film && <FilmBox view={() => view.current} onClose={() => setFilm("")} onRun={(on) => setFilm(on ? "run" : "open")} />}
               {main && <button type="button" className="pv-big" onClick={() => setBig(!big)}>{big ? "작게" : "크게 보기"}</button>}
               {big && isBook && mode === "3d" && (
                 <>

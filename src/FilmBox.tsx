@@ -1,0 +1,105 @@
+// 파일 검사: 넘기는 영상 저장 창
+import { useEffect, useRef, useState } from "react";
+import type { Film, Shape } from "./book/film";
+import type { View3D } from "./book/view3d";
+
+const SHAPES: [Shape, string, string][] = [["tall", "세로", "릴스 · 쇼츠"], ["square", "정사각", "피드 · 카톡"], ["wide", "가로", "컴퓨터 · 유튜브"]];
+
+export function FilmBox({ view, onClose, onRun }: { view: () => View3D | null; onClose: () => void; onRun: (on: boolean) => void }) {
+  const [shape, setShape] = useState<Shape>("tall");
+  const [sound, setSound] = useState(true);
+  const [k, setK] = useState<number | null>(null);
+  const [out, setOut] = useState<(Film & { url: string }) | null>(null);
+  const [err, setErr] = useState("");
+  const halt = useRef(false);
+  const url = useRef("");
+  const alive = useRef(true);
+  useEffect(() => () => {
+    alive.current = false;
+    halt.current = true;
+    if (url.current) URL.revokeObjectURL(url.current);
+  }, []);
+  const drop = () => {
+    if (url.current) URL.revokeObjectURL(url.current);
+    url.current = "";
+    setOut(null);
+  };
+  const make = async () => {
+    const v = view();
+    if (!v) return;
+    setErr("");
+    drop();
+    halt.current = false;
+    setK(0);
+    onRun(true);
+    let lock: any = null;
+    try {
+      lock = await (navigator as any).wakeLock?.request("screen").catch(() => null); // 휴대폰 화면이 꺼지면 멈춰서
+      const { canFilm, makeFilm } = await import("./book/film");
+      if (!canFilm()) throw new Error("no encoder");
+      let shown = 0;
+      const f = await makeFilm(v, shape, sound, (x) => {
+        const p = Math.round(x * 100);
+        if (p !== shown) setK((shown = p) / 100);
+      }, () => halt.current);
+      if (f && !halt.current) {
+        url.current = URL.createObjectURL(f.blob);
+        setOut({ ...f, url: url.current });
+      }
+    } catch {
+      if (alive.current) setErr("이 브라우저에서는 영상을 만들 수 없어요. 크롬이나 사파리에서 열어 주세요.");
+    }
+    lock?.release?.().catch?.(() => {});
+    if (!alive.current) return; // 만드는 중에 파일이나 품목을 바꿨음
+    setK(null);
+    onRun(false);
+  };
+  const file = () => new File([out!.blob], "다인인쇄소 미리보기.mp4", { type: "video/mp4" });
+  const canShare = !!out && typeof navigator.canShare === "function" && matchMedia("(pointer: coarse)").matches && navigator.canShare({ files: [file()] });
+  if (k !== null)
+    return (
+      <div className="pv-film run" role="status">
+        <b>영상을 만들고 있어요 {Math.round(k * 100)}%</b>
+        <span className="pv-fbar"><i style={{ width: `${k * 100}%` }} /></span>
+        <button type="button" onClick={() => (halt.current = true)}>그만두기</button>
+      </div>
+    );
+  return (
+    <div className="pv-film" role="dialog" aria-label="넘기는 영상 저장">
+      <button type="button" className="x" aria-label="닫기" onClick={onClose}>✕</button>
+      <b>{out ? "영상이 다 됐어요" : "넘기는 영상 저장"}</b>
+      {out ? (
+        <>
+          <video src={out.url} controls autoPlay muted loop playsInline style={{ aspectRatio: `${out.w}/${out.h}` }} />
+          <small>
+            {Math.round(out.sec)}초 · {(out.blob.size / 1048576).toFixed(1)}MB{sound && !out.sound ? " · 이 브라우저는 소리를 넣지 못해 소리 없이 만들었어요" : ""}
+            {!out.wide ? " · 일부 앱에서 안 열릴 수 있어요. 크롬에서 만들면 어디서나 열려요" : ""}
+          </small>
+          <div className="go">
+            <a className="hot" href={out.url} download="다인인쇄소 미리보기.mp4">저장하기</a>
+            {canShare && <button type="button" onClick={() => navigator.share({ files: [file()] }).catch(() => {})}>공유하기</button>}
+            <button type="button" onClick={drop}>다시 만들기</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="sh" role="radiogroup" aria-label="화면 모양">
+            {SHAPES.map(([id, n, d]) => (
+              <button key={id} type="button" role="radio" aria-checked={shape === id} onClick={() => setShape(id)}>
+                <i className={id} />
+                {n}
+                <small>{d}</small>
+              </button>
+            ))}
+          </div>
+          <label>
+            <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> 넘기는 소리 넣기
+          </label>
+          {err && <p role="alert">{err}</p>}
+          <button type="button" className="hot" onClick={make}>영상 만들기</button>
+          <small>영상도 이 기기 안에서만 만들어져요.</small>
+        </>
+      )}
+    </div>
+  );
+}

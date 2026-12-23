@@ -124,11 +124,12 @@ export function marksOf(c: HTMLCanvasElement, w: number, h: number): Rect | null
   return null;
 }
 
-/** 완성 자리 바깥 2.4mm에도 그림이 이어지는지 (재단 여백이 있는지) */
-export function inkOutside(c: HTMLCanvasElement, w: number, r: Rect): boolean {
+/** 완성 자리 바깥으로 그림이 몇 mm 이어지는지 (3 · 2 · 0) */
+export const inkOutside = (c: HTMLCanvasElement, w: number, r: Rect) => (inkAt(c, w, r, 2.4) ? 3 : inkAt(c, w, r, 1.6) ? 2 : 0);
+function inkAt(c: HTMLCanvasElement, w: number, r: Rect, o: number): boolean {
   const s = c.width / w;
   const g = c.getContext("2d")!;
-  const lines = [[r.x + r.w * 0.1, r.y - 2.4, r.w * 0.8, 0], [r.x + r.w * 0.1, r.y + r.h + 2.4, r.w * 0.8, 0], [r.x - 2.4, r.y + r.h * 0.1, 0, r.h * 0.8], [r.x + r.w + 2.4, r.y + r.h * 0.1, 0, r.h * 0.8]];
+  const lines = [[r.x + r.w * 0.1, r.y - o, r.w * 0.8, 0], [r.x + r.w * 0.1, r.y + r.h + o, r.w * 0.8, 0], [r.x - o, r.y + r.h * 0.1, 0, r.h * 0.8], [r.x + r.w + o, r.y + r.h * 0.1, 0, r.h * 0.8]];
   return lines.some(([x, y, a, b]) => {
     if (x < 0 || y < 0 || x + a > w || y * s >= c.height) return false;
     const d = g.getImageData(Math.round(x * s), Math.round(y * s), Math.max(1, Math.round(a * s)), Math.max(1, Math.round(b * s))).data;

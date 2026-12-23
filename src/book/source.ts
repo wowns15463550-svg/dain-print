@@ -28,6 +28,8 @@ export type Src = {
   /** 두 쪽이 한 장에 붙은 파일 */
   spread?: Spread | null;
   unfolded?: string;
+  /** 여러 PDF를 이어 붙였을 때 파일 이름들 */
+  joined?: string[];
   close(): void;
 };
 export class FileError extends Error {}
@@ -63,10 +65,17 @@ async function openPdf(file: File): Promise<Src> {
     throw new FileError("PDF를 열지 못했어요. 파일이 깨졌거나 PDF가 아닐 수 있어요.");
   }
   const n = doc.numPages;
+  if (/\.ai$/i.test(file.name) && n === 1) {
+    // 'PDF 호환 파일 만들기'를 끄고 저장한 AI에는 안내 글만 들어 있음
+    const t = await doc.getPage(1).then((p: any) => p.getTextContent()).then((c: any) => c.items.map((x: any) => x.str).join(" ")).catch(() => "");
+    if (/without PDF Content/i.test(t)) throw new FileError("이 AI 파일은 내용이 안 보이게 저장돼 있어요. 일러스트레이터에서 '다른 이름으로 저장 → PDF'로 저장해서 넣어 주세요.");
+  }
   const sizes: { w: number; h: number }[] = [];
   for (let i = 1; i <= n; i++) {
-    const v = (await doc.getPage(i)).getViewport({ scale: 1 });
-    sizes.push({ w: v.width * MM, h: v.height * MM });
+    const pg = await doc.getPage(i);
+    const v = pg.getViewport({ scale: 1 });
+    const u = MM * (pg.userUnit || 1); // 아주 큰 도면은 단위를 키워 저장함
+    sizes.push({ w: v.width * u, h: v.height * u });
   }
   const full = sizes.map((z) => ({ ...z }));
   const render = async (i: number, px: number) => {
@@ -90,14 +99,14 @@ async function openPdf(file: File): Promise<Src> {
     const z = full[0];
     const seen = await rawScan(file, pg.view);
     color = seen.color;
-    let r = pg.rotate ? null : seen.trim;
+    let r = pg.rotate || (pg.userUnit || 1) !== 1 ? null : seen.trim;
     const c = await render(0, 1800);
     const drawn = marksOf(c, z.w, z.h);
     if (!r) r = drawn;
     if (r) {
       const gap = [r.x, r.y, z.w - r.x - r.w, z.h - r.y - r.h];
       const m = Math.max(0, Math.min(...gap));
-      const bleed = m <= 5.5 ? Math.round(m * 10) / 10 : inkOutside(c, z.w, r) ? 3 : 0;
+      const bleed = m <= 5.5 ? Math.round(m * 10) / 10 : inkOutside(c, z.w, r);
       mark = { m, bleed, marks: m > 5.5 && !!drawn };
       if (Math.max(...gap) - m > 0.4) cut = { x: r.x - m, y: r.y - m, w: r.w + 2 * m, h: r.h + 2 * m };
     }
@@ -187,17 +196,56 @@ async function openImages(files: File[]): Promise<Src> {
   };
 }
 
+/** PDF 여러 개를 이름 순서로 이어 붙여 한 파일처럼 봄 */
+async function join(files: File[]): Promise<Src> {
+  const list = [...files].sort((a, b) => a.name.localeCompare(b.name, "ko", { numeric: true }));
+  const ss: Src[] = [];
+  try {
+    for (const f of list) ss.push(await openPdf(f));
+  } catch (e) {
+    ss.forEach((s) => s.close());
+    if (e instanceof FileError) throw new FileError(`'${list[ss.length].name}' ${e.message}`);
+    throw e;
+  }
+  const at: [Src, number][] = ss.flatMap((s) => Array.from({ length: s.n }, (_, i): [Src, number] => [s, i]));
+  const m0 = ss[0].mark;
+  const alike = ss.every((s) => (!s.mark && !m0) || (s.mark && m0 && Math.abs(s.mark.m - m0.m) < 0.5));
+  const cs = new Set(ss.map((s) => s.color));
+  const out: Src = {
+    id: newId(),
+    name: `${list[0].name} 외 ${list.length - 1}개`,
+    n: at.length,
+    kind: "pdf",
+    joined: list.map((f) => f.name),
+    color: cs.size === 1 ? ss[0].color : "mixed",
+    ops: ss[0].ops,
+    mark: alike ? m0 : undefined,
+    size: (i) => at[i][0].size(at[i][1]),
+    offAt: (i) => at[i][0].off || { x: 0, y: 0 },
+    page: (i) => at[i][0].page!(at[i][1]),
+    pre: (i) => at[i][0].pre!(at[i][1]),
+    draw: (i, px) => at[i][0].draw(at[i][1], px),
+    close: () => ss.forEach((s) => s.close()),
+  };
+  out.spread = await findSpread(out).catch(() => null);
+  return out;
+}
+
 export async function openFiles(files: File[]): Promise<Src> {
   if (!files.length) throw new FileError("파일이 없어요.");
-  const isPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
-  const isImg = (f: File) => /^image\/(jpeg|png)$/.test(f.type) || /\.(jpe?g|png)$/i.test(f.name);
+  const ai = new Set<File>(); // 일러스트 파일은 속이 PDF인 것이 많음
+  for (const f of files) if (/\.ai$/i.test(f.name) && (await f.slice(0, 1024).text().catch(() => "")).includes("%PDF")) ai.add(f);
+  const isPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name) || ai.has(f);
+  const isImg = (f: File) => /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name);
+  if (files.some((f) => f.size === 0)) throw new FileError("속이 빈 파일이에요(0KB). 다 받아졌는지 확인하고 다시 넣어 주세요.");
   const big = files.find((f) => f.size > 400 * 1024 * 1024);
   if (big) throw new FileError("파일이 400MB보다 커서 여기서는 열기 어려워요. 카톡으로 보내 주시면 저희가 확인할게요.");
   if (files.every(isImg)) return openImages(files);
   const pdf = files.filter(isPdf);
   if (pdf.length === 1 && files.length === 1) return openPdf(pdf[0]);
-  if (pdf.length > 1) throw new FileError("PDF는 하나로 합쳐서 넣어 주세요.");
-  throw new FileError("PDF, JPG, PNG만 열 수 있어요. 한글 · PPT · AI 파일은 PDF로 저장해서 넣어 주세요.");
+  if (pdf.length > 1 && pdf.length === files.length) return join(pdf);
+  if (files.some((f) => /\.hei[cf]$/i.test(f.name))) throw new FileError("아이폰 사진(HEIC)은 열 수 없어요. JPG로 바꿔서 넣어 주세요.");
+  throw new FileError("PDF와 JPG · PNG 그림만 열 수 있어요. 한글 · PPT · AI 파일은 PDF로 저장해서 넣어 주세요.");
 }
 
 // ── 예시 파일 (직접 그린 그림) ──

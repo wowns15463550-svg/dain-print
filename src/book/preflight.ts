@@ -10,6 +10,7 @@ export type Pre = {
   spots: string[];
   ink: number; // 잉크 합계 최댓값 (%)
   thin: number; // 가장 가는 선 (mm), 없으면 Infinity
+  rich: number; // 네 잉크로 만든 작은 검정 글자 수
 };
 class Ref { constructor(public n: number) {} }
 class Name { constructor(public v: string) {} }
@@ -302,7 +303,7 @@ export class Preflight {
   async page(i: number): Promise<Pre | null> {
     const p = this.pages[i];
     if (!p) return null;
-    const out: Pre = { fonts: [], notdef: false, type3: [], whiteOver: false, over: false, blackOver: false, spots: [], ink: 0, thin: Infinity };
+    const out: Pre = { fonts: [], notdef: false, type3: [], whiteOver: false, over: false, blackOver: false, spots: [], ink: 0, thin: Infinity, rich: 0 };
     try {
       const c = this.get(p.d.get("Contents"));
       const list = Array.isArray(c) ? c.map((x) => this.get(x)) : c ? [c] : [];
@@ -386,6 +387,11 @@ export class Preflight {
         if (f.t3 && !out.type3.includes(f.name)) out.type3.push(f.name);
         if (f.two && !f.miss) for (const x of strs) for (let k = 0; k + 1 < x.b.length; k += 2) if (!x.b.charCodeAt(k) && !x.b.charCodeAt(k + 1)) out.notdef = true;
       }
+      // 작은 검정 글자를 네 잉크로 만들면 조금만 어긋나도 번져 보임
+      if (g.f?.k === "cmyk" && g.f.c.length === 4 && g.f.c[3] >= 0.5 && g.f.c.slice(0, 3).filter((x: number) => x >= 0.3).length >= 2) {
+        const pt = (g.fs || 0) * (g.ts || 1) * Math.sqrt(Math.abs(g.m[0] * g.m[3] - g.m[1] * g.m[2]));
+        if (pt > 1 && pt < 14) out.rich += strs.reduce((x, y) => x + y.b.length, 0);
+      }
       if (g.tr % 4 !== 1) paint(false);
       if (g.tr % 4 === 1 || g.tr % 4 === 2) line();
     };
@@ -426,7 +432,9 @@ export class Preflight {
         case "CS": g.scs = a[0]; g.s = null; break;
         case "sc": case "scn": g.f = a.some((x) => x instanceof Name) ? null : this.color(g.fcs, res, n, out); break;
         case "SC": case "SCN": g.s = a.some((x) => x instanceof Name) ? null : this.color(g.scs, res, n, out); break;
-        case "Tf": if (a[0] instanceof Name) g.font = this.font(this.dict(res?.get("Font"))?.get(a[0].v)); break;
+        case "BT": g.ts = 1; break;
+        case "Tm": if (n.length >= 6) g.ts = Math.sqrt(Math.abs(n[0] * n[3] - n[1] * n[2])) || 1; break;
+        case "Tf": g.fs = Math.abs(n[n.length - 1] || 0); if (a[0] instanceof Name) g.font = this.font(this.dict(res?.get("Font"))?.get(a[0].v)); break;
         case "Tr": g.tr = n[0] || 0; break;
         case "Tj": case "'": show(a[a.length - 1]); break;
         case '"': show(a[a.length - 1]); break;

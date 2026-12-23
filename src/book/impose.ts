@@ -26,7 +26,7 @@ export async function findSpread(src: Src): Promise<Spread | null> {
     for (const e of [0, 2, 3, 5]) if (!hit && Math.abs(w - 2 * a - 2 * e) <= 2.4 && Math.abs(h - b - 2 * e) <= 2.4) hit = { sure: name === "A4" || name === "B5", order: "print", half: { w: a, h: b }, b: e, name };
   }
   // 별사이즈 두 쪽: A4보다 넓은 가로 파일
-  if (!hit && w > 304 && h <= 303 && w / h > 1.15 && w <= 430) {
+  if (!hit && w > 304 && h <= 303 && w / h > 1.15 && w <= 430 && Math.abs(w / h - 16 / 9) > 0.02) {
     const e = [3, 2].find((k) => Math.abs(((h - 2 * k) / 5) % 1) < 0.05 && Math.abs(((w - 2 * k) / 10) % 1) < 0.05) || 0;
     hit = { sure: src.n % 2 === 0, order: "print", half: { w: (w - 2 * e) / 2, h: h - 2 * e }, b: e, name: "" };
   }

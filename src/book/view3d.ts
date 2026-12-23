@@ -154,6 +154,8 @@ export class View3D {
     this.r.domElement.remove();
   }
   private resize() {
+    if (this.filming) return;
+    this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
     const w = this.el.clientWidth || 1;
     const h = this.el.clientHeight || 1;
     this.r.setSize(w, h);
@@ -1052,6 +1054,7 @@ export class View3D {
 
   private last = 0;
   private step(now: number) {
+    if (this.filming) return void (this.last = now);
     const dt = Math.min(60, now - this.last);
     this.last = now;
     const m = this.m;
@@ -1108,6 +1111,9 @@ export class View3D {
     }
     if (!this.dirty) return;
     this.dirty = false;
+    this.draw(m);
+  }
+  private draw(m: Model) {
     if (m.kind === "book") this.layout(m);
     else this.layFold(m);
     const a = ease(this.up) * (Math.PI / 2);
@@ -1120,5 +1126,166 @@ export class View3D {
     this.lights.head.position.copy(this.cam.position);
     this.lights.head.target.position.copy(this.ctl.target);
     this.r.render(this.scene, this.cam);
+  }
+
+  // ── 넘기는 영상 ──
+  private filming = false;
+  /**
+   * 영상 한 편을 한 장면씩 그림. 화면 시간이 아니라 영상 시간으로 움직여서 느린 기기에서도 끊기지 않음.
+   * 책: 세워서 한 바퀴 → 눕혀서 표지를 열고 끝까지 넘김 / 리플렛: 펼치고 뒤집고 다시 접음 / 낱장: 앞 · 뒤
+   */
+  async film(w: number, h: number, fps: number, sink: (cv: HTMLCanvasElement, t: number, total: number) => Promise<boolean>): Promise<{ turns: { t: number; stiff: boolean }[]; ok: boolean } | null> {
+    const m = this.m;
+    if (!m || this.filming) return null;
+    const gen = this.gen;
+    const keep = { cur: this.cur, fold: this.foldTo, flip: this.flipTo };
+    this.filming = true;
+    this.anim = this.tween = null;
+    this.spinNext = this.ctl.autoRotate = false;
+    this.glow = this.glowTo = this.wz = 0;
+    const { amb, key, rim } = this.lights;
+    [amb.intensity, key.intensity, rim.intensity] = [1.8, 1.3, 0.5];
+    rim.position.y = 4.2;
+    this.r.setPixelRatio(1);
+    this.r.setSize(w, h, false);
+    this.cam.aspect = w / h;
+    this.cam.updateProjectionMatrix();
+
+    type Act = { a: number; b: number; f: (k: number) => void; ready?: () => Promise<any> };
+    const acts: Act[] = [];
+    const turns: { t: number; stiff: boolean }[] = [];
+    type Eye = { t: number; r: number; phi: number; th: number; q: any };
+    const eyes: Eye[] = [];
+    const eye = (t: number, to: any, q: any, th?: number, k = 1) => {
+      const s = new THREE.Spherical().setFromVector3(to.clone().sub(q));
+      eyes.push({ t, r: s.radius * k, phi: s.phi, th: th ?? s.theta, q: q.clone() });
+    };
+    let T = 0;
+    if (m.kind === "book") {
+      const n = m.sheets.length;
+      this.cur = 0;
+      this.up = this.upTo = 1;
+      const st = this.standAt("front");
+      const lie = this.pose(false);
+      const th0 = -0.62;
+      const TAU = Math.PI * 2;
+      const spin = 4.4;
+      eye(0, st.to, st.q, th0);
+      eye(0.5, st.to, st.q, th0);
+      eye(0.5 + spin, st.to, st.q, th0 - TAU);
+      T = 0.5 + spin + 0.15;
+      acts.push({ a: T, b: T + 1.1, f: (k) => (this.up = 1 - k) });
+      eye(T, st.to, st.q, th0 - TAU);
+      eye(T + 1.2, lie.to, lie.at, -0.14 - TAU, 1.04);
+      T += 1.45;
+      // 쪽이 많으면 앞을 천천히, 가운데는 훑듯이, 끝은 다시 천천히
+      const go: [number, number, number][] = [];
+      if (n <= 9) for (let i = 1; i <= n; i++) go.push([i, 0.8, i === n ? 0.9 : 0.55]);
+      else {
+        for (const i of [1, 2, 3]) go.push([i, 0.8, i === 3 ? 0.35 : 0.6]);
+        const q = Math.min(9, n - 6);
+        for (let i = 1; i <= q; i++) go.push([Math.round(3 + ((n - 5) * i) / (q + 1)) || 4, 0.4, 0.02]);
+        go.push([n - 1, 0.8, 0.5], [n, 0.8, 0.9]);
+      }
+      const t0 = T;
+      let was = 0;
+      for (const [to, ms, rest] of go) {
+        if (to <= was) continue;
+        was = to;
+        const s = m.sheets[to - 1];
+        turns.push({ t: T, stiff: !!s.cover || !!s.film });
+        acts.push({
+          a: T,
+          b: T + ms,
+          ready: () => Promise.all([to - 2, to - 1, to, to + 1].flatMap((i) => (m.sheets[i] ? [this.load(m.sheets[i].f), this.load(m.sheets[i].b)] : []))),
+          f: (k) => {
+            this.cur = k >= 1 ? to : to - 1;
+            this.anim = k >= 1 ? null : { from: to - 1, to, p: k, t0: 0, ms: 0 };
+          },
+        });
+        T += ms + rest;
+      }
+      eye(t0, lie.to, lie.at, -0.14 - TAU, 1.04);
+      eye(T, lie.to, lie.at, 0.1 - TAU, 1);
+      await Promise.all([...m.sheets.slice(0, 2), m.sheets[n - 1]].flatMap((s) => [this.load(s.f), this.load(s.b)]).concat(m.spine ? [this.load(m.spine)] : []));
+    } else {
+      const lie = this.pose(false);
+      const flat = m.panels.length < 2;
+      this.up = this.upTo = 0;
+      this.foldK = flat ? 0 : 1;
+      this.flipK = 0;
+      const run = (ms: number, rest: number, f: (k: number) => void, stiff = false) => {
+        turns.push({ t: T, stiff });
+        acts.push({ a: T, b: T + ms, f });
+        T += ms + rest;
+      };
+      T = flat ? 1.7 : 1.1;
+      if (!flat) run(m.panels.length > 2 ? 1.9 : 1.3, 1.5, (k) => (this.foldK = 1 - k), true);
+      const back = !!m.outer.draw || !flat;
+      if (back) run(1.1, flat ? 1.7 : 1.5, (k) => (this.flipK = k));
+      if (back && !flat) run(1.1, 0.5, (k) => (this.flipK = 1 - k));
+      if (!flat) run(m.panels.length > 2 ? 1.9 : 1.3, 0.8, (k) => (this.foldK = k), true);
+      if (flat && back) run(1.1, 0.9, (k) => (this.flipK = 1 - k));
+      if (flat && !back) T += 4;
+      const far = flat ? 1.3 : 1.05;
+      eye(0, lie.to, lie.at, -0.42, far);
+      if (flat) eye(T * 0.55, lie.to, lie.at, 0.04, 1.12);
+      eye(T, lie.to, lie.at, 0.32, far);
+      await Promise.all([this.load(m.inner), this.load(m.outer)]);
+    }
+    const total = T + 1.8; // 끝 화면
+    const N = Math.round(total * fps);
+    let ok = true;
+    const done = new Set<Act>();
+    const open = new Set<Act>();
+    try {
+      for (let i = 0; i < N; i++) {
+        const t = i / fps;
+        for (const x of acts) {
+          if (done.has(x) || t < x.a) continue;
+          if (!open.has(x)) {
+            open.add(x);
+            await x.ready?.();
+          }
+          const k = cl((t - x.a) / (x.b - x.a));
+          x.f(k);
+          if (k >= 1) done.add(x);
+        }
+        if (gen !== this.gen || this.dead) {
+          ok = false;
+          break;
+        }
+        let j = 0;
+        while (j < eyes.length - 2 && t >= eyes[j + 1].t) j++;
+        const [A, B] = [eyes[j], eyes[j + 1]];
+        const u = cl((t - A.t) / Math.max(0.001, B.t - A.t));
+        const k = u * u * (3 - 2 * u);
+        const q = A.q.clone().lerp(B.q, k);
+        this.cam.position.setFromSphericalCoords(mix(A.r, B.r, k), mix(A.phi, B.phi, k), mix(A.th, B.th, k)).add(q);
+        this.ctl.target.copy(q);
+        this.cam.lookAt(q);
+        this.draw(m);
+        if (!(await sink(this.r.domElement, t, total)) || this.dead) {
+          ok = false;
+          break;
+        }
+      }
+    } finally {
+      this.filming = false;
+      if (!this.dead) {
+        this.anim = null;
+        this.up = this.upTo = 0;
+        this.onStand(false, false);
+        if (this.m?.kind === "book") {
+          this.cur = Math.min(gen === this.gen ? keep.cur : this.cur, this.m.sheets.length);
+          this.onChange(this.cur, this.m.sheets.length);
+        } else {
+          [this.foldK, this.flipK] = [this.foldTo, this.flipTo] = [keep.fold, keep.flip];
+        }
+        this.resize();
+        this.home(false);
+      }
+    }
+    return { turns, ok };
   }
 }
