@@ -19,8 +19,8 @@ const SIZES: [string, number, number][] = [
   ["명함", 90, 50],
 ];
 const TOL = 1.6; // mm 허용 오차
-const SAFE = 3; // 재단선 안쪽 3mm 안에 글씨가 있으면 위험
-const LOW_DPI = 150;
+const SAFE = 1; // 재단선에 딱 붙은 글씨만 알림 (2026-12-23 사장님)
+const LOW_DPI = 60; // 누가 봐도 흐린 사진만
 
 type SizeHit = { name: string; land: boolean; bleed: number; w: number; h: number };
 
@@ -96,7 +96,7 @@ export async function minDpi(page: any, OPS: any): Promise<number | null> {
       if (!pw || !ph) continue;
       const wPt = Math.hypot(ctm[0], ctm[1]);
       const hPt = Math.hypot(ctm[2], ctm[3]);
-      if (wPt * MM < 20 || hPt * MM < 20) continue; // 2cm보다 작은 그림은 무시
+      if (wPt * MM < 40 || hPt * MM < 40) continue; // 4cm보다 작은 그림은 무시
       const dpi = Math.min(pw / (wPt / 72), ph / (hPt / 72));
       if (low === null || dpi < low) low = dpi;
     }
@@ -104,7 +104,7 @@ export async function minDpi(page: any, OPS: any): Promise<number | null> {
   return low;
 }
 
-// 재단선 가까이(안쪽 3mm 이내 또는 바깥) 있는 글씨 수
+// 재단선 가까이(안쪽 1mm 이내 또는 바깥) 있는 글씨 수
 async function edgeText(page: any, vp: any, bleedMm: number): Promise<number | null> {
   const tc = await page.getTextContent();
   const items = tc.items.filter((t: any) => t.str && t.str.trim());
@@ -201,15 +201,15 @@ export async function checkPdf(file: File): Promise<CheckResult> {
   }
   if (!textSeen) lines.push("🤔 글씨 위치는 확인하지 못했습니다. (글씨가 이미지·윤곽선으로 되어 있으면 확인이 어렵습니다)");
   else if (edge > 0) {
-    lines.push(`⚠️ 가장자리에 너무 붙은 글씨가 있습니다. 재단 시 잘릴 수 있습니다. 재단선에서 ${SAFE}mm 이상 안쪽으로 옮겨 주세요.`);
+    lines.push(`⚠️ 끝에 딱 붙은 글씨가 있습니다. 재단 시 조금 잘릴 수 있으니 안쪽으로 2~3mm만 옮겨 주세요.`);
     ok = false;
-  } else lines.push("✅ 글씨가 가장자리에서 충분히 떨어져 있습니다.");
+  } else lines.push("✅ 끝에 딱 붙은 글씨가 없습니다.");
 
   if (low === null) lines.push("✅ 화질: 확인할 사진이 없습니다.");
   else if (low < LOW_DPI) {
-    lines.push(`⚠️ 화질이 낮은 사진이 있습니다 (약 ${Math.round(low)}dpi). 흐리게 나올 수 있으니 300dpi 원본을 추천드립니다.`);
+    lines.push(`⚠️ 많이 흐린 사진이 있습니다 (약 ${Math.round(low)}dpi). 더 큰 원본이 있으시면 바꿔 주세요.`);
     ok = false;
-  } else lines.push(`✅ 화질 양호합니다 (약 ${Math.round(low)}dpi 이상).`);
+  } else lines.push(`✅ 많이 흐린 사진은 없습니다.`);
   if (n > last) lines.push(`(글씨·화질은 앞 ${last}쪽만 확인했습니다)`);
 
   // 4) 쪽수 (중철 여부는 손님이 중철이라고 할 때만 따로 알려줌)
@@ -236,14 +236,14 @@ export async function checkImage(file: File): Promise<CheckResult> {
     const ratio = long / short;
     if (Math.abs(ratio - Math.SQRT2) < 0.03) {
       const dpiA4 = Math.min(long / (297 / 25.4), short / (210 / 25.4));
-      if (dpiA4 >= LOW_DPI) lines.push(`✅ A4로 뽑으면 약 ${Math.round(dpiA4)}dpi — 화질 양호합니다.`);
+      if (dpiA4 >= LOW_DPI) lines.push(`✅ A4로 뽑으면 약 ${Math.round(dpiA4)}dpi입니다.`);
       else {
-        lines.push(`⚠️ A4로 뽑으면 약 ${Math.round(dpiA4)}dpi — 흐리게 나올 수 있습니다.`);
+        lines.push(`⚠️ A4로 뽑으면 약 ${Math.round(dpiA4)}dpi라서 많이 흐리게 나옵니다.`);
         ok = false;
       }
     } else {
       const dpiA4 = Math.min(long / (297 / 25.4), short / (210 / 25.4));
-      lines.push(`🤔 A4 비율은 아닙니다. 원하시는 인쇄 크기를 알려 주시면 사장님께서 확인해 드립니다.${dpiA4 < LOW_DPI ? " (A4 크기로 키우면 흐리게 나올 수 있습니다)" : ""}`);
+      lines.push(`🤔 A4 비율은 아닙니다. 원하시는 인쇄 크기를 알려 주시면 사장님께서 확인해 드립니다.${dpiA4 < LOW_DPI ? " (A4 크기로 키우면 많이 흐리게 나옵니다)" : ""}`);
       if (dpiA4 < LOW_DPI) ok = false;
     }
     lines.push("🤔 이미지 파일은 도련·글씨 위치를 확인하기 어렵습니다. PDF로 보내 주시면 더 정확합니다.");

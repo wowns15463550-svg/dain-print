@@ -363,7 +363,7 @@ function Seg<T extends string>({ label, v, opts, on }: { label: string; v: T; op
 
 const SADDLE_THICK_OK = ["모조지 100g", "스노우지 100g", "스노우지 120g"]; // 28쪽부터 고를 수 있는 종이
 const DESKS: [string, string][] = [["wood", "나무 책상"], ["mat", "작업대"], ["linen", "린넨"], ["none", "기본"]];
-const deskUrl = (k: string) => (k === "none" ? "" : `/assets/pv-desk-${k}.webp`);
+const deskUrl = (k: string) => (k === "none" ? "" : `/assets/pv-top-${k}.webp`);
 
 /** 검사 결과를 주문서로 넘길 때 쓰는 값 (주문서 OrderPage applyCheck와 짝) */
 export type CheckResult = { product: Product; size: string; w: number; h: number; pages: number; side: "both" | "one"; coverSide: "one" | "both"; top: boolean; full: boolean; inner: string; coat: boolean; fold: string; gray: boolean; name: string; notes: string[]; pic?: string };
@@ -851,7 +851,7 @@ function PreviewView() {
             </div>
 
             <div className="pv-left">
-            <div className={"pv-stage" + (big ? " big" : "") + (mode === "3d" && main && up ? " up" : mode === "3d" && main && desk !== "none" ? " desk" : "")} ref={stage} tabIndex={0} onKeyDown={keys} aria-label="미리보기" onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), load("main", [...e.dataTransfer.files]))}>
+            <div className={"pv-stage" + (big ? " big" : "") + (mode === "3d" && main && up && desk === "none" ? " up" : mode === "3d" && main && desk !== "none" ? " desk" : "")} ref={stage} tabIndex={0} onKeyDown={keys} aria-label="미리보기" onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), load("main", [...e.dataTransfer.files]))}>
               {!main && (
                 <div className="pv-empty">
                   <svg viewBox="0 0 120 84" aria-hidden="true">
@@ -910,7 +910,7 @@ function PreviewView() {
               {main && mode === "3d" && up && (
                 <div className="pv-tools">
                 <span className="pv-spn">
-                  {product === "perfect" ? <><b>책등 약 {spineT.toFixed(1)}mm</b> {o.inner} · 종이 {Math.ceil(main.n / (o.side === "both" ? 2 : 1))}장{built?.art ? "" : " · 앞표지와 비슷한 색으로 채워요"}</> : product === "saddle" ? "접힌 등 쪽에 호치케스 두 방이 보여요" : "검정 트윈링이 끼워진 모습이에요"}
+                  {product === "perfect" ? <><b>책등 약 {spineT.toFixed(1)}mm</b><i> {o.inner} · 종이 {Math.ceil(main.n / (o.side === "both" ? 2 : 1))}장{built?.art ? "" : " · 앞표지와 비슷한 색으로 채워요"}</i></> : product === "saddle" ? "접힌 등 쪽에 호치케스 두 방이 보여요" : "검정 트윈링이 끼워진 모습이에요"}
                 </span>
                   <button type="button" onClick={() => view.current?.stand("front")}>앞표지</button>
                   <button type="button" onClick={() => view.current?.stand("spine")}>책등</button>
@@ -1024,11 +1024,11 @@ function PreviewView() {
                 <>
                   <h2>이런 걸 찾아 드려요</h2>
                   <ul className="pv-can">
-                    <li>재단할 때 잘릴 수 있는 글자와 그림</li>
+                    <li>끝에 딱 붙어서 잘릴 수 있는 글자</li>
                     <li>중철 4의 배수, 스프링 50장 같은 쪽수 규칙</li>
                     <li>크기나 방향이 다른 쪽, 표지와 내지 크기 차이</li>
                     <li>리플렛 접는 선과 디자인이 어긋난 자리</li>
-                    <li>흐리게 나올 사진, 바뀐 쪽 순서</li>
+                    <li>바뀐 쪽 순서, 많이 흐린 사진</li>
                     <li>빠진 글꼴, 글꼴에 없는 글자, 오버프린트, 별색</li>
                   </ul>
                 </>
@@ -1070,7 +1070,7 @@ function PreviewView() {
 function Legend({ fold, bleed, hole, bare }: { fold: boolean; bleed: boolean; hole: boolean; bare?: boolean }) {
   return (
     <ul className="pv-legend">
-      {bare ? <li className="white">인쇄되지 않는 흰 여백 5mm</li> : <><li className="cut">자르는 선</li><li className="risk">잘릴 수 있는 3mm</li></>}
+      {bare ? <li className="white">인쇄되지 않는 흰 여백 5mm</li> : <><li className="cut">자르는 선</li><li className="risk">너무 끝인 자리 (1mm)</li></>}
       {bleed && <li className="out">잘려 나가는 여백</li>}
       {fold && <li className="fold">접는 선</li>}
       {hole && <li className="hole">스프링 구멍</li>}

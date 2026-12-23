@@ -12,6 +12,7 @@ export type Model = BookModel | FoldModel;
 
 const U = 0.01; // mm → 3D 단위
 const NX = 30;
+const DESK_W = 14; // 책상 사진 한 장의 폭 (1.4m)
 const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const cl = (x: number) => Math.min(1, Math.max(0, x));
@@ -156,7 +157,7 @@ export class View3D {
     if (this.upTo) this.stand(this.face, false);
     else this.home(false);
   }
-  /** 책상 배경: 처음 자리에서 본 모습 그대로 바닥에 비춰 놓음 (책을 돌리면 책상도 같이 돎) */
+  /** 책상 배경: 위에서 찍은 사진을 바닥에 깔아 놓음 (책을 돌리면 책상도 같이 돎) */
   setDesk(url: string) {
     if (url === this.deskUrl) return;
     this.deskUrl = url;
@@ -175,37 +176,32 @@ export class View3D {
       if (this.dead || this.deskUrl !== url) return t.dispose();
       t.generateMipmaps = true;
       t.minFilter = THREE.LinearMipmapLinearFilter;
-      t.anisotropy = 4;
+      t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+      t.anisotropy = 8;
+      // 위에서 똑바로 찍은 책상 사진을 바닥에 깔아서 어느 쪽에서 봐도 늘어나지 않음. 멀리는 거울처럼 이어지며 흐려짐
       const mat = new THREE.ShaderMaterial({
-        uniforms: { map: { value: t }, pv: { value: new THREE.Matrix4() }, k: { value: new THREE.Vector2(1, 1) }, a: { value: 1 } },
-        transparent: true,
+        uniforms: { map: { value: t }, props: { value: /mat/.test(url) ? 0 : 1 } },
         vertexShader: "varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position,1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
-        fragmentShader: `uniform sampler2D map; uniform float a; uniform mat4 pv; uniform vec2 k; varying vec3 w;
-          void main(){ vec4 q = pv * vec4(w,1.); vec2 u = q.w > .01 ? q.xy / q.w * k : vec2(0.,9.);
-            vec2 c = clamp(u, -.995, .995) * .5 + .5;
-            float far = smoothstep(.98, 1.5, max(abs(u.x), abs(u.y)));
-            gl_FragColor = vec4(mix(texture2D(map, c).rgb, textureLod(map, vec2(c.x, min(c.y, .6)), 7.).rgb, far), a); }`,
+        fragmentShader: `uniform sampler2D map; uniform float props; varying vec3 w;
+          void main(){ vec2 p = vec2(w.x, -w.z) / ${DESK_W.toFixed(1)}; float r = length(w.xz);
+            float k = smoothstep(${(DESK_W * 0.5).toFixed(1)}, ${(DESK_W * 1.6).toFixed(1)}, r);
+            vec3 one = texture2D(map, p + .5, k * 4.).rgb;
+            // 사진 바깥은 물건이 없는 가운데 부분을 거울처럼 이어 붙임
+            vec2 lo = vec2(.28, .32), sz = vec2(.38, .56);
+            vec2 q = p / sz; vec2 f = abs(mod(q, 2.) - 1.);
+            vec3 more = textureGrad(map, lo + f * sz, dFdx(p) * (1. + k * 6.), dFdy(p) * (1. + k * 6.)).rgb;
+            vec2 e = smoothstep(vec2(.468), vec2(.5), abs(p));
+            vec3 c = mix(one, more, props * max(e.x, e.y));
+            vec3 m = textureLod(map, vec2(.5), 9.).rgb;
+            gl_FragColor = vec4(mix(c, m, k * .6) * (1. - .08 * smoothstep(3., 12., r)), 1.); }`,
       });
       this.desk = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), mat);
       this.desk.rotation.x = -Math.PI / 2;
       this.desk.position.y = -0.01;
       this.desk.renderOrder = -1;
       this.scene.add(this.desk);
-      this.aim();
       this.dirty = true;
     });
-  }
-  private aim() {
-    if (!this.desk || !this.m) return;
-    const c = this.cam.clone();
-    c.position.copy(this.pose(false).to);
-    c.lookAt(0, 0, 0);
-    c.updateMatrixWorld();
-    const u = this.desk.material.uniforms;
-    u.pv.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
-    const img = u.map.value.image;
-    const r = this.cam.aspect / (img.width / img.height);
-    u.k.value.set(Math.min(1, r), Math.min(1, 1 / r));
   }
   /** 지금 보이는 모습을 그림으로 */
   shot(): Promise<Blob | null> {
@@ -308,7 +304,6 @@ export class View3D {
     const { d, to } = this.pose(topView);
     this.lay();
     if (!smooth) this.up = 0;
-    this.aim();
     this.ctl.minDistance = d * 0.16;
     this.ctl.maxDistance = d * 1.3;
     this.wz = 0;
@@ -1060,12 +1055,6 @@ export class View3D {
     const hh = this.span().h / (m.kind === "book" && m.top ? 2 : 1);
     this.rack.rotation.x = a;
     this.rack.position.set(0, (Math.sin(a) * hh) / 2, m.kind === "book" ? (-Math.sin(a) * this.thick(m, 0, m.sheets.length)) / 2 : 0);
-    // 책상 사진은 눕힌 책에 맞춘 것이라, 세우면 깨끗한 바닥으로 바뀜
-    if (this.desk) {
-      this.desk.material.uniforms.a.value = 1 - ease(this.up);
-      this.desk.visible = this.up < 1;
-    }
-    this.floor.material.opacity = mix(this.desk ? 0.4 : 0.22, 0.2, ease(this.up));
     this.lights.head.intensity = ease(this.up) * 0.95;
     this.lights.head.position.copy(this.cam.position);
     this.lights.head.target.position.copy(this.ctl.target);

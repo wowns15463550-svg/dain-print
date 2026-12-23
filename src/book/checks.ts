@@ -27,7 +27,7 @@ export type PageInfo = {
   vlines: number[]; // 위아래로 길게 색이 바뀌는 자리 (mm)
 };
 /** 파일 한 쪽에서 실제 남는 자리. k = 파일을 몇 배로 키워(줄여) 인쇄하는지 */
-export type Trim = { x: number; y: number; w: number; h: number; W: number; H: number; name: string; bleed: number; k: number; marks: boolean; /** 비율이 달라서 맞춘 방법: in = 다 보이게(여백), fill = 꽉 채움(잘림) */ fit?: Fit; /** 끝에서 이만큼은 위험 (기본 3mm) */ safe?: number; /** 왼쪽 · 오른쪽이 잘리지 않고 접히는 변 */ open?: [boolean, boolean] };
+export type Trim = { x: number; y: number; w: number; h: number; W: number; H: number; name: string; bleed: number; k: number; marks: boolean; /** 비율이 달라서 맞춘 방법: in = 다 보이게(여백), fill = 꽉 채움(잘림) */ fit?: Fit; /** 끝에서 이만큼은 위험 (기본 1mm) */ safe?: number; /** 왼쪽 · 오른쪽이 잘리지 않고 접히는 변 */ open?: [boolean, boolean] };
 export type Fit = "in" | "fill";
 
 export const SIZES: Record<string, [number, number]> = {
@@ -36,7 +36,8 @@ export const SIZES: Record<string, [number, number]> = {
   B2: [510, 740], A2: [420, 594], B3: [360, 500], 명함: [90, 50],
 };
 const TOL = 1.6;
-export const SAFE = 3;
+export const SAFE = 1; // 2026-12-23 사장님: 거의 끝까지 와도 대부분 안 잘림 → 정말 딱 붙은 것만 알림
+export const LOW_DPI = 60; // 누가 봐도 흐린 사진만
 
 /** 크기 이름(또는 "auto")과 파일 쪽 크기를 맞춰 재단 자리를 구함 */
 export function trimOf(w: number, h: number, want: string, img: boolean, names: string[], mark?: Src["mark"], fit: Fit = "in"): Trim {
@@ -360,7 +361,7 @@ export async function analyze(src: Src, i: number, trim: Trim, lines: boolean): 
   return { w, h, ...r, text, dpi, num, noFont: pre ? pre.fonts.length > 0 : noFont, pre };
 }
 
-/** 재단선 3mm 안쪽에 걸리는 글자 · 그림 (파일 쪽 기준 mm) */
+/** 재단선에 딱 붙은(SAFE) 걸리는 글자 · 그림 (파일 쪽 기준 mm) */
 export function dangers(p: PageInfo, t: Trim): Box[] {
   const s = (t.safe ?? SAFE) / t.k;
   const eps = 0.15;
@@ -465,16 +466,16 @@ function common(slot: "cover" | "main", s: Slot, label: string, noEdgeInk: boole
   const mk = edge.filter((i) => !txt.includes(i));
   if (noEdgeInk && edge.length) out.push({ lv: "warn", t: `${L}가장자리 흰 여백에 걸리는 글자·마크가 있어요`, d: "기본 인쇄는 사방 약 5mm가 비어서 나와요. 끝에서 5mm보다 안쪽으로 옮기거나 '풀페이지'로 바꿔 주세요.", at: { slot, pages: nums(edge) } });
   else {
-    if (txt.length) out.push({ lv: "bad", t: `${L}잘릴 수 있는 글자가 있어요`, d: `재단할 때 1~3mm까지 움직일 수 있어요. 글자는 끝에서 ${SAFE}mm 이상 안쪽으로 옮겨 주세요.`, at: { slot, pages: nums(txt) } });
-    if (mk.length) out.push({ lv: "warn", t: `${L}끝에 가까운 마크나 글자 모양이 있어요`, d: `로고나 글자라면 끝에서 ${SAFE}mm 이상 안쪽으로 옮겨 주세요. 배경 그림이면 그대로 두셔도 괜찮아요.`, at: { slot, pages: nums(mk) } });
+    if (txt.length) out.push({ lv: "bad", t: `${L}끝에 딱 붙은 글자가 있어요`, d: "재단할 때 조금 잘릴 수 있어요. 글자를 안쪽으로 2~3mm만 옮겨 주시면 안전해요.", at: { slot, pages: nums(txt) } });
+    if (mk.length) out.push({ lv: "warn", t: `${L}끝에 딱 붙은 마크나 글자 모양이 있어요`, d: "로고나 글자라면 안쪽으로 2~3mm만 옮겨 주세요. 배경 그림이면 그대로 두셔도 괜찮아요.", at: { slot, pages: nums(mk) } });
   }
   if (all && !edge.length) out.push({ lv: "ok", t: `${L}가장자리에 잘릴 만한 글자가 안 보여요` });
   if (!noEdgeInk && t.bleed >= 0 && t.bleed < 1) {
     const ink = s.pages.flatMap((p, i) => (p && p.edgeInk ? [i] : []));
     if (ink.length) out.push({ lv: "warn", t: `${L}배경이 끝까지 있는데 재단 여백이 없어요`, d: "잘린 끝에 얇은 흰 선이 보일 수 있어요. 배경을 사방 3mm씩 더 크게 만들어 주시면 깔끔해요.", at: { slot, pages: nums(ink) } });
   }
-  const low = s.pages.flatMap((p, i) => (p && p.dpi !== null && p.dpi < 150 ? [i] : []));
-  if (low.length) out.push({ lv: "warn", t: `${L}흐리게 나올 수 있는 사진이 있어요`, d: `가장 낮은 곳이 약 ${r0(Math.min(...low.map((i) => s.pages[i]!.dpi!)))}dpi예요. 300dpi 원본으로 바꾸면 또렷해요.`, at: { slot, pages: nums(low) } });
+  const low = s.pages.flatMap((p, i) => (p && p.dpi !== null && p.dpi < LOW_DPI ? [i] : []));
+  if (low.length) out.push({ lv: "warn", t: `${L}많이 흐린 사진이 있어요`, d: `가장 낮은 곳이 약 ${r0(Math.min(...low.map((i) => s.pages[i]!.dpi!)))}dpi라서 인쇄하면 눈에 띄게 흐려요. 더 큰 원본이 있으면 바꿔 주세요.`, at: { slot, pages: nums(low) } });
   const viv = s.pages.flatMap((p, i) => (p && p.vivid ? [i] : []));
   if (viv.length && src.color !== "cmyk") out.push({ lv: "warn", t: `${L}인쇄하면 탁해지는 색이 있어요`, d: "화면용 색(RGB)이라 형광처럼 밝은 색은 잉크로 낼 수 없어요. 지금 '인쇄 색'으로 보여 드리고 있으니 '화면 색'과 비교해 보세요. 실제 색은 기계와 종이에 따라 조금 달라요.", at: { slot, pages: nums(viv) } });
   else if (all && src.color === "cmyk") out.push({ lv: "ok", t: `${L}인쇄용 색(CMYK) 파일이에요` });
