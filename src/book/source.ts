@@ -1,4 +1,5 @@
 // 파일 검사 · 책 미리보기: 파일 읽기 (손님 기기 안에서만 열고 어디로도 보내지 않음)
+import { Preflight, type Pre } from "./preflight";
 import { loadPdfjs } from "../filecheck";
 import { findSpread, type Spread } from "./impose";
 import { inkOutside, marksOf, rawScan, type Color, type Rect } from "./marks";
@@ -22,6 +23,8 @@ export type Src = {
   offAt?(i: number): { x: number; y: number };
   /** 파일의 색 방식 (알 때만) */
   color?: Color;
+  /** PDF 속 인쇄 명령 살펴보기 (못 읽으면 null) */
+  pre?(i: number): Promise<Pre | null>;
   /** 두 쪽이 한 장에 붙은 파일 */
   spread?: Spread | null;
   unfolded?: string;
@@ -104,6 +107,7 @@ async function openPdf(file: File): Promise<Src> {
   // 한 번에 하나씩만 그려서 휴대폰에서도 버티게
   let chain: Promise<any> = Promise.resolve();
   let closed = false;
+  let pf: Promise<Preflight | null> | null = null;
   const last: { k: string; c: HTMLCanvasElement }[] = []; // 방금 그린 것 다시 쓰기 (판을 나눌 때 한 장을 두 번 씀)
   const out: Src = {
     id: newId(),
@@ -116,6 +120,7 @@ async function openPdf(file: File): Promise<Src> {
     off: cut ? { x: cut.x, y: cut.y } : undefined,
     size: (i) => sizes[i],
     page: (i) => doc.getPage(i + 1),
+    pre: async (i) => (pf ??= Preflight.open(file)).then((p) => (p && p.n === n ? p.page(i) : null)),
     draw(i, px) {
       const job = chain.then(async () => {
         if (closed) throw new Error("closed");

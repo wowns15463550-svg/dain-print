@@ -5,6 +5,7 @@ import { SERVICE_PAGES } from "./service-pages";
 import { OrderRoot } from "./OrderPage";
 import { MiniRoot } from "./MiniPage";
 import { PreviewRoot } from "./PreviewPage";
+import { SpineRoot } from "./SpinePage";
 
 export function render() {
   return renderToString(<App />);
@@ -30,4 +31,8 @@ export function renderMini() {
 
 export function renderPreview() {
   return renderToString(<PreviewRoot />);
+}
+
+export function renderSpine() {
+  return renderToString(<SpineRoot />);
 }

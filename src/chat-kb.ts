@@ -15,6 +15,7 @@ export const L = {
   map: { label: "네이버 지도", href: CONTACT.mapUrl, ext: true },
   kmap: { label: "카카오맵", href: CONTACT.kakaoMapUrl, ext: true },
   tpl: { label: "작업 템플릿", href: "/templates/" },
+  spine: { label: "책등 계산기", href: "/spine/" },
   pv: { label: "파일 검사 · 책 미리보기", href: "/preview/" },
   paper: { label: "종이 안내", href: "/#service" },
 } satisfies Record<string, Link>;
@@ -186,6 +187,13 @@ export const INTENTS: Intent[] = [
         : "무선제본 가능하십니다. 표지는 스노우지 250g 무광 코팅이 기본이십니다.\n· 표지는 기본 단면이며 양면도 가능하십니다\n· 내지 1쪽은 항상 오른쪽부터 시작하십니다\n· 가로형 가능하십니다. A5·B6는 좌철·상철, 그 외 크기는 상철만 가능하십니다\n· 당일 제작은 오전 접수 시 가능하십니다";
     },
     links: [{ label: "무선제본 안내", href: "/perfect-binding/" }],
+  },
+  {
+    id: "spine",
+    chip: "책등(세네카) 두께",
+    keys: ["세네카", "책등두께", "책등계산", "책등몇", "책등크기", "표지크기", "표지사이즈"],
+    a: "책등 두께는 종이와 쪽수에 따라 다르십니다. 모조지 100g 양면 100쪽이 약 5.9mm입니다. 계산기에서 고르시면 책등과 표지 파일 크기가 바로 나옵니다.",
+    links: [L.spine],
   },
   {
     id: "saddle",

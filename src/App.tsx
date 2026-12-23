@@ -1073,6 +1073,7 @@ export default function App() {
             ))}
             <a href="/templates/">작업 템플릿</a>
             <a href="/preview/">파일 검사 · 책 미리보기</a>
+            <a href="/spine/">책등 계산기</a>
             <a href="/order/">주문하기</a>
           </nav>
           <p className="ftr-copy">© 2026 다인인쇄소</p>

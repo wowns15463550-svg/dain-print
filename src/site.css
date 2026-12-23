@@ -1638,3 +1638,4 @@ button.pvc:hover{box-shadow:0 10px 28px rgba(30,75,210,.2)}
 .od-first span svg{width:16px;height:16px}
 .od-first:hover span{background:#173CAB}
 @media (max-width:640px){.od-first{display:flex;width:100%;flex-direction:column;align-items:stretch;padding:14px}.od-first span{justify-content:center}}
+.od-calc{display:inline-block;margin-top:6px;font-size:13.5px;font-weight:600;color:#1E4BD2;text-decoration:underline;text-underline-offset:3px}

@@ -108,6 +108,18 @@ await esbuild.build({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 
+// 책등 계산기
+await esbuild.build({
+  ...common,
+  entryPoints: ["src/spine-client.tsx"],
+  outfile: "dist/spine.js",
+  platform: "browser",
+  format: "esm",
+  minify: true,
+  target: ["es2019"],
+  define: { "process.env.NODE_ENV": '"production"' },
+});
+
 // 파일 검사 · 책 미리보기 (3D 도구는 파일을 넣을 때만 따로 불러옴)
 await esbuild.build({
   ...common,
@@ -138,6 +150,7 @@ const ver = (f) => createHash("sha1").update(readFileSync(f)).digest("hex").slic
 const JS_V = ver("dist/app.js");
 const ORDER_V = ver("dist/order.js");
 const MINI_V = ver("dist/mini.js");
+const SPINE_V = ver("dist/spine.js");
 const CHAT_V = ver("dist/chat.js");
 const PV_V = ver("dist/pv/preview.js");
 const PV_CSS = ver("src/preview.css");
@@ -153,7 +166,7 @@ await esbuild.build({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 const require = createRequire(import.meta.url);
-const { render, renderService, renderTemplates, renderOrder, renderMini, renderPreview, servicePages } = require("../.build/render.cjs");
+const { render, renderService, renderTemplates, renderOrder, renderMini, renderPreview, renderSpine, servicePages } = require("../.build/render.cjs");
 
 const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const BUSINESS = {
@@ -339,10 +352,25 @@ writeFileSync(
   }),
 );
 
+// 책등 계산기
+mkdirSync("dist/spine", { recursive: true });
+writeFileSync(
+  "dist/spine/index.html",
+  page({
+    title: "책등(세네카) 두께 계산기 · 무선제본 표지 크기 | 다인인쇄소",
+    desc: "내지 종이와 쪽수만 고르면 무선제본 책등(세네카) 두께와 표지 파일 크기가 바로 계산됩니다. 모조지 · 미색모조지 · 스노우지 · 랑데뷰. 충무로 다인인쇄소.",
+    url: `${SITE_URL}spine/`,
+    body: renderSpine(),
+    ld: { "@context": "https://schema.org", "@graph": [BUSINESS, { "@type": "WebApplication", name: "책등(세네카) 두께 계산기", url: `${SITE_URL}spine/`, applicationCategory: "UtilitiesApplication", operatingSystem: "Any", inLanguage: "ko-KR", publisher: { "@id": SITE_URL + "#business" } }, { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "다인인쇄소", item: SITE_URL }, { "@type": "ListItem", position: 2, name: "책등 계산기", item: `${SITE_URL}spine/` }] }] },
+    script: `/spine.js?v=${SPINE_V}`,
+    preload: `<link rel="stylesheet" href="/pv/preview.css?v=${PV_CSS}">\n`,
+  }),
+);
+
 writeFileSync("dist/.nojekyll", "");
 writeFileSync("dist/robots.txt", `User-agent: *\nAllow: /\nSitemap: ${SITE_URL}sitemap.xml\n`);
 const today = new Date().toISOString().slice(0, 10);
-const urls = [SITE_URL, ...servicePages.map((p) => `${SITE_URL}${p.slug}/`), `${SITE_URL}templates/`, `${SITE_URL}order/`, `${SITE_URL}portfolio/`, `${SITE_URL}preview/`];
+const urls = [SITE_URL, ...servicePages.map((p) => `${SITE_URL}${p.slug}/`), `${SITE_URL}templates/`, `${SITE_URL}order/`, `${SITE_URL}portfolio/`, `${SITE_URL}preview/`, `${SITE_URL}spine/`];
 writeFileSync(
   "dist/sitemap.xml",
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `<url><loc>${u}</loc><lastmod>${today}</lastmod></url>`).join("\n")}\n</urlset>\n`,

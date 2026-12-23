@@ -19,12 +19,18 @@ const cl = (x: number) => Math.min(1, Math.max(0, x));
 export class View3D {
   onChange: (cur: number, total: number) => void = () => {};
   onBusy: (b: boolean) => void = () => {};
+  /** 장이 넘어가기 시작할 때 (소리) */
+  onTurn: (stiff: boolean) => void = () => {};
+  onStand: (on: boolean, spin: boolean) => void = () => {};
   private r: any;
   private scene = new THREE.Scene();
   private cam = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
   private ctl: any;
   private root = new THREE.Group(); // 방향(위로 넘김) 회전
   private body = new THREE.Group();
+  private rack = new THREE.Group(); // 책을 세울 때 돌리는 틀
+  private up = 0; // 0 = 눕힘, 1 = 세움
+  private upTo = 0;
   private tex = new Map<string, { t: any; used: number; avg: string }>();
   private wait = new Map<string, Promise<any>>();
   private tick = 0;
@@ -42,7 +48,7 @@ export class View3D {
   private flipK = 0;
   private flipTo = 0;
   private parts: any = {};
-  private tween: { p0: any; p1: any; t0: number; q0?: any; q1?: any } | null = null;
+  private tween: { p0: any; p1: any; t0: number; q0?: any; q1?: any; /** 책 둘레를 돌아서 */ orbit?: boolean } | null = null;
   private lights: any = {};
   private glow = 0; // 0 = 평소 빛, 1 = 옆에서 비추는 빛 (종이 질감)
   private glowTo = 0;
@@ -69,7 +75,10 @@ export class View3D {
     const rim = new THREE.DirectionalLight("#ffffff", 0.5);
     rim.position.set(0.8, 4.2, -6);
     this.scene.add(rim);
-    this.lights = { amb, key, rim };
+    // 세워서 돌려 볼 때 보는 쪽을 밝혀 주는 빛
+    const head = new THREE.DirectionalLight("#ffffff", 0);
+    this.scene.add(head, head.target);
+    this.lights = { amb, key, rim, head };
     key.position.set(-3.2, 8, 2.6);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -83,11 +92,13 @@ export class View3D {
     floor.position.y = -0.004;
     floor.receiveShadow = true;
     this.floor = floor;
-    this.scene.add(floor, this.root);
+    this.scene.add(floor, this.rack);
+    this.rack.add(this.root);
     this.root.add(this.body);
     this.ctl = new OrbitControls(this.cam, this.r.domElement);
     Object.assign(this.ctl, { enableDamping: true, dampingFactor: 0.12, enablePan: true, screenSpacePanning: false, maxPolarAngle: 1.45, rotateSpeed: 0.7 });
     this.ctl.addEventListener("change", () => (this.dirty = true));
+    this.ctl.addEventListener("start", () => this.spin(false));
     // 왼쪽 끌기는 돌리기(확대했을 때는 옮기기), 오른쪽 끌기는 그 반대, 휠을 누르고 끌면 늘 옮기기
     this.ctl.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
     this.r.domElement.addEventListener("mousedown", (e: MouseEvent) => e.button === 1 && e.preventDefault());
@@ -103,7 +114,7 @@ export class View3D {
     });
     this.r.domElement.addEventListener("pointerup", (e: PointerEvent) => {
       if (e.button > 0) return;
-      if (Math.hypot(e.clientX - dx, e.clientY - dy) > 7 || performance.now() - dt > 450 || !this.m) return;
+      if (Math.hypot(e.clientX - dx, e.clientY - dy) > 7 || performance.now() - dt > 450 || !this.m || this.upTo) return;
       if (this.m.kind === "fold") return this.setFold(this.foldTo > 0.5 ? 0 : 1);
       const b = this.r.domElement.getBoundingClientRect();
       const ray = new THREE.Raycaster();
@@ -142,7 +153,8 @@ export class View3D {
     this.r.setSize(w, h);
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
-    this.home(false);
+    if (this.upTo) this.stand(this.face, false);
+    else this.home(false);
   }
   /** 책상 배경: 처음 자리에서 본 모습 그대로 바닥에 비춰 놓음 (책을 돌리면 책상도 같이 돎) */
   setDesk(url: string) {
@@ -165,13 +177,14 @@ export class View3D {
       t.minFilter = THREE.LinearMipmapLinearFilter;
       t.anisotropy = 4;
       const mat = new THREE.ShaderMaterial({
-        uniforms: { map: { value: t }, pv: { value: new THREE.Matrix4() }, k: { value: new THREE.Vector2(1, 1) } },
+        uniforms: { map: { value: t }, pv: { value: new THREE.Matrix4() }, k: { value: new THREE.Vector2(1, 1) }, a: { value: 1 } },
+        transparent: true,
         vertexShader: "varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position,1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
-        fragmentShader: `uniform sampler2D map; uniform mat4 pv; uniform vec2 k; varying vec3 w;
+        fragmentShader: `uniform sampler2D map; uniform float a; uniform mat4 pv; uniform vec2 k; varying vec3 w;
           void main(){ vec4 q = pv * vec4(w,1.); vec2 u = q.w > .01 ? q.xy / q.w * k : vec2(0.,9.);
-            vec2 a = clamp(u, -.995, .995) * .5 + .5;
+            vec2 c = clamp(u, -.995, .995) * .5 + .5;
             float far = smoothstep(.98, 1.5, max(abs(u.x), abs(u.y)));
-            gl_FragColor = vec4(mix(texture2D(map, a).rgb, textureLod(map, vec2(a.x, min(a.y, .6)), 7.).rgb, far), 1.); }`,
+            gl_FragColor = vec4(mix(texture2D(map, c).rgb, textureLod(map, vec2(c.x, min(c.y, .6)), 7.).rgb, far), a); }`,
       });
       this.desk = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), mat);
       this.desk.rotation.x = -Math.PI / 2;
@@ -223,16 +236,84 @@ export class View3D {
     const az = topView || m.kind === "fold" ? 0 : -0.035;
     return { d, to: new THREE.Vector3(Math.sin(pol) * Math.sin(az) * d, Math.cos(pol) * d, Math.sin(pol) * Math.cos(az) * d) };
   }
+  // ── 책 세워서 돌려 보기 ──
+  private face: "front" | "spine" | "back" = "front";
+  private standAt(v: "front" | "spine" | "back") {
+    const m = this.m as BookModel;
+    const { w, h } = this.span();
+    const W = w / (m.top ? 1 : 2);
+    const Hh = m.top ? h / 2 : h;
+    const tan = Math.tan((this.cam.fov * Math.PI) / 360);
+    const base = Math.max((Hh * 0.68) / tan, (Math.hypot(W, 0.3) * 0.62) / tan / this.cam.aspect) + W * 0.35;
+    const lid = this.ctl.maxPolarAngle;
+    // 책등: 얇으면 더 가까이. 상철은 책등이 위에 있어서 위에서 내려다봄
+    const [az, pol, d] = v === "front" ? [-0.62, m.top ? 0.95 : 1.18, base] : v === "back" ? [Math.PI + 0.62, m.top ? 0.95 : 1.18, base] : m.top ? [-0.3, 0.5, base * 0.95] : [-1.36, 1.2, base * 1.12];
+    const q = new THREE.Vector3(0, Hh / 2, 0);
+    const p = Math.min(pol, lid);
+    return { q, base, to: new THREE.Vector3(Math.sin(p) * Math.sin(az) * d, Math.cos(p) * d, Math.sin(p) * Math.cos(az) * d).add(q) };
+  }
+  get standing() {
+    return this.upTo > 0;
+  }
+  private spinNext = false;
+  /** 책을 덮어 세우고 앞 · 책등 · 뒤를 봄 */
+  stand(v: "front" | "spine" | "back" = "front", smooth = true, spin = false) {
+    const m = this.m;
+    if (!m || m.kind !== "book") return;
+    this.face = v;
+    if (this.anim || this.cur) {
+      this.anim = null;
+      this.cur = 0;
+      this.onChange(0, m.sheets.length);
+    }
+    this.upTo = 1;
+    this.glowTo = 0;
+    this.wz = 0;
+    const { q, base, to } = this.standAt(v);
+    this.ctl.minDistance = base * 0.14;
+    this.ctl.maxDistance = base * 1.4;
+    this.ctl.screenSpacePanning = true;
+    this.ctl.autoRotate = false;
+    this.spinNext = spin && !this.still;
+    if (smooth && !this.still) this.tween = { p0: this.cam.position.clone(), p1: to, q0: this.ctl.target.clone(), q1: q, t0: performance.now(), orbit: true };
+    else {
+      this.up = 1;
+      this.tween = null;
+      this.ctl.target.copy(q);
+      this.cam.position.copy(to);
+      this.ctl.update();
+    }
+    this.onStand(true, false);
+    this.dirty = true;
+  }
+  /** 천천히 한 바퀴 */
+  spin(on: boolean) {
+    if (!this.upTo || this.ctl.autoRotate === on) return;
+    this.ctl.autoRotate = on;
+    this.ctl.autoRotateSpeed = 3;
+    this.onStand(true, on);
+  }
+  private lay() {
+    this.spinNext = false;
+    this.ctl.autoRotate = false;
+    this.ctl.screenSpacePanning = false;
+    if (!this.upTo) return;
+    this.upTo = 0;
+    if (this.still) this.up = 0;
+    this.onStand(false, false);
+  }
   /** 처음 보던 자리로 */
   home(smooth = true, topView = false) {
     if (!this.m) return;
     const { d, to } = this.pose(topView);
+    this.lay();
+    if (!smooth) this.up = 0;
     this.aim();
     this.ctl.minDistance = d * 0.16;
     this.ctl.maxDistance = d * 1.3;
     this.wz = 0;
     this.glowTo = 0;
-    if (smooth && !this.still) this.tween = { p0: this.cam.position.clone(), p1: to, q0: this.ctl.target.clone(), q1: new THREE.Vector3(), t0: performance.now() };
+    if (smooth && !this.still) this.tween = { p0: this.cam.position.clone(), p1: to, q0: this.ctl.target.clone(), q1: new THREE.Vector3(), t0: performance.now(), orbit: this.up > 0 };
     else {
       this.ctl.target.set(0, 0, 0);
       this.tween = null;
@@ -258,7 +339,9 @@ export class View3D {
     const b = this.r.domElement.getBoundingClientRect();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2), this.cam);
-    this.wp = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    const pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    if (this.upTo) pl.setFromNormalAndCoplanarPoint(this.cam.getWorldDirection(new THREE.Vector3()), this.ctl.target);
+    this.wp = ray.ray.intersectPlane(pl, new THREE.Vector3());
   }
   private glide() {
     if (Math.abs(this.wz) > 0.002) {
@@ -272,6 +355,26 @@ export class View3D {
       this.dirty = true;
     }
     if (this.tween) return;
+    if (this.upTo) {
+      const { q, base } = this.standAt(this.face);
+      const n = cl(1 - this.cam.position.distanceTo(this.ctl.target) / base);
+      const R = q.y * Math.min(1, n * 1.6 + 0.02);
+      const off = this.ctl.target.clone().sub(q);
+      if (off.length() > R + 1e-5) {
+        const mv = off.clone().setLength(R).sub(off);
+        this.ctl.target.add(mv);
+        this.cam.position.add(mv);
+        this.dirty = true;
+      }
+      if (this.panning !== null) {
+        this.panning = null;
+        this.ctl.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+        this.ctl.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+        this.ctl.touches.ONE = THREE.TOUCH.ROTATE;
+        this.r.domElement.style.cursor = "grab";
+      }
+      return;
+    }
     // 책 밖으로 나가지 않게. 멀어질수록 가운데로 돌아옴
     const n = cl(1 - this.cam.position.distanceTo(this.ctl.target) / this.pose(false).d);
     const { w, h } = this.span();
@@ -373,6 +476,7 @@ export class View3D {
   /** 종이 결이 보이게 비스듬히 가까이 */
   feel() {
     if (!this.m) return;
+    if (this.upTo) this.home(false);
     const { d } = this.pose(false);
     const m = this.m;
     // 펼친 책은 오른쪽 쪽 가운데를 봄
@@ -538,7 +642,14 @@ export class View3D {
       film.geometry.rotateX(-Math.PI / 2);
       film.visible = false;
       G.add(film);
-      return { G, low, mid, up, top, film };
+      // 세워서 돌려 볼 때 보이는 바닥 쪽 면 (뒤표지)
+      const bot = new THREE.Mesh(new THREE.PlaneGeometry(W, H), this.paper());
+      bot.geometry.rotateX(Math.PI / 2);
+      const bu = bot.geometry.attributes.uv;
+      for (let i = 0; i < bu.count; i++) bu.setXY(i, 1 - bu.getX(i), 1 - bu.getY(i));
+      bot.visible = false;
+      G.add(bot);
+      return { G, low, mid, up, top, film, bot };
     };
     P.R = box();
     P.L = box();
@@ -659,6 +770,11 @@ export class View3D {
     if (hi) S.up.material.color.set(this.coverColor(right ? m.sheets[upI].f : m.sheets[upI].b));
     S.top.position.set((sg * W) / 2, t + 0.0012, 0);
     S.film.position.copy(S.top.position);
+    S.bot.visible = right && this.up > 0 && a === 0;
+    if (S.bot.visible) {
+      S.bot.position.set(W / 2, -0.0012, 0);
+      this.apply(S.bot.material, m.sheets[b - 1].b);
+    }
     // 낮은 쪽은 책등 쪽이 들리고 바깥이 바닥에 닿음
     const lift = Math.max(0, h - t);
     S.G.position.y = lift;
@@ -760,7 +876,9 @@ export class View3D {
       this.anim = null;
     }
     to = Math.max(0, Math.min(m.sheets.length, to));
+    if (this.upTo) this.home();
     if (to === this.cur) return;
+    this.onTurn(!!m.sheets[Math.min(to, this.cur)]?.cover || !!m.sheets[Math.min(to, this.cur)]?.film);
     if (this.still) {
       this.cur = to;
       this.layout(m);
@@ -885,10 +1003,22 @@ export class View3D {
     const m = this.m;
     if (!m) return;
     if (this.tween) {
-      const k = ease(cl((now - this.tween.t0) / 520));
-      this.cam.position.lerpVectors(this.tween.p0, this.tween.p1, k);
-      if (this.tween.q1) this.ctl.target.lerpVectors(this.tween.q0, this.tween.q1, k);
-      if (k >= 1) this.tween = null;
+      const tw = this.tween;
+      const k = ease(cl((now - tw.t0) / (tw.orbit ? 900 : 520)));
+      if (tw.q1) this.ctl.target.lerpVectors(tw.q0, tw.q1, k);
+      if (tw.orbit) {
+        // 책을 뚫고 지나가지 않게 둘레를 따라 돎
+        const a = new THREE.Spherical().setFromVector3(tw.p0.clone().sub(tw.q0));
+        const b = new THREE.Spherical().setFromVector3(tw.p1.clone().sub(tw.q1));
+        let dt = b.theta - a.theta;
+        dt -= Math.round(dt / (2 * Math.PI)) * 2 * Math.PI;
+        this.cam.position.setFromSphericalCoords(mix(a.radius, b.radius, k), mix(a.phi, b.phi, k), a.theta + dt * k).add(this.ctl.target);
+      } else this.cam.position.lerpVectors(tw.p0, tw.p1, k);
+      if (k >= 1) {
+        this.tween = null;
+        if (this.spinNext) this.spin(true);
+        this.spinNext = false;
+      }
       this.dirty = true;
     }
     if (this.glow !== this.glowTo) {
@@ -900,8 +1030,12 @@ export class View3D {
       rim.position.y = mix(4.2, 2.3, this.glow);
       this.dirty = true;
     }
+    if (this.up !== this.upTo) {
+      this.up = this.still ? this.upTo : this.up < this.upTo ? Math.min(1, this.up + dt / 900) : Math.max(0, this.up - dt / 900);
+      this.dirty = true;
+    }
     this.glide();
-    this.ctl.update();
+    this.ctl.update(this.tween ? 0 : dt / 1000);
     if (this.anim && m.kind === "book") {
       this.anim.p = cl((now - this.anim.t0) / this.anim.ms);
       if (this.anim.p >= 1) {
@@ -922,6 +1056,19 @@ export class View3D {
     this.dirty = false;
     if (m.kind === "book") this.layout(m);
     else this.layFold(m);
+    const a = ease(this.up) * (Math.PI / 2);
+    const hh = this.span().h / (m.kind === "book" && m.top ? 2 : 1);
+    this.rack.rotation.x = a;
+    this.rack.position.set(0, (Math.sin(a) * hh) / 2, m.kind === "book" ? (-Math.sin(a) * this.thick(m, 0, m.sheets.length)) / 2 : 0);
+    // 책상 사진은 눕힌 책에 맞춘 것이라, 세우면 깨끗한 바닥으로 바뀜
+    if (this.desk) {
+      this.desk.material.uniforms.a.value = 1 - ease(this.up);
+      this.desk.visible = this.up < 1;
+    }
+    this.floor.material.opacity = mix(this.desk ? 0.4 : 0.22, 0.2, ease(this.up));
+    this.lights.head.intensity = ease(this.up) * 0.95;
+    this.lights.head.position.copy(this.cam.position);
+    this.lights.head.target.position.copy(this.ctl.target);
     this.r.render(this.scene, this.cam);
   }
 }

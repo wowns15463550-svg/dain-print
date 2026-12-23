@@ -208,3 +208,58 @@ html[data-embed] :is(body,.dn,main){padding-top:0!important;margin-top:0!importa
 .pv-sp small{font-size:12px;line-height:1.4;word-break:keep-all;color:#FFB4B0}
 .pv-sp small.warn{color:#FFD591}
 @media (max-width:640px){.pv-all-bd{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pv-mode button{padding-left:9px;padding-right:9px}}
+
+/* 360° · 책등 보기, 소리, 책등 계산기 (2026-12-23) */
+.pv-tools{flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 28px)}
+.pv-tools .hot{background:var(--accent);color:#fff}
+.pv-tools .hot:hover{background:#173CAB;color:#fff}
+.pv-tools [aria-pressed=true]{background:#0E1830;color:#fff}
+.pv-look [hidden]{display:none}
+.pv-spn{flex:0 0 100%;text-align:right;font-size:13.5px;line-height:1.45;color:#0E1830;word-break:keep-all;pointer-events:none;text-shadow:0 0 6px #fff,0 0 6px #fff}
+.pv-spn b{font-size:16px;font-weight:800;color:var(--accent);margin-right:4px}
+.pv-stage{transition:background-color .6s}
+.pv-calc{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:var(--accent)}
+.pv-calc svg{width:15px;height:15px}
+.sc-grid{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:44px;align-items:start}
+.sc-form{display:grid;gap:26px}
+.sc-f{display:grid;gap:10px}
+.sc-f b{font-size:15.5px;font-weight:700}
+.sc-f>small{font-size:13.5px;line-height:1.5;color:var(--ink-3);word-break:keep-all}
+.sc-kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sc button{font-family:inherit;cursor:pointer}
+.sc-kinds button,.sc-chips button{border:1px solid var(--line-2);border-radius:8px;background:#fff;font-size:15px;font-weight:600;color:var(--ink-2)}
+.sc-kinds button{padding:12px 14px;text-align:left;display:grid;gap:3px}
+.sc-kinds small{font-size:13px;font-weight:500;color:var(--ink-3)}
+.sc-chips{display:flex;flex-wrap:wrap;gap:8px}
+.sc-chips button{height:44px;padding:0 17px}
+.sc-form [aria-pressed=true]{border-color:var(--accent);background:#EEF3FF;color:var(--accent)}
+.sc-num{display:flex;align-items:center;height:56px;border:1px solid var(--line-2);border-radius:10px;background:#fff;overflow:hidden}
+.sc-num button{width:56px;height:100%;border:0;background:#F4F6FB;font-size:22px}
+.sc-num input{flex:1;min-width:0;height:100%;border:0;text-align:right;font:700 24px var(--f-sans);color:var(--ink);background:none}
+.sc-num:focus-within{border-color:var(--accent)}
+.sc-num input:focus{outline:none}
+.sc-num span{flex:1;padding-left:6px;font-weight:600;color:var(--ink-2)}
+.sc-out{border:1px solid var(--line-2);border-radius:14px;padding:26px 28px;background:#fff}
+.sc-top{display:grid;grid-template-columns:auto 1fr;gap:12px 48px}
+.sc-top>div{display:grid;gap:2px}
+.sc-top span{font-size:14px;font-weight:600;color:var(--ink-2)}
+.sc-top strong{font-size:52px;font-weight:800;letter-spacing:-.03em;line-height:1.15;color:var(--accent);font-variant-numeric:tabular-nums}
+.sc-top strong.s{color:var(--ink);font-size:36px;line-height:1.66}
+.sc-top i{font-style:normal;font-size:.46em;font-weight:700;margin-left:4px;letter-spacing:0}
+.sc-top small{font-size:13.5px;color:var(--ink-3)}
+.sc-out svg:not(.btn svg){display:block;width:100%;height:auto;max-height:430px;margin:8px 0 6px}
+.sc-out .bleed{fill:#E9EDF6}
+.sc-out .cv{fill:#fff;stroke:#0E1830;stroke-width:.8}
+.sc-out .sp{fill:#1E4BD2}
+.sc-out .ln{stroke:#D92B20}
+.sc-out text{text-anchor:middle;font-family:var(--f-sans);font-weight:700;fill:#0E1830}
+.sc-out .m text{font-weight:600;fill:#5A6884}
+.sc-out .m .k{fill:#1E4BD2;font-weight:800}
+.dn .sc-tip{font-size:15px;line-height:1.65;color:var(--ink-2);margin-top:8px;word-break:keep-all}
+.sc-btn{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.sc-copy{height:52px;padding:0 20px;border:1px solid var(--line-2);border-radius:8px;background:#fff;font-size:15.5px;font-weight:600}
+.sc-btn .btn{border-radius:8px}
+@media (max-width:900px){.sc-grid{grid-template-columns:1fr;gap:30px}.sc-out{padding:20px 16px}}
+@media (max-width:640px){.sc-top{gap:14px 22px;grid-template-columns:1fr}.sc-top strong{font-size:46px}.sc-top strong.s{font-size:32px;line-height:1.2}.sc-btn>*{flex:1 1 100%;justify-content:center}}
+.pv-stage.up{background:radial-gradient(90% 80% at 50% 42%,#E6EAF2 0%,#CFD7E4 60%,#B9C3D4 100%)}
+html[data-pvbig] :is(.hdr,.qm,.fab,.mob-bar,.dc-launch,.dc-panel){display:none!important}

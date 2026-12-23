@@ -8,6 +8,7 @@ import { gather, guessFold, isZ, pageTrims, sideInfo } from "./book/leaf";
 import { unfold, type Order } from "./book/impose";
 import { toned, type Tone } from "./book/print";
 import { panZoom } from "./book/wheel";
+import { flipSound, soundOn } from "./book/sound";
 import Overview, { type Side, type Spread } from "./Overview";
 import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, panelsOf, sheetTh, trimAt, baseSize, planCover, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
 import type { Face, Model, Sheet, View3D } from "./book/view3d";
@@ -122,7 +123,7 @@ function blankFace(key: string, o: FaceOpt, color = o.tint || "#ffffff"): Face {
   };
 }
 
-type Built = { model: Model; f: Ref[]; b: Ref[]; wrap: boolean };
+type Built = { model: Model; f: Ref[]; b: Ref[]; wrap: boolean; /** 책등에 표지 그림이 그대로 들어감 */ art?: boolean };
 async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Trim, trims: Trim[], cover: Src | null, ct: Trim | null, tone: Tone): Promise<Built> {
   const W = mt.W;
   const H = mt.H;
@@ -253,7 +254,8 @@ async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Tri
     b.push(rb);
     if (spine.draw && T < 0.8) spine = { key: "sp", color: "#e6e9ef" };
   }
-  return { model: { kind: "book", W: top ? H : W, H: top ? W : H, sheets, binding: product as any, spine, top }, f, b, wrap };
+  const art = !!spine?.draw;
+  return { model: { kind: "book", W: top ? H : W, H: top ? W : H, sheets, binding: product as any, spine, top }, f, b, wrap, art };
 }
 
 const copyOf = (c: HTMLCanvasElement) => {
@@ -385,6 +387,10 @@ function PreviewView() {
   const [big, setBig] = useState(false);
   const [embed, setEmbed] = useState(false);
   const [all, setAll] = useState(false);
+  const [up, setUp] = useState<"" | "stop" | "spin">(""); // 책을 세워서 돌려 보는 중
+  const [sound, setSound] = useState(false); // 처음에는 늘 무음
+  const snd = useRef(false);
+  snd.current = sound;
   const stage = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<View3D | null>(null);
@@ -561,6 +567,7 @@ function PreviewView() {
     if (!built) {
       view.current?.dispose();
       view.current = null;
+      setUp("");
       return;
     }
     let on = true;
@@ -572,6 +579,8 @@ function PreviewView() {
           view.current = new View3D(host.current);
           view.current.onChange = (c) => setCur(c);
           view.current.onBusy = setBusy3;
+          view.current.onTurn = (stiff) => snd.current && flipSound(stiff);
+          view.current.onStand = (on, spin) => setUp(on ? (spin ? "spin" : "stop") : "");
           view.current.setDesk(deskUrl(desk));
           lastMain.current = "";
         } catch {
@@ -657,9 +666,11 @@ function PreviewView() {
     const k = (e: KeyboardEvent) => e.key === "Escape" && setBig(false);
     addEventListener("keydown", k);
     document.documentElement.style.overflow = "hidden";
+    document.documentElement.dataset.pvbig = "1";
     return () => {
       removeEventListener("keydown", k);
       document.documentElement.style.overflow = "";
+      delete document.documentElement.dataset.pvbig;
     };
   }, [big]);
   // 검사 결과를 주문서로
@@ -754,6 +765,7 @@ function PreviewView() {
     return <Flat hi={hi} tone={tone} margin={bare} key={s.id + r.page} src={s} i={r.page} trim={t} info={info[r.slot][r.page]} spine={product === "spring" && !topE ? side : undefined} wrap={r.slot === "cover" && plan.mode === "wrap" ? plan : undefined} title={r.slot === "cover" ? (plan.mode === "wrap" ? "뒤표지 · 책등 · 앞표지" : `표지 ${r.page + 1}쪽`) : `${r.page + 1}쪽`} />;
   };
   const folds = trim && product === "leaflet" ? panelsOf(o.fold, trim.W) : null;
+  const spineT = main ? Math.ceil(main.n / (o.side === "both" ? 2 : 1)) * sheetTh(o.inner) : 0;
   const sizeOpts = P.sizes.length > 1 ? P.sizes : [];
 
   return (
@@ -817,6 +829,7 @@ function PreviewView() {
                     </select>
                   </label>
                 )}
+                {product === "perfect" && <a className="pv-calc" href="/spine/" target="_blank" rel="noopener">파일 만들기 전이라면 책등 계산기 <Arrow /></a>}
                 {product !== "perfect" && canCoat(o.inner) && <Seg label={product === "saddle" ? "표지 코팅" : "코팅"} v={o.coat ? "y" : "n"} opts={[["n", "없음"], ["y", "무광코팅"]]} on={(v) => set({ coat: v === "y" })} />}
                 {product === "leaflet" && <Seg label="접는 방법" v={o.fold} opts={FOLDS.map((x) => [x, x])} on={(v) => set({ fold: v })} />}
                 {canLeaf && <Seg label="파일 한 쪽이 무엇인가요?" v={leaf ? "p" : "s"} opts={[["p", "접은 한 면"], ["s", "펼친 전체"]]} on={(v) => set({ split: v === "p" ? "auto" : "none" })} />}
@@ -838,7 +851,7 @@ function PreviewView() {
             </div>
 
             <div className="pv-left">
-            <div className={"pv-stage" + (big ? " big" : "") + (mode === "3d" && main && desk !== "none" ? " desk" : "")} ref={stage} tabIndex={0} onKeyDown={keys} aria-label="미리보기" onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), load("main", [...e.dataTransfer.files]))}>
+            <div className={"pv-stage" + (big ? " big" : "") + (mode === "3d" && main && up ? " up" : mode === "3d" && main && desk !== "none" ? " desk" : "")} ref={stage} tabIndex={0} onKeyDown={keys} aria-label="미리보기" onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), load("main", [...e.dataTransfer.files]))}>
               {!main && (
                 <div className="pv-empty">
                   <svg viewBox="0 0 120 84" aria-hidden="true">
@@ -881,7 +894,7 @@ function PreviewView() {
                 </div>
                 </div>
               )}
-              {main && !(mode === "3d" && busy3) && <span className="pv-hint">{mode === "flat" ? "휠로 확대 · 끌어서 옮기기" : "휠로 확대 · 끌어서 돌리기 (확대하면 옮기기)"}</span>}
+              {main && !(mode === "3d" && (busy3 || up)) && <span className="pv-hint">{mode === "flat" ? "휠로 확대 · 끌어서 옮기기" : "휠로 확대 · 끌어서 돌리기 (확대하면 옮기기)"}</span>}
               {main && (
                 <div className="pv-mode" role="group" aria-label="보는 방법">
                   <button type="button" aria-pressed={mode === "3d"} disabled={no3d} onClick={() => setMode("3d")}>
@@ -894,8 +907,22 @@ function PreviewView() {
                 </div>
               )}
               {main && mode === "3d" && !busy3 && <img className="pv-logo" src="/assets/logo-dain.svg" alt="" />}
-              {main && mode === "3d" && (
+              {main && mode === "3d" && up && (
                 <div className="pv-tools">
+                <span className="pv-spn">
+                  {product === "perfect" ? <><b>책등 약 {spineT.toFixed(1)}mm</b> {o.inner} · 종이 {Math.ceil(main.n / (o.side === "both" ? 2 : 1))}장{built?.art ? "" : " · 앞표지와 비슷한 색으로 채워요"}</> : product === "saddle" ? "접힌 등 쪽에 호치케스 두 방이 보여요" : "검정 트윈링이 끼워진 모습이에요"}
+                </span>
+                  <button type="button" onClick={() => view.current?.stand("front")}>앞표지</button>
+                  <button type="button" onClick={() => view.current?.stand("spine")}>책등</button>
+                  <button type="button" onClick={() => view.current?.stand("back")}>뒤표지</button>
+                  <button type="button" aria-pressed={up === "spin"} onClick={() => view.current?.spin(up !== "spin")}>{up === "spin" ? "멈추기" : "돌려 보기"}</button>
+                  <button type="button" onClick={savePic}>사진 저장</button>
+                  <button type="button" onClick={() => view.current?.home()}>책 눕히기</button>
+                </div>
+              )}
+              {main && mode === "3d" && !up && (
+                <div className="pv-tools">
+                  {isBook && <button type="button" className="hot" onClick={() => view.current?.stand("front", true, true)}>360° · 책등 보기</button>}
                   <button type="button" onClick={() => view.current?.zoom(0.78)} aria-label="크게">＋</button>
                   <button type="button" onClick={() => view.current?.zoom(1.28)} aria-label="작게">－</button>
                   <button type="button" onClick={() => view.current?.home(true, true)}>위에서</button>
@@ -976,6 +1003,13 @@ function PreviewView() {
                     {([["print", "인쇄 색"], ["screen", "화면 색"], ["gray", "흑백 인쇄"]] as [Tone, string][]).map(([k, n]) => <button key={k} type="button" aria-pressed={tone === k} onClick={() => setTone(k)}>{n}</button>)}
                   </div>
                   {mode === "3d" && (
+                    <div role="group" aria-label="책장 넘기는 소리" hidden={!isBook}>
+                      <span>넘기는 소리</span>
+                      <button type="button" aria-pressed={!sound} onClick={() => setSound(false)}>끔</button>
+                      <button type="button" aria-pressed={sound} onClick={() => { if (soundOn()) { setSound(true); flipSound(); } }}>켬</button>
+                    </div>
+                  )}
+                  {mode === "3d" && (
                     <div role="group" aria-label="배경">
                       <span>배경</span>
                       {DESKS.map(([k, n]) => <button key={k} type="button" aria-pressed={desk === k} onClick={() => pickDesk(k)}>{n}</button>)}
@@ -994,7 +1028,8 @@ function PreviewView() {
                     <li>중철 4의 배수, 스프링 50장 같은 쪽수 규칙</li>
                     <li>크기나 방향이 다른 쪽, 표지와 내지 크기 차이</li>
                     <li>리플렛 접는 선과 디자인이 어긋난 자리</li>
-                    <li>흐리게 나올 사진, 빠진 글꼴, 바뀐 쪽 순서</li>
+                    <li>흐리게 나올 사진, 바뀐 쪽 순서</li>
+                    <li>빠진 글꼴, 글꼴에 없는 글자, 오버프린트, 별색</li>
                   </ul>
                 </>
               ) : (

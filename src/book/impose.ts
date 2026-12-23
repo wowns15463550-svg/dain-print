@@ -85,6 +85,7 @@ export function unfold(src: Src, sp: Spread, order: Order): Src {
     unfolded: order,
     offAt: (k) => ({ x: x0(k) + (src.off?.x || 0), y: y0(k) + (src.off?.y || 0) }),
     page: (k) => src.page!(where[k].i),
+    pre: src.pre ? (k) => src.pre!(where[k].i) : undefined,
     async draw(k, px) {
       const z = src.size(where[k].i);
       const s = px / Math.max(sp.half.w, sp.half.h);

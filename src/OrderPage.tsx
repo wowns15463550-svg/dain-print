@@ -536,6 +536,7 @@ function Ctl({ f, v, set, pid }: { f: Field; v: Vals; pid: string; set: (k: stri
         {f.maxOf && n > f.maxOf(v) && <small className="od-warn">최대 {f.maxOf(v)}{f.unit}까지 가능해요.</small>}
         {f.hint && <small className="od-hint">{f.hint}</small>}
         {f.k === "pages" && !f.noSpine && "bind" in v && spineMM(v) && <small className="od-spine">세네카(책등) 약 {spineMM(v)}mm · 표지 만들 때 참고</small>}
+        {f.k === "pages" && !f.noSpine && "bind" in v && "cover" in v && <a className="od-calc" href="/spine/" target="_blank" rel="noopener">책등 계산기로 표지 크기 보기</a>}
       </div>
     );
   }

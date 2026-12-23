@@ -3,6 +3,7 @@ import { minDpi } from "../filecheck";
 import type { Order } from "./impose";
 import { shift } from "./print";
 import { MM, type Src } from "./source";
+import type { Pre } from "./preflight";
 
 import type { Leaf } from "./leaf";
 export type Product = "perfect" | "spring" | "saddle" | "leaflet" | "sheet";
@@ -19,6 +20,8 @@ export type PageInfo = {
   dpi: number | null;
   num: number[]; // 쪽번호로 보이는 숫자
   noFont: boolean;
+  /** PDF 속 명령에서 찾은 것 (없으면 못 읽음) */
+  pre?: Pre | null;
   vivid: boolean; // 인쇄하면 눈에 띄게 탁해지는 색이 있음
   colored: boolean; // 색이 있는 쪽
   vlines: number[]; // 위아래로 길게 색이 바뀌는 자리 (mm)
@@ -350,7 +353,11 @@ export async function analyze(src: Src, i: number, trim: Trim, lines: boolean): 
       if (dd !== null) dpi = dd / trim.k;
     } catch {}
   }
-  return { w, h, ...r, text, dpi, num, noFont };
+  let pre: Pre | null = null;
+  try {
+    pre = (await src.pre?.(i)) ?? null;
+  } catch {}
+  return { w, h, ...r, text, dpi, num, noFont: pre ? pre.fonts.length > 0 : noFont, pre };
 }
 
 /** 재단선 3mm 안쪽에 걸리는 글자 · 그림 (파일 쪽 기준 mm) */
@@ -473,7 +480,30 @@ function common(slot: "cover" | "main", s: Slot, label: string, noEdgeInk: boole
   else if (all && src.color === "cmyk") out.push({ lv: "ok", t: `${L}인쇄용 색(CMYK) 파일이에요` });
   else if (all && (src.color === "rgb" || src.color === "mixed")) out.push({ lv: "info", t: `${L}화면용 색(RGB) 파일이에요`, d: "인쇄할 때 CMYK로 바뀌어요. 크게 달라지는 색은 안 보여요." });
   const nf = s.pages.flatMap((p, i) => (p && p.noFont ? [i] : []));
-  if (nf.length) out.push({ lv: "warn", t: `${L}글꼴이 파일 안에 안 들어 있어요`, d: "다른 글꼴로 바뀌어 나올 수 있어요. 글꼴을 포함해서 PDF로 저장하거나 글자를 윤곽선으로 바꿔 주세요.", at: { slot, pages: nums(nf) } });
+  const pre = s.pages.map((p) => p?.pre || null);
+  const pick = (f: (p: Pre) => boolean) => nums(pre.flatMap((p, i) => (p && f(p) ? [i] : [])));
+  const uniq = (f: (p: Pre) => string[]) => [...new Set(pre.flatMap((p) => (p ? f(p) : [])))];
+  const few = (a: string[]) => a.slice(0, 4).join(", ") + (a.length > 4 ? ` 외 ${a.length - 4}개` : "");
+  if (nf.length) {
+    const fn = uniq((p) => p.fonts);
+    out.push({ lv: "warn", t: `${L}글꼴이 파일 안에 안 들어 있어요`, d: `${fn.length ? `안 들어 있는 글꼴: ${few(fn)}. ` : ""}인쇄소 컴퓨터에 없는 글꼴이면 다른 모양으로 바뀌거나 글자가 깨져요. 글꼴을 포함해서 PDF로 저장하거나 글자를 윤곽선으로 바꿔 주세요.`, at: { slot, pages: nums(nf) } });
+  }
+  const nd = pick((p) => p.notdef);
+  if (nd.length) out.push({ lv: "bad", t: `${L}빈 네모로 나올 수 있는 글자가 있어요`, d: "고르신 글꼴에 없는 글자(특수문자 · 한자 · 드문 한글)예요. 그 글자만 다른 글꼴로 바꿔 주세요.", at: { slot, pages: nd } });
+  const wo = pick((p) => p.whiteOver);
+  if (wo.length) out.push({ lv: "bad", t: `${L}인쇄하면 사라질 수 있는 흰색이 있어요`, d: "흰 글자나 흰 도형에 '오버프린트(겹쳐 찍기)'가 켜져 있어요. 화면에는 보여도 인쇄하면 안 나올 수 있어요. 일러스트레이터나 인디자인의 '특성' 창에서 오버프린트를 꺼 주세요.", at: { slot, pages: wo } });
+  const ov = pick((p) => p.over);
+  if (ov.length) out.push({ lv: "warn", t: `${L}색이 섞여 나올 수 있는 곳이 있어요`, d: "색 글자나 도형에 '오버프린트(겹쳐 찍기)'가 켜져 있어요. 아래에 다른 색이 있으면 섞여서 화면과 다르게 나올 수 있어요. 일부러 하신 게 아니면 꺼 주세요.", at: { slot, pages: ov } });
+  const sp = uniq((p) => p.spots);
+  if (sp.length) out.push({ lv: "warn", t: `${L}별색이 들어 있어요`, d: `${few(sp)}. 저희는 CMYK 네 가지 색으로 인쇄해서 별색은 가장 가까운 색으로 바뀌어요. 금색 · 은색 · 형광색은 그 느낌이 안 나요.`, at: { slot, pages: pick((p) => p.spots.length > 0) } });
+  const hv = pick((p) => p.ink > 320);
+  if (hv.length) out.push({ lv: "info", t: `${L}잉크가 아주 진한 색이 있어요`, d: `CMYK를 더한 값이 가장 높은 곳은 ${Math.max(...pre.map((p) => p?.ink || 0))}%예요. 300% 아래로 낮추면 뭉치거나 묻어나는 걸 줄일 수 있어요.`, at: { slot, pages: hv } });
+  const th = pick((p) => p.thin < 0.07);
+  if (th.length) out.push({ lv: "info", t: `${L}아주 가는 선이 있어요`, d: "0.07mm(0.2pt)보다 가는 선은 끊기거나 안 보일 수 있어요. 0.25pt 이상으로 해 주시면 안전해요.", at: { slot, pages: th } });
+  const seen = src.kind === "pdf" && all && s.pages.every((p) => p?.pre);
+  if (seen && !nf.length && !nd.length) out.push({ lv: "ok", t: `${L}글꼴이 모두 파일 안에 들어 있어요` });
+  if (seen && !wo.length && !ov.length) out.push({ lv: "ok", t: `${L}오버프린트 문제가 없어요`, d: pick((p) => p.blackOver).length ? "검정 글자에만 켜져 있는데, 이건 정상이에요." : undefined });
+  if (src.kind === "pdf" && all && !seen) out.push({ lv: "info", t: `${L}오버프린트와 별색은 확인하지 못했어요`, d: "파일이 크거나 잠겨 있어서 속까지 읽지 못한 쪽이 있어요." });
   return out;
 }
 
