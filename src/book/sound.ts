@@ -1,6 +1,5 @@
 // 책장 넘기는 소리: 파일 없이 브라우저가 바로 만들어 냄. 처음에는 늘 꺼져 있음
 let ac: AudioContext | null = null;
-let noise: AudioBuffer | null = null;
 let last = 0;
 
 /** 켤 때 (손님이 버튼을 누른 순간에만 소리를 낼 수 있음) */
@@ -8,57 +7,60 @@ export function soundOn(): boolean {
   try {
     ac ??= new AudioContext();
     ac.resume();
-    if (!noise) {
-      noise = ac.createBuffer(1, ac.sampleRate * 1.2, ac.sampleRate);
-      const d = noise.getChannelData(0);
-      // 고른 바람 소리 + 드문드문 바스락
-      let g = 0;
-      for (let i = 0; i < d.length; i++) {
-        if (Math.random() < 0.0022) g = 0.5 + Math.random() * 0.9;
-        g *= 0.994;
-        d[i] = (Math.random() * 2 - 1) * (0.32 + g);
-      }
-    }
     return true;
   } catch {
     return false;
   }
 }
+const bump = (x: number, c: number, w: number) => Math.exp(-(((x - c) / w) ** 2));
+
+/** 종이 한 장 소리를 그려 냄: 집어 듦(바스락) → 넘어가며 스침(쉬익) → 내려앉음(탁) */
+function paper(sr: number, stiff: boolean): Float32Array<ArrayBuffer> {
+  const D = stiff ? 0.72 : 0.6;
+  const n = Math.floor(sr * D);
+  const out = new Float32Array(n);
+  let lo = 0, b1 = 0, b2 = 0, hp = 0, prev = 0, crk = 0, slap = 0;
+  const v = 0.9 + Math.random() * 0.2;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr / D;
+    const w = Math.random() * 2 - 1;
+    // 스침: 가운데로 갈수록 밝아지는 바람 소리
+    const fc = (stiff ? 700 : 1100) + (stiff ? 1900 : 3600) * bump(t, 0.56, 0.24);
+    const k = 1 - Math.exp((-2 * Math.PI * fc) / sr);
+    b1 += (w - b1) * k;
+    b2 += (b1 - b2) * k;
+    lo += (b2 - lo) * (1 - Math.exp((-2 * Math.PI * 320) / sr));
+    const swish = (b2 - lo) * (0.35 * bump(t, 0.13, 0.08) + 1.0 * bump(t, 0.56, 0.17)) * 1.5;
+    // 바스락: 드문드문 튀는 짧은 소리
+    if (Math.random() < 0.0011 * (0.25 + 2.4 * bump(t, 0.1, 0.09) + 1.3 * bump(t, 0.6, 0.2))) crk = 0.25 + Math.random() * 0.75;
+    crk *= stiff ? 0.9925 : 0.988;
+    hp = 0.86 * (hp + w - prev);
+    prev = w;
+    const crackle = hp * crk * 0.42;
+    // 내려앉음
+    const s = t - 0.84;
+    const e = s > 0 ? Math.exp(-s * (stiff ? 26 : 38)) * Math.min(1, s * 260) : 0;
+    slap += (w - slap) * (stiff ? 0.09 : 0.16);
+    const land = slap * e * (stiff ? 2.6 : 1.7) + Math.sin(2 * Math.PI * (stiff ? 105 : 150) * s * D) * e * (stiff ? 0.3 : 0.12);
+    out[i] = (swish + crackle + land) * v * Math.min(1, t * 40) * Math.min(1, (1 - t) * 25);
+  }
+  let p = 0;
+  for (const x of out) p = Math.max(p, Math.abs(x));
+  const g = 0.62 / (p || 1);
+  for (let i = 0; i < n; i++) out[i] *= g;
+  return out;
+}
 /** 한 장 넘기는 소리. stiff = 표지처럼 두꺼운 장 */
 export function flipSound(stiff = false) {
-  if (!ac || !noise) return;
-  const t = ac.currentTime + 0.02;
-  if (t - last < 0.14) return; // 빠르게 훑을 때 겹쳐서 시끄럽지 않게
+  if (!ac) return;
+  const t = ac.currentTime;
+  if (t - last < 0.16 && last) return; // 빠르게 훑을 때 겹쳐서 시끄럽지 않게
   last = t;
-  const len = stiff ? 0.62 : 0.5;
-  const r = 0.92 + Math.random() * 0.16;
+  const d = paper(ac.sampleRate, stiff);
+  const b = ac.createBuffer(1, d.length, ac.sampleRate);
+  b.copyToChannel(d, 0);
   const s = ac.createBufferSource();
-  s.buffer = noise;
-  s.playbackRate.value = r * (stiff ? 0.72 : 1);
-  const f = ac.createBiquadFilter();
-  f.type = "bandpass";
-  f.Q.value = 0.65;
-  f.frequency.setValueAtTime(stiff ? 900 : 1500, t);
-  f.frequency.exponentialRampToValueAtTime(stiff ? 2400 : 4600, t + len * 0.55);
-  f.frequency.exponentialRampToValueAtTime(stiff ? 700 : 1700, t + len);
-  const g = ac.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.1, t + 0.07); // 집어 들고
-  g.gain.exponentialRampToValueAtTime(0.05, t + len * 0.4);
-  g.gain.exponentialRampToValueAtTime(0.17, t + len * 0.72); // 넘어가며 스침
-  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-  s.connect(f).connect(g).connect(ac.destination);
-  s.start(t, Math.random() * 0.4, len + 0.05);
-  // 툭 내려앉는 소리
-  const o = ac.createOscillator();
-  const og = ac.createGain();
-  const e = t + len * 0.86;
-  o.frequency.setValueAtTime(stiff ? 120 : 165, e);
-  o.frequency.exponentialRampToValueAtTime(58, e + 0.11);
-  og.gain.setValueAtTime(0.0001, e);
-  og.gain.exponentialRampToValueAtTime(stiff ? 0.12 : 0.035, e + 0.012);
-  og.gain.exponentialRampToValueAtTime(0.0001, e + 0.13);
-  o.connect(og).connect(ac.destination);
-  o.start(e);
-  o.stop(e + 0.15);
+  s.buffer = b;
+  s.connect(ac.destination);
+  s.start();
 }

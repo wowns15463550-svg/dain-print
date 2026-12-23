@@ -96,7 +96,7 @@ function describe(it: Item) {
       r.push(["수량", `${v.qty}장`]);
       break;
     case "card":
-      r.push(["크기", `${String(v.csize === OTHER ? v.csize2 : v.csize).replace(/ \(.*\)$/, "")}mm`], ["용지", paperOf(v)], ["수량", `${v.kinds}종 × ${v.qty}장`]);
+      r.push(["크기", `${String(v.csize === OTHER ? v.csize2 : v.csize).replace(/ \(.*\)$/, "")}mm`], ["용지", join(paperOf(v), v.side)], ["수량", `${v.kinds}종 × ${v.qty}장`]);
       break;
     case "poster":
       r.push(["크기", size], ["용지", join(`${v.paper} ${v.weight}`, v.side)]);
@@ -617,6 +617,7 @@ function fromCheck(it: Item, r: CheckResult): Item {
     } else v.csize = "90×50 (기본)";
     pick("paper", r.inner.replace("랑데뷰 ", "랑데뷰지 "));
     if (r.kinds) v.kinds = r.kinds;
+    pick("side", r.side === "one" || r.pages === 1 ? "단면" : "양면");
   }
   if (it.pid === "sheet") {
     pick("paper", r.inner);

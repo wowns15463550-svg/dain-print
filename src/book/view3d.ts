@@ -13,6 +13,9 @@ export type Model = BookModel | FoldModel;
 const U = 0.01; // mm → 3D 단위
 const NX = 30;
 const DESK_W = 14; // 책상 사진 한 장의 폭 (1.4m)
+const DW = 20; // 책상 크기 2.0 × 1.3m
+const DD = 13;
+const ROOM_H: Record<string, number> = { wood: 0.6, mat: 0.58, linen: 0.58 }; // 방 사진에서 눈높이가 있는 자리 (아래에서부터)
 const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const cl = (x: number) => Math.min(1, Math.max(0, x));
@@ -58,6 +61,8 @@ export class View3D {
   private keep: number;
   private floor: any;
   private desk: any = null;
+  private edge: any = null;
+  private room: any = null;
   private deskUrl = "";
 
   constructor(private el: HTMLElement) {
@@ -161,46 +166,93 @@ export class View3D {
   setDesk(url: string) {
     if (url === this.deskUrl) return;
     this.deskUrl = url;
-    if (this.desk) {
-      this.scene.remove(this.desk);
-      this.desk.material.uniforms.map.value.dispose();
-      this.desk.material.dispose();
-      this.desk.geometry.dispose();
-      this.desk = null;
+    for (const o of [this.desk, this.edge, this.room]) {
+      if (!o) continue;
+      this.scene.remove(o);
+      o.material.uniforms?.map?.value?.dispose();
+      o.material.dispose();
+      o.geometry.dispose();
     }
+    this.desk = this.edge = this.room = null;
     this.floor.material.opacity = url ? 0.4 : 0.22;
-    this.ctl.maxPolarAngle = url ? 1.2 : 1.45;
+    this.floor.scale.set(url ? DW / 80 : 1, url ? DD / 80 : 1, 1); // 그림자는 책상 위에만
+    this.ctl.maxPolarAngle = url ? 1.43 : 1.45;
     this.dirty = true;
     if (!url) return;
-    new THREE.TextureLoader().load(url, (t: any) => {
-      if (this.dead || this.deskUrl !== url) return t.dispose();
-      t.generateMipmaps = true;
-      t.minFilter = THREE.LinearMipmapLinearFilter;
-      t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
-      t.anisotropy = 8;
-      // 위에서 똑바로 찍은 책상 사진을 바닥에 깔아서 어느 쪽에서 봐도 늘어나지 않음. 멀리는 거울처럼 이어지며 흐려짐
+    const kind = /mat/.test(url) ? "mat" : /linen/.test(url) ? "linen" : "wood";
+    // 모서리가 둥근 책상
+    const R = 0.35;
+    const sh = new THREE.Shape();
+    const [hx, hy] = [DW / 2, DD / 2];
+    sh.moveTo(-hx + R, -hy).lineTo(hx - R, -hy);
+    sh.absarc(hx - R, -hy + R, R, -Math.PI / 2, 0, false);
+    sh.absarc(hx - R, hy - R, R, 0, Math.PI / 2, false);
+    sh.absarc(-hx + R, hy - R, R, Math.PI / 2, Math.PI, false);
+    sh.absarc(-hx + R, -hy + R, R, Math.PI, Math.PI * 1.5, false);
+    const load = (u: string, ok: (t: any) => void) =>
+      new THREE.TextureLoader().load(u, (t: any) => {
+        if (this.dead || this.deskUrl !== url) return t.dispose();
+        t.generateMipmaps = true;
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.wrapS = THREE.MirroredRepeatWrapping;
+        t.anisotropy = 8;
+        ok(t);
+        this.dirty = true;
+      });
+    load(url, (t) => {
+      t.wrapT = THREE.MirroredRepeatWrapping;
+      // 위에서 똑바로 찍은 책상 사진을 윗면에 깔아서 어느 쪽에서 봐도 늘어나지 않음
       const mat = new THREE.ShaderMaterial({
-        uniforms: { map: { value: t }, props: { value: /mat/.test(url) ? 0 : 1 }, zm: { value: 1 } },
+        uniforms: { map: { value: t }, props: { value: kind === "mat" ? 0 : 1 }, zm: { value: 1 } },
         vertexShader: "varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position,1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
         fragmentShader: `uniform sampler2D map; uniform float props; uniform float zm; varying vec3 w;
-          void main(){ vec2 p = vec2(w.x, -w.z) / ${DESK_W.toFixed(1)} / zm; float r = length(w.xz);
-            float k = smoothstep(${(DESK_W * 0.5).toFixed(1)}, ${(DESK_W * 1.6).toFixed(1)}, r);
-            vec3 one = texture2D(map, p + .5, k * 4.).rgb;
+          void main(){ vec2 p = vec2(w.x, -w.z) / ${DESK_W.toFixed(1)} / zm;
+            vec3 one = texture2D(map, p + .5).rgb;
             // 사진 바깥은 물건이 없는 가운데 부분을 거울처럼 이어 붙임
             vec2 lo = vec2(.28, .32), sz = vec2(.38, .56);
             vec2 q = p / sz; vec2 f = abs(mod(q, 2.) - 1.);
-            vec3 more = textureGrad(map, lo + f * sz, dFdx(p) * (1. + k * 6.), dFdy(p) * (1. + k * 6.)).rgb;
+            vec3 more = textureGrad(map, lo + f * sz, dFdx(p), dFdy(p)).rgb;
             vec2 e = smoothstep(vec2(.468), vec2(.5), abs(p));
             vec3 c = mix(one, more, props * max(e.x, e.y));
-            vec3 m = textureLod(map, vec2(.5), 9.).rgb;
-            gl_FragColor = vec4(mix(c, m, k * .6) * (1. - .08 * smoothstep(3., 12., r)), 1.); }`,
+            // 작업대: 회색 책상 위에 깔린 매트
+            vec2 d = abs(w.xz) - vec2(${(DW / 2 - 0.9).toFixed(2)}, ${(DD / 2 - 0.9).toFixed(2)});
+            float o = max(d.x, d.y);
+            vec3 bench = vec3(.80, .82, .84) * (1. - .28 * (1. - smoothstep(0., .22, o)));
+            if (props < .5) c = mix(c, bench, smoothstep(-.012, .012, o));
+            gl_FragColor = vec4(c * (1. - .1 * smoothstep(4., 11., length(w.xz))), 1.); }`,
       });
-      this.desk = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), mat);
+      this.desk = new THREE.Mesh(new THREE.ShapeGeometry(sh, 10), mat);
       this.desk.rotation.x = -Math.PI / 2;
       this.desk.position.y = -0.01;
       this.desk.renderOrder = -1;
-      this.scene.add(this.desk);
-      this.dirty = true;
+      // 책상 옆면 (린넨은 식탁보가 늘어진 모습)
+      const deep = kind === "linen" ? 2.6 : 0.42;
+      const g = new THREE.ExtrudeGeometry(sh, { depth: deep, bevelEnabled: false, curveSegments: 10 });
+      this.edge = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: kind === "wood" ? "#C79A66" : kind === "linen" ? "#DDD7CA" : "#B9BEC4" }));
+      this.edge.rotation.x = -Math.PI / 2;
+      this.edge.position.y = -0.014 - deep;
+      this.scene.add(this.desk, this.edge);
+    });
+    // 책상을 둘러싼 방: 초점이 나간 실내 사진을 빙 둘러 세움 (가로 180°를 거울처럼 이어 360°)
+    load(url.replace("pv-top-", "pv-room-"), (t) => {
+      const mat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: { map: { value: t }, vh: { value: ROOM_H[kind] } },
+        vertexShader: "varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.); }",
+        fragmentShader: `uniform sampler2D map; uniform float vh; varying vec3 d;
+          void main(){ vec3 n = normalize(d); vec2 u = vec2(atan(n.x, -n.z) / 3.14159265 + .5, vh + asin(n.y) / 1.3464);
+            vec3 c = vec3(0.); float s = 0.;
+            for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) {
+              float g = exp(-float(i * i + j * j) * .32);
+              vec2 q = u + vec2(float(i) * .0024, float(j) * .0056);
+              c += textureLod(map, vec2(q.x, clamp(q.y, .03, .97)), 2.).rgb * g; s += g; }
+            gl_FragColor = vec4(c / s, 1.); }`,
+      });
+      this.room = new THREE.Mesh(new THREE.SphereGeometry(60, 48, 24), mat);
+      this.room.frustumCulled = false;
+      this.room.renderOrder = -2;
+      this.scene.add(this.room);
     });
   }
   /** 지금 보이는 모습을 그림으로 */
@@ -223,14 +275,16 @@ export class View3D {
     g.fillText("다인인쇄소 dainprint.co.kr", c.width - f, c.height - f);
     return new Promise((ok) => c.toBlob(ok, "image/png"));
   }
-  private pose(topView: boolean) {
+  private pose(topView: boolean | "room") {
     const m = this.m!;
     const { w, h } = this.span();
     const tan = Math.tan((this.cam.fov * Math.PI) / 360);
-    const d = Math.max((h * 0.55) / tan, (w * 0.55) / tan / this.cam.aspect) + h * 0.3;
-    const pol = topView ? 0.02 : 0.56;
-    const az = topView || m.kind === "fold" ? 0 : -0.035;
-    return { d, to: new THREE.Vector3(Math.sin(pol) * Math.sin(az) * d, Math.cos(pol) * d, Math.sin(pol) * Math.cos(az) * d) };
+    const room = topView === "room"; // 의자에 앉아서 보는 높이: 책상 너머로 방이 보임
+    const d = (Math.max((h * 0.55) / tan, (w * 0.55) / tan / this.cam.aspect) + h * 0.3) * (room ? 1.35 : 1);
+    const pol = room ? 1.26 : topView ? 0.02 : 0.56;
+    const az = room ? 0.16 : topView || m.kind === "fold" ? 0 : -0.035;
+    const at = new THREE.Vector3(0, room ? d * 0.085 : 0, 0);
+    return { d, at, to: new THREE.Vector3(Math.sin(pol) * Math.sin(az) * d, Math.cos(pol) * d, Math.sin(pol) * Math.cos(az) * d).add(at) };
   }
   // ── 책 세워서 돌려 보기 ──
   private face: "front" | "spine" | "back" = "front";
@@ -243,7 +297,7 @@ export class View3D {
     const base = Math.max((Hh * 0.68) / tan, (Math.hypot(W, 0.3) * 0.62) / tan / this.cam.aspect) + W * 0.35;
     const lid = this.ctl.maxPolarAngle;
     // 책등: 얇으면 더 가까이. 상철은 책등이 위에 있어서 위에서 내려다봄
-    const [az, pol, d] = v === "front" ? [-0.62, m.top ? 0.95 : 1.18, base] : v === "back" ? [Math.PI + 0.62, m.top ? 0.95 : 1.18, base] : m.top ? [-0.3, 0.5, base * 0.95] : [-1.36, 1.2, base * 1.12];
+    const [az, pol, d] = v === "front" ? [-0.62, m.top ? 0.98 : 1.27, base] : v === "back" ? [Math.PI + 0.62, m.top ? 0.98 : 1.27, base] : m.top ? [-0.3, 0.5, base * 0.95] : [-1.36, 1.2, base * 1.12];
     const q = new THREE.Vector3(0, Hh / 2, 0);
     const p = Math.min(pol, lid);
     return { q, base, to: new THREE.Vector3(Math.sin(p) * Math.sin(az) * d, Math.cos(p) * d, Math.sin(p) * Math.cos(az) * d).add(q) };
@@ -267,7 +321,7 @@ export class View3D {
     this.wz = 0;
     const { q, base, to } = this.standAt(v);
     this.ctl.minDistance = base * 0.14;
-    this.ctl.maxDistance = base * 1.4;
+    this.ctl.maxDistance = base * (this.deskUrl ? 1.9 : 1.4);
     this.ctl.screenSpacePanning = true;
     this.ctl.autoRotate = false;
     this.spinNext = spin && !this.still;
@@ -299,18 +353,18 @@ export class View3D {
     this.onStand(false, false);
   }
   /** 처음 보던 자리로 */
-  home(smooth = true, topView = false) {
+  home(smooth = true, topView: boolean | "room" = false) {
     if (!this.m) return;
-    const { d, to } = this.pose(topView);
+    const { d, to, at } = this.pose(topView);
     this.lay();
     if (!smooth) this.up = 0;
     this.ctl.minDistance = d * 0.16;
-    this.ctl.maxDistance = d * 1.3;
+    this.ctl.maxDistance = d * (this.deskUrl ? 1.9 : 1.3); // 물러나면 방이 보임
     this.wz = 0;
     this.glowTo = 0;
-    if (smooth && !this.still) this.tween = { p0: this.cam.position.clone(), p1: to, q0: this.ctl.target.clone(), q1: new THREE.Vector3(), t0: performance.now(), orbit: this.up > 0 };
+    if (smooth && !this.still) this.tween = { p0: this.cam.position.clone(), p1: to, q0: this.ctl.target.clone(), q1: at, t0: performance.now(), orbit: this.up > 0 };
     else {
-      this.ctl.target.set(0, 0, 0);
+      this.ctl.target.copy(at);
       this.tween = null;
       this.cam.position.copy(to);
       this.ctl.update();
@@ -977,6 +1031,7 @@ export class View3D {
     this.body.position.y = 0.01 + (Math.sin(f) * tot) / 2 + (f > 1.6 ? gap * n * k * Math.abs(Math.cos(f)) : 0);
   }
   setFold(k: number) {
+    if (k !== this.foldTo) this.onTurn(true);
     this.foldTo = k;
     this.dirty = true;
     this.onChange(k, 1);
@@ -987,6 +1042,7 @@ export class View3D {
     this.setFold(fold);
   }
   flip() {
+    this.onTurn(false);
     this.flipTo = this.flipTo ? 0 : 1;
     this.dirty = true;
   }

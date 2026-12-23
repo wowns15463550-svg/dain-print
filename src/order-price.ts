@@ -37,7 +37,7 @@ export function priceOf(pid: string, v: Vals): Price | null {
     if (v.csize !== "90×50 (기본)") return { amount: null, note: "명함 이 크기는 금액 상담이 필요해요" };
     const k = num(v.kinds), q = num(v.qty, 100), i = Math.round(q / 100) - 1;
     const one = i < CARD.length ? CARD[i] : CARD[CARD.length - 1] + ((q - CARD.length * 100) / 100) * 6500;
-    return { amount: one * k, note: "" };
+    return { amount: one * k, note: v.side === "단면" ? "명함 금액은 양면 기준이에요. 단면은 확인 후 안내드려요" : "" };
   }
   return null;
 }

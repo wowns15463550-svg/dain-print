@@ -438,6 +438,7 @@ function PreviewView() {
       if (k === "cover") set({ joined: false });
       if (k === "main") set({ fit: "in", split: "auto" });
       if (k === "main") fitFold(s);
+      if (k === "main" && product === "card") set({ side: s.n === 1 ? "one" : "both" });
     } catch (e) {
       setErr((v) => ({ ...v, [k]: e instanceof FileError ? e.message : "파일을 열지 못했어요. 다른 파일로 해 보시거나 카톡으로 보내 주세요." }));
     }
@@ -972,6 +973,7 @@ function PreviewView() {
                   <button type="button" onClick={() => view.current?.zoom(0.78)} aria-label="크게">＋</button>
                   <button type="button" onClick={() => view.current?.zoom(1.28)} aria-label="작게">－</button>
                   <button type="button" onClick={() => view.current?.home(true, true)}>위에서</button>
+                  {desk !== "none" && <button type="button" onClick={() => view.current?.home(true, "room")}>방에서</button>}
                   <button type="button" onClick={() => view.current?.home()}>처음 자리</button>
                   <button type="button" onClick={() => view.current?.feel()}>종이 질감</button>
                   <button type="button" onClick={savePic}>사진 저장</button>
@@ -983,6 +985,12 @@ function PreviewView() {
                   <button type="button" onClick={() => pz.current?.zoom(1 / 1.4)} aria-label="작게">－</button>
                   <button type="button" onClick={() => pz.current?.reset()}>처음 자리</button>
                 </div>
+              )}
+              {main && mode === "3d" && (
+                <button type="button" className={"pv-snd" + (sound ? " on" : "")} aria-pressed={sound} onClick={() => { if (sound) setSound(false); else if (soundOn()) { setSound(true); flipSound(); } }}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6L12 18.5v-13L7.6 9.5H4z" />{sound ? <path d="M15.2 9a4.2 4.2 0 0 1 0 6M17.8 6.4a7.8 7.8 0 0 1 0 11.2" /> : <path d="M15.5 9.5l5 5M20.5 9.5l-5 5" />}</svg>
+                  {sound ? "소리 켜짐" : "소리 꺼짐"}
+                </button>
               )}
               {main && <button type="button" className="pv-big" onClick={() => setBig(!big)}>{big ? "작게" : "크게 보기"}</button>}
               {big && isBook && mode === "3d" && (
@@ -1055,13 +1063,6 @@ function PreviewView() {
                     <span>색</span>
                     {([["print", "인쇄 색"], ["screen", "화면 색"], ["gray", "흑백 인쇄"]] as [Tone, string][]).map(([k, n]) => <button key={k} type="button" aria-pressed={tone === k} onClick={() => setTone(k)}>{n}</button>)}
                   </div>
-                  {mode === "3d" && (
-                    <div role="group" aria-label="책장 넘기는 소리" hidden={!isBook}>
-                      <span>넘기는 소리</span>
-                      <button type="button" aria-pressed={!sound} onClick={() => setSound(false)}>끔</button>
-                      <button type="button" aria-pressed={sound} onClick={() => { if (soundOn()) { setSound(true); flipSound(); } }}>켬</button>
-                    </div>
-                  )}
                   {mode === "3d" && (
                     <div role="group" aria-label="배경">
                       <span>배경</span>

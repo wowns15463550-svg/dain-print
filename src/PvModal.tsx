@@ -62,7 +62,7 @@ export function PvCard({ item, fill, done, onOpen }: { item: string; fill?: bool
               {done.notes.length > 4 && <li>외 {done.notes.length - 4}가지</li>}
             </ul>
           )}
-          <p>{fill ? (item === "card" ? "크기 · 용지 · 종류 수를" : "크기와 쪽수를") + " 아래에 채워 두었으니 맞는지 봐 주세요. " : ""}<strong>파일은 카톡 채팅창에 따로 보내 주셔야 해요.</strong></p>
+          <p>{fill ? (item === "card" ? "크기 · 용지 · 면 · 종류 수를" : "크기와 쪽수를") + " 아래에 채워 두었으니 맞는지 봐 주세요. " : ""}<strong>파일은 카톡 채팅창에 따로 보내 주셔야 해요.</strong></p>
           <button type="button" onClick={onOpen}>다시 검사하기</button>
         </div>
       </div>

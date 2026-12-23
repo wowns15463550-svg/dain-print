@@ -275,3 +275,8 @@ html[data-pvbig] :is(.hdr,.qm,.fab,.mob-bar,.dc-launch,.dc-panel){display:none!i
 .pv-sbox p b{color:var(--ink);font-weight:700}
 .pv-sbox button{position:absolute;right:12px;top:12px;height:34px;padding:0 13px;border:1px solid var(--line-2);border-radius:8px;background:#fff;font-size:13px;font-weight:600}
 .pv-up1{order:-2}.pv-sbox{order:-1}
+.pv-snd{position:absolute;right:14px;top:58px;display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 12px 0 9px;border:0;border-radius:8px;background:rgba(255,255,255,.92);box-shadow:0 1px 4px rgba(13,21,38,.14);font-size:13px;font-weight:600;z-index:4}
+.pv-snd svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pv-snd.on{background:var(--accent);color:#fff}
+@media (max-width:640px){.dn .pv-stage .pv-logo{top:106px}}
+.dn .pv-stage .pv-hint{top:62px;left:14px;right:auto;transform:none;max-width:calc(100% - 140px)}
