@@ -8,8 +8,33 @@ async function inflate(b: Uint8Array): Promise<string> {
 }
 
 /** PDF 글자를 훑어 TrimBox를 읽음. 모든 쪽이 같은 값일 때만 씀. view = 쪽 상자(pt) */
-export async function trimBoxOf(file: Blob, view: number[]): Promise<Rect | null> {
-  if (file.size > 60 * 1024 * 1024) return null;
+export type Color = "rgb" | "cmyk" | "mixed" | null;
+/** PDF 안의 색 방식: 색을 칠하는 명령(rg · k)과 사진의 색 공간을 봄 */
+async function colorOf(raw: string, buf: Uint8Array): Promise<Color> {
+  let rgb = /\/ColorSpace\s*\/(DeviceRGB|CalRGB)/.test(raw) || /\/N\s+3\b/.test(raw) ? 1 : 0;
+  let cmyk = /\/ColorSpace\s*\/DeviceCMYK/.test(raw) || /\/N\s+4\b/.test(raw) ? 1 : 0;
+  const read = (t: string) => {
+    for (const m of t.matchAll(/(?:^|\s)([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+(?:rg|RG)\b/g)) if (m[1] !== m[2] || m[2] !== m[3]) { rgb++; break; }
+    if (/(?:^|\s)(?:[\d.]+\s+){4}[kK]\b/.test(t)) cmyk++;
+  };
+  let i = 0;
+  for (let k = 0; k < 60 && (i = raw.indexOf("stream", i)) >= 0; ) {
+    const a = raw.charCodeAt(i + 6) === 13 ? i + 8 : i + 7;
+    const e = raw.indexOf("endstream", a);
+    if (e < 0) break;
+    const head = raw.slice(Math.max(0, raw.lastIndexOf("obj", i)), i);
+    if (e - a < 3e6 && !/\/Image|\/FontFile|\/Length1|\/ObjStm|\/XRef|\/N\s+\d|\/CIDFontType0C|\/Type1C|\/Metadata/.test(head)) {
+      k++;
+      try {
+        read(/FlateDecode/.test(head) ? await inflate(buf.subarray(a, Number(head.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/)?.[1]) + a || e)) : raw.slice(a, e));
+      } catch {}
+    }
+    i = e + 9;
+  }
+  return rgb ? (cmyk ? "mixed" : "rgb") : cmyk ? "cmyk" : null;
+}
+export async function rawScan(file: Blob, view: number[]): Promise<{ trim: Rect | null; color: Color }> {
+  if (file.size > 60 * 1024 * 1024) return { trim: null, color: null };
   const buf = new Uint8Array(await file.arrayBuffer());
   const raw = new TextDecoder("latin1").decode(buf);
   const found = new Map<string, number[]>();
@@ -35,13 +60,14 @@ export async function trimBoxOf(file: Blob, view: number[]): Promise<Rect | null
       i = e;
     }
   }
-  if (found.size !== 1) return null;
+  const color = await colorOf(raw, buf);
+  if (found.size !== 1) return { trim: null, color };
   const [x0, y0, x1, y1] = [...found.values()][0];
   const r = { x: (Math.min(x0, x1) - view[0]) * PT, y: (view[3] - Math.max(y0, y1)) * PT, w: Math.abs(x1 - x0) * PT, h: Math.abs(y1 - y0) * PT };
   const W = (view[2] - view[0]) * PT;
   const H = (view[3] - view[1]) * PT;
   const inside = r.x > -0.3 && r.y > -0.3 && r.x + r.w < W + 0.3 && r.y + r.h < H + 0.3 && r.w > 30 && r.h > 30;
-  return inside && (W - r.w > 1 || H - r.h > 1) ? r : null;
+  return { trim: inside && (W - r.w > 1 || H - r.h > 1) ? r : null, color };
 }
 
 /** 귀퉁이의 가는 선 여덟 개를 찾아 완성 자리를 구함 */

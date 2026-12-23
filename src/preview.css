@@ -144,3 +144,34 @@
 .dn .pv-stage .pv-logo{position:absolute;left:18px;bottom:18px;height:24px;width:auto;max-width:none;opacity:.9;z-index:2;pointer-events:none}
 .pv-busy{bottom:54px}
 @media (max-width:640px){.dn .pv-stage .pv-logo{height:18px;left:auto;right:14px;top:24px;bottom:auto}.pv-busy{bottom:92px}}
+
+/* 책상 배경 · 색 보기 · 크게 보기 (2026-12-23) */
+.pv-stage.desk{background:#C9B79C}
+.pv-stage.desk .pv-logo{padding:7px 10px;height:38px!important;background:rgba(255,255,255,.9);border-radius:8px;box-sizing:border-box}
+.pv-look{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:14px}
+.pv-look>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.pv-look span{font-size:13px;font-weight:600;color:var(--ink-3);margin-right:4px}
+.pv-look button{height:36px;padding:0 13px;border:1px solid var(--line-2);border-radius:8px;background:#fff;font-size:13.5px;font-weight:600;color:var(--ink-2)}
+.pv-look [aria-pressed=true]{border-color:var(--accent);background:#EEF3FF;color:var(--accent)}
+.pv-big{position:absolute;right:14px;top:14px;height:36px;padding:0 13px;border:0;border-radius:8px;background:rgba(255,255,255,.92);box-shadow:0 1px 4px rgba(13,21,38,.14);font-size:13px;font-weight:600;z-index:4}
+.pv-tag{right:116px}
+.pv-stage.big{position:fixed;inset:0;z-index:1200;height:auto!important;border-radius:0}
+.pv-bar .pv-mid{width:auto;height:44px;padding:0 14px;border-radius:22px;font-size:14px;font-weight:600;white-space:nowrap}
+.pv-flat svg .white{fill:rgba(255,255,255,.9)}
+.pv-flat svg .paper{fill:none;stroke:#8390A8}
+.pv-legend .white::before{background:#fff;border:1px solid #8390A8}
+.pv-order{border:0;cursor:pointer;font-family:inherit}
+.pv-order:disabled{opacity:.45;cursor:default}
+html[data-embed] :is(header,footer,.pv-hero,.qm,.fab,.mob-bar,.dc-launch,.dc-panel,.wk-pop,#pf-bar){display:none!important}
+html[data-embed] .pv.sp-sec{padding-block:16px 40px}
+html[data-embed] .pv-left{top:12px}
+@media (max-width:640px){
+  .pv-tag{left:14px;right:auto;top:62px;bottom:auto}
+  .pv-tools button{padding:0 9px;font-size:12.5px}
+  .dn .pv-stage .pv-logo{top:62px}
+}
+.dn .pv-stage.big{margin:0;width:auto;max-width:none}
+.pv-side-l,.pv-side-r{position:absolute;top:50%;transform:translateY(-50%);left:12px;width:48px;height:64px;border:0;border-radius:10px;background:rgba(255,255,255,.85);font-size:28px;z-index:4}
+.pv-side-r{left:auto;right:12px}
+.pv-side-l:disabled,.pv-side-r:disabled{opacity:.35}
+html[data-embed] :is(body,.dn,main){padding-top:0!important;margin-top:0!important}

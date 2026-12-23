@@ -45,6 +45,9 @@ export class View3D {
   private still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private px: number;
   private keep: number;
+  private floor: any;
+  private desk: any = null;
+  private deskUrl = "";
 
   constructor(private el: HTMLElement) {
     this.r = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
@@ -70,6 +73,7 @@ export class View3D {
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.004;
     floor.receiveShadow = true;
+    this.floor = floor;
     this.scene.add(floor, this.root);
     this.root.add(this.body);
     this.ctl = new OrbitControls(this.cam, this.r.domElement);
@@ -107,6 +111,7 @@ export class View3D {
   }
 
   dispose() {
+    this.setDesk("");
     this.dead = true;
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
@@ -124,10 +129,78 @@ export class View3D {
     this.cam.updateProjectionMatrix();
     this.home(false);
   }
-  /** 처음 보던 자리로 */
-  home(smooth = true, topView = false) {
-    if (!this.m) return;
-    const m = this.m;
+  /** 책상 배경: 처음 자리에서 본 모습 그대로 바닥에 비춰 놓음 (책을 돌리면 책상도 같이 돎) */
+  setDesk(url: string) {
+    if (url === this.deskUrl) return;
+    this.deskUrl = url;
+    if (this.desk) {
+      this.scene.remove(this.desk);
+      this.desk.material.uniforms.map.value.dispose();
+      this.desk.material.dispose();
+      this.desk.geometry.dispose();
+      this.desk = null;
+    }
+    this.floor.material.opacity = url ? 0.4 : 0.22;
+    this.ctl.maxPolarAngle = url ? 1.2 : 1.45;
+    this.dirty = true;
+    if (!url) return;
+    new THREE.TextureLoader().load(url, (t: any) => {
+      if (this.dead || this.deskUrl !== url) return t.dispose();
+      t.generateMipmaps = true;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.anisotropy = 4;
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { map: { value: t }, pv: { value: new THREE.Matrix4() }, k: { value: new THREE.Vector2(1, 1) } },
+        vertexShader: "varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position,1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
+        fragmentShader: `uniform sampler2D map; uniform mat4 pv; uniform vec2 k; varying vec3 w;
+          void main(){ vec4 q = pv * vec4(w,1.); vec2 u = q.w > .01 ? q.xy / q.w * k : vec2(0.,9.);
+            vec2 a = clamp(u, -.995, .995) * .5 + .5;
+            float far = smoothstep(.98, 1.5, max(abs(u.x), abs(u.y)));
+            gl_FragColor = vec4(mix(texture2D(map, a).rgb, textureLod(map, vec2(a.x, min(a.y, .6)), 7.).rgb, far), 1.); }`,
+      });
+      this.desk = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), mat);
+      this.desk.rotation.x = -Math.PI / 2;
+      this.desk.position.y = -0.01;
+      this.desk.renderOrder = -1;
+      this.scene.add(this.desk);
+      this.aim();
+      this.dirty = true;
+    });
+  }
+  private aim() {
+    if (!this.desk || !this.m) return;
+    const c = this.cam.clone();
+    c.position.copy(this.pose(false).to);
+    c.lookAt(0, 0, 0);
+    c.updateMatrixWorld();
+    const u = this.desk.material.uniforms;
+    u.pv.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+    const img = u.map.value.image;
+    const r = this.cam.aspect / (img.width / img.height);
+    u.k.value.set(Math.min(1, r), Math.min(1, 1 / r));
+  }
+  /** 지금 보이는 모습을 그림으로 */
+  shot(): Promise<Blob | null> {
+    this.r.render(this.scene, this.cam);
+    const a = this.r.domElement as HTMLCanvasElement;
+    const c = document.createElement("canvas");
+    c.width = a.width;
+    c.height = a.height;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#EDF0F6";
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(a, 0, 0);
+    const f = Math.round(c.height / 34);
+    g.font = `700 ${f}px Pretendard, sans-serif`;
+    g.textAlign = "right";
+    g.fillStyle = "rgba(255,255,255,.75)";
+    g.fillText("다인인쇄소 dainprint.co.kr", c.width - f + 1, c.height - f + 1);
+    g.fillStyle = "rgba(2,55,124,.9)";
+    g.fillText("다인인쇄소 dainprint.co.kr", c.width - f, c.height - f);
+    return new Promise((ok) => c.toBlob(ok, "image/png"));
+  }
+  private pose(topView: boolean) {
+    const m = this.m!;
     let w = m.kind === "book" ? m.W * 2 : m.W;
     let h = m.H;
     if (m.kind === "book" && m.top) [w, h] = [h, w];
@@ -137,7 +210,13 @@ export class View3D {
     const d = Math.max((h * 0.55) / tan, (w * 0.55) / tan / this.cam.aspect) + h * 0.3;
     const pol = topView ? 0.02 : 0.56;
     const az = topView || m.kind === "fold" ? 0 : -0.035;
-    const to = new THREE.Vector3(Math.sin(pol) * Math.sin(az) * d, Math.cos(pol) * d, Math.sin(pol) * Math.cos(az) * d);
+    return { d, to: new THREE.Vector3(Math.sin(pol) * Math.sin(az) * d, Math.cos(pol) * d, Math.sin(pol) * Math.cos(az) * d) };
+  }
+  /** 처음 보던 자리로 */
+  home(smooth = true, topView = false) {
+    if (!this.m) return;
+    const { d, to } = this.pose(topView);
+    this.aim();
     this.ctl.minDistance = d * 0.22;
     this.ctl.maxDistance = d * 1.9;
     this.ctl.target.set(0, 0, 0);
@@ -342,11 +421,36 @@ export class View3D {
       this.body.add(inst);
     }
     if (m.binding === "saddle") {
+      // 호치케스 두 방: 바깥(책등)은 긴 철사, 안쪽(가운데 펼침)은 양 끝이 안으로 접힌 다리
+      const metal = new THREE.MeshStandardMaterial({ color: "#d3d9e2", metalness: 0.12, roughness: 0.3 });
+      const hole = new THREE.MeshBasicMaterial({ color: "#3a4150" });
+      const wire = (len: number) => {
+        const g = new THREE.CapsuleGeometry(0.0062, len, 4, 10);
+        g.rotateX(Math.PI / 2);
+        const w = new THREE.Mesh(g, metal);
+        w.castShadow = true;
+        return w;
+      };
+      const L = Math.min(0.16, H * 0.09);
       P.st = [-0.25, 0.25].map((k) => {
-        const s = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.006, 0.13), new THREE.MeshStandardMaterial({ color: "#b9c0cc", metalness: 0.7, roughness: 0.35 }));
-        s.position.z = H * k;
-        this.body.add(s);
-        return s;
+        const G = new THREE.Group();
+        const crown = wire(L);
+        const legs = new THREE.Group();
+        for (const e of [-1, 1]) {
+          const leg = wire(L * 0.36);
+          leg.position.set(e * 0.0016, 0.004, e * L * 0.3);
+          leg.rotation.x = e * 0.1; // 끝이 살짝 들림
+          leg.rotation.y = e * 0.05;
+          const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0085, 16), hole);
+          dot.rotation.x = -Math.PI / 2;
+          dot.position.set(0, 0.0004, e * L * 0.53);
+          legs.add(leg, dot);
+        }
+        G.add(crown, legs);
+        G.userData = { crown, legs };
+        G.position.z = H * k;
+        this.body.add(G);
+        return G;
       });
     }
   }
@@ -461,11 +565,13 @@ export class View3D {
       const mid = !A && this.cur * 2 === n;
       P.st.forEach((s: any) => {
         s.visible = closed || mid;
-        s.position.y = closed ? h / 2 : h + 0.002;
-        s.position.x = closed ? (this.cur === 0 ? -0.005 : 0.005) : 0;
+        s.userData.crown.visible = closed;
+        s.userData.legs.visible = mid;
+        s.position.y = closed ? h / 2 : h + 0.0035;
+        s.position.x = closed ? (this.cur === 0 ? -0.004 : 0.004) : 0;
       });
     }
-    if (!A) for (const k of [this.cur - 2, this.cur - 1, this.cur, this.cur + 1]) if (m.sheets[k]) [m.sheets[k].f, m.sheets[k].b].forEach((f) => this.load(f).then(() => (this.dirty = true)));
+    if (!A) for (const k of [this.cur - 2, this.cur - 1, this.cur, this.cur + 1]) if (m.sheets[k]) [m.sheets[k].f, m.sheets[k].b].forEach((f) => f.draw && !this.tex.has(f.key) && !this.wait.has(f.key) && this.load(f).then(() => (this.dirty = true))); // 이미 있는 그림이면 다시 그리지 않음
   }
   private go(to: number, ms = 850) {
     const m = this.m;

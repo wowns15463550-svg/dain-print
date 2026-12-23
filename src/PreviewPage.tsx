@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import { Arrow } from "./App";
 import { Shell } from "./ServicePage";
 import { FileError, openFiles, openSample, type Src } from "./book/source";
-import { analyze, dangers, foldLines, judge, PAGE_TH, panelsOf, planCover, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
+import { unfold, type Order } from "./book/impose";
+import { toned, type Tone } from "./book/print";
+import { analyze, dangers, foldLines, judge, PAPERS, panelsOf, sheetTh, trimAt, baseSize, planCover, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
 import type { Face, Model, Sheet, View3D } from "./book/view3d";
 
 const PRODUCTS: { id: Product; name: string; sub: string; slug: string; sizes: string[] }[] = [
@@ -14,12 +16,12 @@ const PRODUCTS: { id: Product; name: string; sub: string; slug: string; sizes: s
   { id: "sheet", name: "포스터 · 전단 · 명함", sub: "재단선 확인", slug: "poster", sizes: ["B2", "A2", "B3", "A3", "A4", "A5", "B4", "B5", "B6", "A6", "명함"] },
 ];
 const FOLDS = ["3단 접지", "반접지", "3단 병풍", "4단 병풍"];
-const DEF: Opts = { size: "auto", side: "both", coverSide: "one", paper: "copy", fold: "3단 접지", joined: false, fit: "in" };
+const DEF: Opts = { size: "auto", side: "both", coverSide: "one", paper: "copy", fold: "3단 접지", joined: false, fit: "in", inner: "모조지 100g", split: "auto" };
 type SlotId = "cover" | "main";
 type Ref = { slot: SlotId; page: number } | null;
 
 // ── 한 면 그림 만들기 ──
-type FaceOpt = { W: number; H: number; spine?: "l" | "r"; margin?: boolean; holes?: boolean; film?: boolean; top?: boolean };
+type FaceOpt = { tone?: Tone; tint?: string; W: number; H: number; spine?: "l" | "r"; margin?: boolean; holes?: boolean; film?: boolean; top?: boolean };
 function face(src: Src, i: number, crop: Box, o: FaceOpt): Face {
   const key = [src.id, i, crop.x, crop.y, crop.w, crop.h, JSON.stringify(o)].join("|");
   return {
@@ -38,9 +40,20 @@ function face(src: Src, i: number, crop: Box, o: FaceOpt): Face {
       g.fillRect(0, 0, c.width, c.height);
       g.imageSmoothingQuality = "high";
       g.drawImage(page, crop.x * f, crop.y * f, crop.w * f, crop.h * f, 0, 0, c.width, c.height);
+      const tone = o.tone === "print" && src.color === "cmyk" ? "screen" : o.tone || "screen";
+      if (tone !== "screen") {
+        c = toned(c, tone);
+        g = c.getContext("2d")!;
+      }
+      if (o.tint) {
+        g.globalCompositeOperation = "multiply";
+        g.fillStyle = o.tint;
+        g.fillRect(0, 0, c.width, c.height);
+        g.globalCompositeOperation = "source-over";
+      }
       if (o.margin) {
         g.strokeStyle = "#fff";
-        g.lineWidth = 6 * s;
+        g.lineWidth = 10 * s; // 기본 인쇄는 사방 5mm가 비어서 나옴
         g.strokeRect(0, 0, c.width, c.height);
       }
       if (o.top) {
@@ -82,7 +95,7 @@ function finish(c: HTMLCanvasElement, g: CanvasRenderingContext2D, s: number, o:
     }
   }
 }
-function blankFace(key: string, o: FaceOpt, color = "#ffffff"): Face {
+function blankFace(key: string, o: FaceOpt, color = o.tint || "#ffffff"): Face {
   if (!o.spine) return { key, color };
   return {
     key: "blank|" + key + JSON.stringify(o) + color,
@@ -101,20 +114,22 @@ function blankFace(key: string, o: FaceOpt, color = "#ffffff"): Face {
 }
 
 type Built = { model: Model; f: Ref[]; b: Ref[]; wrap: boolean };
-async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Trim, cover: Src | null, ct: Trim | null): Promise<Built> {
+async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Trim, trims: Trim[], cover: Src | null, ct: Trim | null, tone: Tone): Promise<Built> {
   const W = mt.W;
   const H = mt.H;
-  const cropM: Box = { x: mt.x, y: mt.y, w: mt.w, h: mt.h };
+  const boxOf = (t: Trim): Box => ({ x: t.x, y: t.y, w: t.w, h: t.h });
+  const cropM = boxOf(mt);
+  const cropAt = (i: number) => boxOf(trims[i] || mt);
   if (product === "leaflet" || product === "sheet") {
     const ps = product === "leaflet" ? panelsOf(o.fold, W) : panelsOf("", W);
-    const fo = { W, H };
+    const fo: FaceOpt = { W, H, tone };
     return {
       model: {
         kind: "fold", W, H,
         // 안쪽면을 위로 놓고 접음. 낱장은 1쪽이 위
         panels: ps.back,
-        inner: product === "sheet" ? face(main, 0, cropM, fo) : main.n > 1 ? face(main, 1, cropM, fo) : { key: "wi", color: "#fff" },
-        outer: product === "sheet" ? (main.n > 1 ? face(main, 1, cropM, fo) : { key: "wo", color: "#fff" }) : face(main, 0, cropM, fo),
+        inner: product === "sheet" ? face(main, 0, cropAt(0), fo) : main.n > 1 ? face(main, 1, cropAt(1), fo) : { key: "wi", color: "#fff" },
+        outer: product === "sheet" ? (main.n > 1 ? face(main, 1, cropAt(1), fo) : { key: "wo", color: "#fff" }) : face(main, 0, cropAt(0), fo),
         type: product === "sheet" ? "" : o.fold,
       },
       f: [], b: [], wrap: false,
@@ -133,16 +148,16 @@ async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Tri
   const last = f.length - 1;
   const mk = (r: Ref, right: boolean, i: number): Face => {
     const outer = (right && i === 0) || (!right && i === last);
-    const fo: FaceOpt = { W, H, top, holes: spring, film: spring && outer, spine: spring || !outer || product === "perfect" ? (right ? "l" : "r") : undefined, margin: spring && o.paper === "copy" };
-    return r ? face(main, r.page, cropM, fo) : blankFace("b", fo);
+    const fo: FaceOpt = { W, H, top, tone, tint: product === "perfect" ? PAPERS[o.inner]?.tint : undefined, holes: spring, film: spring && outer, spine: spring || !outer || product === "perfect" ? (right ? "l" : "r") : undefined, margin: spring && o.paper === "copy" };
+    return r ? face(main, r.page, cropAt(r.page), fo) : blankFace("b", fo);
   };
-  const sheets: Sheet[] = f.map((r, i) => ({ f: mk(r, true, i), b: mk(b[i], false, i), th: PAGE_TH }));
+  const sheets: Sheet[] = f.map((r, i) => ({ f: mk(r, true, i), b: mk(b[i], false, i), th: product === "perfect" ? sheetTh(o.inner) : 0.118 }));
   let spine: Face | undefined;
   let wrap = false;
   if (product === "perfect") {
     const plan = planCover(cover, W, H, o.coverSide);
-    const T = sheets.length * PAGE_TH + 0.5;
-    const fo: FaceOpt = { W, H, top };
+    const T = sheets.length * sheetTh(o.inner) + 0.5;
+    const fo: FaceOpt = { W, H, top, tone };
     const inn = (right: boolean, src?: Src, page = 0, crop?: Box): Face => {
       const q: FaceOpt = { ...fo, spine: right ? "l" : "r" };
       return src && crop ? face(src, page, crop, q) : blankFace("in", q);
@@ -155,7 +170,7 @@ async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Tri
     spine = { key: "sp", color: "#e6e9ef" };
     const tint = async (s: Src, page: number, crop: Box) => {
       // 앞표지 왼쪽 끝과 비슷한 색
-      const c = await s.draw(page, 160);
+      const c = toned(await s.draw(page, 160), tone === "print" && s.color === "cmyk" ? "screen" : tone);
       const k = c.width / s.size(page).w;
       const t = document.createElement("canvas");
       t.width = t.height = 1;
@@ -177,7 +192,7 @@ async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Tri
       rf = rb = { slot: "cover", page: 0 };
       if (plan.spine > 0.4) {
         const sc: Box = { x: cx - plan.spine / 2, y, w: plan.spine, h };
-        const base = face(cover, 0, sc, { W: plan.spine, H });
+        const base = face(cover, 0, sc, { W: plan.spine, H, tone });
         spine = { key: "spine" + cover.id, draw: base.draw };
       } else spine = { key: "sp", color: await tint(cover, 0, R) };
       if (plan.both) {
@@ -218,8 +233,15 @@ async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Tri
   return { model: { kind: "book", W: top ? H : W, H: top ? W : H, sheets, binding: product as any, spine, top }, f, b, wrap };
 }
 
+const copyOf = (c: HTMLCanvasElement) => {
+  const d = document.createElement("canvas");
+  d.width = c.width;
+  d.height = c.height;
+  d.getContext("2d")!.drawImage(c, 0, 0);
+  return d;
+};
 // ── 평면 · 재단선 보기 ──
-function Flat({ src, i, trim, info, folds, spine, wrap, title }: { src: Src; i: number; trim: Trim; info?: PageInfo | null; folds?: { x: number[]; w: number[]; n: string[] }; spine?: "l" | "r"; wrap?: { spine: number; bleed: number }; title: string }) {
+function Flat({ tone, margin, src, i, trim, info, folds, spine, wrap, title }: { tone: Tone; margin?: boolean; src: Src; i: number; trim: Trim; info?: PageInfo | null; folds?: { x: number[]; w: number[]; n: string[] }; spine?: "l" | "r"; wrap?: { spine: number; bleed: number }; title: string }) {
   const box = useRef<HTMLDivElement>(null);
   const z = src.size(i);
   useEffect(() => {
@@ -228,14 +250,14 @@ function Flat({ src, i, trim, info, folds, spine, wrap, title }: { src: Src; i: 
     if (!el) return;
     src.draw(i, Math.min(2200, Math.max(z.w, z.h) > 320 ? 2000 : 1500)).then((c) => {
       if (!on) return;
-      el.replaceChildren(c);
+      el.replaceChildren(tone === "screen" || (tone === "print" && src.color === "cmyk") ? copyOf(c) : toned(c, tone));
     }).catch(() => {});
     return () => {
       on = false;
     };
-  }, [src, i]);
+  }, [src, i, tone]);
   const t = trim;
-  const s = SAFE / t.k;
+  const s = (t.safe ?? SAFE) / t.k;
   const bad = info ? dangers(info, t) : [];
   const u = Math.max(z.w, z.h) / 100; // 글씨 · 선 굵기 기준
   const cut = t.x > 0.4 || t.y > 0.4;
@@ -249,8 +271,8 @@ function Flat({ src, i, trim, info, folds, spine, wrap, title }: { src: Src; i: 
       <div ref={box} className="pv-flat-c" style={ox || oy ? { inset: `${(oy / vh) * 100}% ${(ox / vw) * 100}%`, width: "auto", height: "auto" } : undefined} />
       <svg viewBox={`${-ox} ${-oy} ${vw} ${vh}`} aria-hidden="true">
         {cut && <path className="out" fillRule="evenodd" d={`M0 0H${z.w}V${z.h}H0ZM${t.x} ${t.y}V${t.y + t.h}H${t.x + t.w}V${t.y}Z`} />}
-        <path className="risk" fillRule="evenodd" d={`M${t.x} ${t.y}H${t.x + t.w}V${t.y + t.h}H${t.x}ZM${t.x + s} ${t.y + s}V${t.y + t.h - s}H${t.x + t.w - s}V${t.y + s}Z`} />
-        <rect className="cut" x={t.x} y={t.y} width={t.w} height={t.h} strokeWidth={u * 0.22} />
+        <path className={margin ? "white" : "risk"} fillRule="evenodd" d={`M${t.x} ${t.y}H${t.x + t.w}V${t.y + t.h}H${t.x}ZM${t.x + s} ${t.y + s}V${t.y + t.h - s}H${t.x + t.w - s}V${t.y + s}Z`} />
+        <rect className={margin ? "paper" : "cut"} x={t.x} y={t.y} width={t.w} height={t.h} strokeWidth={u * 0.22} />
         <rect className="safe" x={t.x + s} y={t.y + s} width={t.w - 2 * s} height={t.h - 2 * s} strokeWidth={u * 0.16} strokeDasharray={`${u} ${u * 0.7}`} />
         {spine && <rect className="hole" x={spine === "l" ? t.x : t.x + t.w - 8 / t.k} y={t.y} width={8 / t.k} height={t.h} />}
         {wrap && [-1, 1].map((k) => <line key={k} className="fold" x1={z.w / 2 + (k * wrap.spine) / 2} x2={z.w / 2 + (k * wrap.spine) / 2} y1={0} y2={z.h} strokeWidth={u * 0.2} strokeDasharray={`${u * 1.2} ${u * 0.6}`} />)}
@@ -314,6 +336,12 @@ function Seg<T extends string>({ label, v, opts, on }: { label: string; v: T; op
   );
 }
 
+const DESKS: [string, string][] = [["wood", "나무 책상"], ["mat", "작업대"], ["linen", "린넨"], ["none", "기본"]];
+const deskUrl = (k: string) => (k === "none" ? "" : `/assets/pv-desk-${k}.webp`);
+
+/** 검사 결과를 주문서로 넘길 때 쓰는 값 (주문서 OrderPage applyCheck와 짝) */
+export type CheckResult = { product: Product; size: string; w: number; h: number; pages: number; side: "both" | "one"; coverSide: "one" | "both"; top: boolean; full: boolean; inner: string; fold: string; gray: boolean; name: string; notes: string[] };
+
 function PreviewView() {
   const [product, setProduct] = useState<Product>("perfect");
   const [o, setO] = useState<Opts>(DEF);
@@ -328,6 +356,10 @@ function PreviewView() {
   const [busy3, setBusy3] = useState(false);
   const [no3d, setNo3d] = useState(false);
   const [sample, setSample] = useState(false);
+  const [tone, setTone] = useState<Tone>("print");
+  const [desk, setDesk] = useState("wood");
+  const [big, setBig] = useState(false);
+  const [embed, setEmbed] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<View3D | null>(null);
@@ -335,11 +367,22 @@ function PreviewView() {
   live.current = src;
   const P = PRODUCTS.find((x) => x.id === product)!;
   const set = (x: Partial<Opts>) => setO((v) => ({ ...v, ...x }));
-  const main = src.main;
+  // 중철: 판이 짜진 파일이면 한 쪽씩 풀어서 씀
+  const main = useMemo(() => {
+    const m = src.main;
+    if (product !== "saddle" || !m?.spread || o.split === "none") return m;
+    if (o.split === "auto") return m.spread.sure ? unfold(m, m.spread, m.spread.order) : m;
+    return unfold(m, m.spread, o.split);
+  }, [src.main, product, o.split]);
   const cover = product === "perfect" ? src.cover : null;
 
   // 주소에 ?item= 이 있으면 그 품목부터
   useEffect(() => {
+    if (new URLSearchParams(location.search).get("embed")) setEmbed(true);
+    try {
+      const d = localStorage.getItem("dain-pv-desk");
+      if (d && DESKS.some(([k]) => k === d)) setDesk(d);
+    } catch {}
     const q = new URLSearchParams(location.search).get("item");
     const p = PRODUCTS.find((x) => x.id === q || x.slug === q || (q === "flyer-leaflet" || q === "business-card" ? x.id === "sheet" : false));
     if (p) setProduct(p.id);
@@ -366,9 +409,9 @@ function PreviewView() {
       setSample(false);
       if (sample) put(k === "main" ? "cover" : "main", null);
       put(k, s);
-      if (k === "cover" && s.n === 4) set({ coverSide: "both" });
+      if (k === "cover") set({ coverSide: s.n >= 4 ? "both" : "one" });
       if (k === "cover") set({ joined: false });
-      if (k === "main") set({ fit: "in" });
+      if (k === "main") set({ fit: "in", split: "auto" });
     } catch (e) {
       setErr((v) => ({ ...v, [k]: e instanceof FileError ? e.message : "파일을 열지 못했어요. 다른 파일로 해 보시거나 카톡으로 보내 주세요." }));
     }
@@ -386,7 +429,7 @@ function PreviewView() {
     setProduct(p);
     setCur(0);
     setTop(false);
-    set({ size: "auto", joined: false });
+    set({ size: "auto", joined: false, split: "auto" });
     setMode(p === "sheet" ? "flat" : "3d");
     if (sample) {
       put("cover", null);
@@ -395,11 +438,22 @@ function PreviewView() {
     }
   };
 
-  const trim = useMemo(() => {
+  const trim = useMemo<Trim | null>(() => {
     if (!main) return null;
-    const z = main.size(0);
-    return trimOf(z.w, z.h, o.size, main.kind === "img", P.sizes.includes("A5") ? P.sizes : ["A4", "A5", "B5", "B6"], main.mark, o.fit);
-  }, [main, o.size, o.fit, product]);
+    const z = baseSize(main);
+    const t = trimOf(z.w, z.h, o.size, main.kind === "img", product === "spring" ? ["A4", "A5", "B5", "B6"] : P.sizes.includes("A5") ? P.sizes : ["A4", "A5", "B5", "B6"], main.mark, o.fit);
+    return product === "spring" && o.paper === "copy" ? { ...t, safe: 5 } : t;
+  }, [main, o.size, o.fit, o.paper, product]);
+  // 크기가 섞인 파일은 가장 많은 크기로 통일
+  const trims = useMemo<Trim[]>(() => (main && trim ? Array.from({ length: main.n }, (_, i) => trimAt(main, i, trim, o.fit)) : []), [main, trim, o.fit]);
+  const mixed = trims.some((t) => t !== trim);
+  // 한 장으로 이어진 표지가 2쪽이면 바깥 · 안쪽이 짜진 양면 표지
+  useEffect(() => {
+    if (cover && trim && cover.n === 2 && planCover(cover, trim.W, trim.H, "one").mode === "wrap") set({ coverSide: "both" });
+  }, [cover, trim?.W, trim?.H]);
+  // A4 · B5 가로형 무선·중철은 위로 넘기는 책만 가능
+  const topOnly = !!trim && (product === "perfect" || product === "saddle") && trim.W > trim.H && trim.W > 213;
+  const topE = top || topOnly;
   const plan = useMemo(() => planCover(cover, trim?.W || 210, trim?.H || 297, o.coverSide), [cover, trim, o.coverSide]);
   const coverTrim = useMemo<Trim | null>(() => {
     if (!cover) return null;
@@ -409,7 +463,7 @@ function PreviewView() {
   }, [cover, plan, trim, o.fit]);
 
   // 쪽마다 살펴보기 (한 쪽씩, 화면이 멈추지 않게)
-  const run = useCallback((k: SlotId, s: Src | null, t: Trim | null, lines: boolean) => {
+  const run = useCallback((k: SlotId, s: Src | null, t: Trim | null, lines: boolean, ts?: Trim[]) => {
     let on = true;
     if (!s || !t) {
       setInfo((v) => ({ ...v, [k]: [] }));
@@ -419,26 +473,32 @@ function PreviewView() {
     setInfo((v) => ({ ...v, [k]: arr.slice() }));
     (async () => {
       let shown = performance.now();
+      let rest = shown;
+      const every = s.n > 80 ? 900 : 400;
       for (let i = 0; i < s.n && on; i++) {
         try {
-          arr[i] = await analyze(s, i, t, lines);
+          arr[i] = await analyze(s, i, ts?.[i] || t, lines);
         } catch {
           const z = s.size(i);
-          arr[i] = { w: z.w, h: z.h, blank: false, text: [], blobs: [], edgeInk: 0, dpi: null, num: [], noFont: false, vlines: [] };
+          arr[i] = { w: z.w, h: z.h, blank: false, text: [], blobs: [], edgeInk: 0, dpi: null, num: [], noFont: false, vivid: false, colored: true, vlines: [] };
         }
-        if (on && (i === s.n - 1 || performance.now() - shown > 400)) {
+        if (on && (i === s.n - 1 || performance.now() - shown > every)) {
           shown = performance.now();
           const snap = arr.slice();
           setInfo((v) => ({ ...v, [k]: snap }));
         }
-        await new Promise((r) => setTimeout(r, 0));
+        // 쪽마다 쉬지 않고, 화면이 굳지 않을 만큼만 쉼
+        if (performance.now() - rest > 40) {
+          await new Promise((r) => setTimeout(r, 0));
+          rest = performance.now();
+        }
       }
     })();
     return () => {
       on = false;
     };
   }, []);
-  useEffect(() => run("main", main, trim, product === "leaflet"), [main, trim, product]);
+  useEffect(() => run("main", main, trim, product === "leaflet", trims), [main, trims, product]);
   useEffect(() => run("cover", cover, coverTrim, false), [cover, coverTrim]);
 
   // 3D 만들기
@@ -448,11 +508,11 @@ function PreviewView() {
       return;
     }
     let on = true;
-    build(product, o, top, main, trim, cover, coverTrim).then((x) => on && setBuilt(x)).catch(() => {});
+    build(product, o, topE, main, trim, trims, cover, coverTrim, tone).then((x) => on && setBuilt(x)).catch(() => {});
     return () => {
       on = false;
     };
-  }, [main, cover, trim, coverTrim, product, o.side, o.coverSide, o.paper, o.fold, o.joined, top]);
+  }, [main, cover, trims, coverTrim, product, o.side, o.coverSide, o.paper, o.inner, o.fold, o.joined, topE, tone]);
   const lastMain = useRef("");
   useEffect(() => {
     if (!built) {
@@ -469,6 +529,7 @@ function PreviewView() {
           view.current = new View3D(host.current);
           view.current.onChange = (c) => setCur(c);
           view.current.onBusy = setBusy3;
+          view.current.setDesk(deskUrl(desk));
           lastMain.current = "";
         } catch {
           setNo3d(true);
@@ -485,6 +546,7 @@ function PreviewView() {
     };
   }, [built]);
 
+  useEffect(() => view.current?.setDesk(deskUrl(desk)), [desk]);
   const isBook = product === "perfect" || product === "spring" || product === "saddle";
   const total = built?.model.kind === "book" ? built.model.sheets.length : 1;
   const turn = (d: number) => {
@@ -499,8 +561,8 @@ function PreviewView() {
   };
 
   const issues = useMemo<Issue[]>(
-    () => (main || cover ? judge(product, o, main && trim ? { src: main, trim, pages: info.main } : null, cover && coverTrim ? { src: cover, trim: coverTrim, pages: info.cover } : null, plan) : []),
-    [product, o, main, cover, trim, coverTrim, info, plan],
+    () => (main || cover ? judge(product, o, main && trim ? { src: main, trim, pages: info.main, trims } : null, cover && coverTrim ? { src: cover, trim: coverTrim, pages: info.cover } : null, plan) : []),
+    [product, o, main, cover, trim, coverTrim, info, plan, trims],
   );
   const doneN = info.main.filter(Boolean).length + info.cover.filter(Boolean).length;
   const allN = info.main.length + info.cover.length;
@@ -514,6 +576,46 @@ function PreviewView() {
     if (main && !had.current && innerWidth > 1020) document.querySelector(".pv-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" });
     had.current = !!main;
   }, [main]);
+
+  const pickDesk = (k: string) => {
+    setDesk(k);
+    try {
+      localStorage.setItem("dain-pv-desk", k);
+    } catch {}
+  };
+  const savePic = async () => {
+    const b = await view.current?.shot();
+    if (!b) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(b);
+    a.download = "다인인쇄소 미리보기.png";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+  useEffect(() => {
+    if (!big) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && setBig(false);
+    addEventListener("keydown", k);
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      removeEventListener("keydown", k);
+      document.documentElement.style.overflow = "";
+    };
+  }, [big]);
+  // 검사 결과를 주문서로
+  const toOrder = () => {
+    if (!main || !trim) return;
+    const notes = issues.filter((x) => x.lv === "bad" || x.lv === "warn").map((x) => {
+      const p = x.at?.pages || [];
+      return x.t.replace(/ \(지금.*\)$/, "") + (p.length ? ` (${x.at!.slot === "cover" ? "표지 " : ""}${p.slice(0, 5).join("·")}${p.length > 5 ? ` 외 ${p.length - 5}` : ""}쪽)` : "");
+    });
+    const r: CheckResult = { product, size: trim.name, w: Math.round(trim.W), h: Math.round(trim.H), pages: main.n, side: o.side, coverSide: o.coverSide, top: topE, full: o.paper === "mojo", inner: o.inner, fold: o.fold, gray: tone === "gray", name: main.name, notes };
+    if (embed) return parent.postMessage({ dainCheck: r }, location.origin);
+    try {
+      sessionStorage.setItem("dain-check", JSON.stringify(r));
+    } catch {}
+    location.href = `/order/?item=${P.slug}&check=1`;
+  };
 
   const jump = (slot: SlotId, page: number) => {
     setMode("flat");
@@ -533,12 +635,13 @@ function PreviewView() {
   const R: Ref = built && isBook && cur < total ? built.f[cur] ?? null : null;
   const pname = (r: Ref, left: boolean) => (r ? (r.slot === "cover" ? "표지" : `${r.page + 1}쪽`) : left ? (cur === 0 ? "" : "빈 면") : cur === total ? "" : "빈 면");
   const where = !isBook ? "" : cur === 0 ? "앞표지" : cur === total ? "뒤표지" : [pname(L, true), pname(R, false)].filter(Boolean).join(" · ");
+  const bare = product === "spring" && o.paper === "copy"; // 재단하지 않는 기본 스프링
   const flatOf = (r: Ref, side: "l" | "r") => {
     if (!r) return <div className="pv-flat pv-none" style={{ ["--ar" as any]: (trim?.W || 1) / (trim?.H || 1), aspectRatio: `${trim?.W} / ${trim?.H}` }}><span>빈 면</span></div>;
     const s = r.slot === "cover" ? cover : main;
-    const t = r.slot === "cover" ? coverTrim : trim;
+    const t = r.slot === "cover" ? coverTrim : trims[r.page] || trim;
     if (!s || !t || r.page >= s.n) return null;
-    return <Flat key={s.id + r.page} src={s} i={r.page} trim={t} info={info[r.slot][r.page]} spine={product === "spring" && !top ? side : undefined} wrap={r.slot === "cover" && plan.mode === "wrap" ? plan : undefined} title={r.slot === "cover" ? (plan.mode === "wrap" ? "뒤표지 · 책등 · 앞표지" : `표지 ${r.page + 1}쪽`) : `${r.page + 1}쪽`} />;
+    return <Flat tone={tone} margin={bare} key={s.id + r.page} src={s} i={r.page} trim={t} info={info[r.slot][r.page]} spine={product === "spring" && !topE ? side : undefined} wrap={r.slot === "cover" && plan.mode === "wrap" ? plan : undefined} title={r.slot === "cover" ? (plan.mode === "wrap" ? "뒤표지 · 책등 · 앞표지" : `표지 ${r.page + 1}쪽`) : `${r.page + 1}쪽`} />;
   };
   const folds = trim && product === "leaflet" ? panelsOf(o.fold, trim.W) : null;
   const sizeOpts = P.sizes.length > 1 ? P.sizes : [];
@@ -586,8 +689,24 @@ function PreviewView() {
                 {(product === "perfect" || product === "spring") && <Seg label={product === "perfect" ? "내지 인쇄" : "인쇄"} v={o.side} opts={[["both", "양면"], ["one", "단면"]]} on={(v) => set({ side: v })} />}
                 {product === "perfect" && <Seg label="표지 인쇄" v={o.coverSide} opts={[["one", "단면"], ["both", "양면"]]} on={(v) => set({ coverSide: v })} />}
                 {product === "perfect" && !src.cover && main && <Seg label="표지가 내지 파일 안에 있나요?" v={o.joined ? "y" : "n"} opts={[["n", "따로예요"], ["y", "같이 있어요"]]} on={(v) => set({ joined: v === "y" })} />}
-                {product === "spring" && <Seg label="종이" v={o.paper} opts={[["copy", "복사용지 80g"], ["mojo", "모조지 100g"]]} on={(v) => set({ paper: v })} />}
-                {isBook && <Seg label="넘기는 방향" v={top ? "t" : "l"} opts={[["l", "옆으로"], ["t", "위로"]]} on={(v) => setTop(v === "t")} />}
+                {product === "spring" && <Seg label="인쇄 방식" v={o.paper} opts={[["copy", "기본 (흰 여백 5mm)"], ["mojo", "풀페이지 (잘라서 꽉)"]]} on={(v) => set({ paper: v })} />}
+                {isBook && <Seg label="넘기는 방향" v={topE ? "t" : "l"} opts={topOnly ? [["t", "위로 (상철)"]] : [["l", "옆으로"], ["t", "위로"]]} on={(v) => setTop(v === "t")} />}
+                {product === "saddle" && src.main?.spread && (
+                  <Seg<string>
+                    label="판 순서 (두 쪽이 붙은 파일)"
+                    v={o.split === "auto" ? (src.main.spread.sure ? src.main.spread.order : "none") : o.split}
+                    opts={[["print", "인쇄용 판"], ["read", "펼침면 순서"], ["seq", "1·2 | 3·4"], ["none", "안 나눔"]]}
+                    on={(v) => set({ split: v as Order | "none" })}
+                  />
+                )}
+                {product === "perfect" && (
+                  <label className="pv-opt pv-size">
+                    <span>내지 종이 (책등 두께)</span>
+                    <select value={o.inner} onChange={(e) => set({ inner: e.target.value })}>
+                      {Object.keys(PAPERS).map((x) => <option key={x}>{x}</option>)}
+                    </select>
+                  </label>
+                )}
                 {product === "leaflet" && <Seg label="접는 방법" v={o.fold} opts={FOLDS.map((x) => [x, x])} on={(v) => set({ fold: v })} />}
                 {sizeOpts.length > 0 && (
                   <label className="pv-opt pv-size">
@@ -602,12 +721,12 @@ function PreviewView() {
                     </select>
                   </label>
                 )}
-                {trim?.fit && <Seg label="비율이 달라요. 어떻게 맞출까요?" v={o.fit} opts={[["in", "여백 두고 다 보이게"], ["fill", "꽉 채우기 (잘림)"]]} on={(v) => set({ fit: v })} />}
+                {(trim?.fit || mixed) && <Seg label="비율이 달라요. 어떻게 맞출까요?" v={o.fit} opts={[["in", "여백 두고 다 보이게"], ["fill", "꽉 채우기 (잘림)"]]} on={(v) => set({ fit: v })} />}
               </div>
             </div>
 
             <div className="pv-left">
-            <div className="pv-stage" ref={stage} tabIndex={0} onKeyDown={keys} aria-label="미리보기" onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), load("main", [...e.dataTransfer.files]))}>
+            <div className={"pv-stage" + (big ? " big" : "") + (mode === "3d" && main && desk !== "none" ? " desk" : "")} ref={stage} tabIndex={0} onKeyDown={keys} aria-label="미리보기" onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), load("main", [...e.dataTransfer.files]))}>
               {!main && (
                 <div className="pv-empty">
                   <svg viewBox="0 0 120 84" aria-hidden="true">
@@ -641,7 +760,7 @@ function PreviewView() {
                   ) : (
                     main && Array.from({ length: Math.min(main.n, product === "leaflet" ? 2 : 1) }, (_, k) => {
                       const i = product === "leaflet" ? k : Math.min(cur, main.n - 1);
-                      return <Flat key={main.id + i} src={main} i={i} trim={trim} info={info.main[i]} title={product === "leaflet" ? (k ? "안쪽면 (2쪽)" : "겉면 (1쪽)") : `${i + 1}쪽`} folds={folds ? { x: foldLines(k ? folds.back : folds.front), w: k ? folds.back : folds.front, n: folds.names[k ? 1 : 0] } : undefined} />;
+                      return <Flat tone={tone} key={main.id + i} src={main} i={i} trim={trims[i] || trim} info={info.main[i]} title={product === "leaflet" ? (k ? "안쪽면 (2쪽)" : "겉면 (1쪽)") : `${i + 1}쪽`} folds={folds ? { x: foldLines(k ? folds.back : folds.front), w: k ? folds.back : folds.front, n: folds.names[k ? 1 : 0] } : undefined} />;
                     })
                   )}
                 </div>
@@ -663,7 +782,15 @@ function PreviewView() {
                   <button type="button" onClick={() => view.current?.zoom(1.28)} aria-label="작게">－</button>
                   <button type="button" onClick={() => view.current?.home(true, true)}>위에서</button>
                   <button type="button" onClick={() => view.current?.home()}>처음 자리</button>
+                  <button type="button" onClick={savePic}>사진 저장</button>
                 </div>
+              )}
+              {main && <button type="button" className="pv-big" onClick={() => setBig(!big)}>{big ? "작게" : "크게 보기"}</button>}
+              {big && isBook && mode === "3d" && (
+                <>
+                  <button type="button" className="pv-side-l" onClick={() => turn(-1)} disabled={cur <= 0} aria-label="앞 장">‹</button>
+                  <button type="button" className="pv-side-r" onClick={() => turn(1)} disabled={cur >= total} aria-label="다음 장">›</button>
+                </>
               )}
               {busy3 && mode === "3d" && <span className="pv-busy">그림을 불러오는 중…</span>}
               {sample && main && <span className="pv-tag">예시 파일</span>}
@@ -677,6 +804,7 @@ function PreviewView() {
                     <input type="range" min={0} max={total} value={Math.min(cur, total)} onChange={(e) => turn(Number(e.target.value) - cur)} aria-label="쪽 옮기기" aria-valuetext={where} />
                     <button type="button" onClick={() => turn(1)} disabled={cur >= total} aria-label="다음으로">›</button>
                     <b aria-live="polite">{where}</b>
+                    {product === "saddle" && mode === "3d" && <button type="button" className="pv-mid" onClick={() => turn(total / 2 - cur)}>철침 보기</button>}
                   </>
                 ) : mode === "flat" ? (
                   product === "sheet" && main.n > 1 ? (
@@ -703,10 +831,24 @@ function PreviewView() {
             )}
             {main && mode === "flat" && (isBook || (product === "sheet" && main.n > 1)) && (
               <div className="pv-bar pv-leg">
-                <Legend fold={!!built?.wrap && (cur === 0 || cur === total)} bleed={!!trim && (trim.x > 0.4 || trim.y > 0.4)} hole={product === "spring" && !top} />
+                <Legend fold={!!built?.wrap && (cur === 0 || cur === total)} bleed={!!trim && (trim.x > 0.4 || trim.y > 0.4)} hole={product === "spring" && !topE} bare={bare} />
               </div>
             )}
 
+              {main && (
+                <div className="pv-look">
+                  <div role="group" aria-label="색 보기">
+                    <span>색</span>
+                    {([["print", "인쇄 색"], ["screen", "화면 색"], ["gray", "흑백 인쇄"]] as [Tone, string][]).map(([k, n]) => <button key={k} type="button" aria-pressed={tone === k} onClick={() => setTone(k)}>{n}</button>)}
+                  </div>
+                  {mode === "3d" && (
+                    <div role="group" aria-label="배경">
+                      <span>배경</span>
+                      {DESKS.map(([k, n]) => <button key={k} type="button" aria-pressed={desk === k} onClick={() => pickDesk(k)}>{n}</button>)}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <aside className="pv-res" aria-live="polite">
@@ -743,9 +885,10 @@ function PreviewView() {
                     ))}
                   </ul>
                   <p className="pv-note">자동 검사는 참고용이라 모든 실수를 찾지는 못해요. 색과 내용, 오타는 꼭 직접 확인해 주세요.</p>
-                  <a className="btn btn-accent pv-order" href={`/order/?item=${P.slug}`}>
-                    {P.name.split(" ")[0]} 주문하기 <Arrow />
-                  </a>
+                  <button type="button" className="btn btn-accent pv-order" disabled={!main || sample || checking} onClick={toOrder}>
+                    {embed ? "이 결과로 주문서 채우기" : "이 결과로 주문하기"} <Arrow />
+                  </button>
+                  <p className="pv-note">{sample ? "예시 파일이라 주문서로 넘길 수 없어요. 내 파일을 넣어 주세요." : "크기 · 쪽수 · 넘기는 방향과 검사 결과가 주문서에 자동으로 들어가요. 파일은 카톡으로 따로 보내 주세요."}</p>
                 </>
               )}
             </aside>
@@ -755,11 +898,10 @@ function PreviewView() {
     </>
   );
 }
-function Legend({ fold, bleed, hole }: { fold: boolean; bleed: boolean; hole: boolean }) {
+function Legend({ fold, bleed, hole, bare }: { fold: boolean; bleed: boolean; hole: boolean; bare?: boolean }) {
   return (
     <ul className="pv-legend">
-      <li className="cut">자르는 선</li>
-      <li className="risk">잘릴 수 있는 3mm</li>
+      {bare ? <li className="white">인쇄되지 않는 흰 여백 5mm</li> : <><li className="cut">자르는 선</li><li className="risk">잘릴 수 있는 3mm</li></>}
       {bleed && <li className="out">잘려 나가는 여백</li>}
       {fold && <li className="fold">접는 선</li>}
       {hole && <li className="hole">스프링 구멍</li>}

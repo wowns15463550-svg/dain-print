@@ -107,16 +107,16 @@ const SpringOrder = (
   </svg>
 );
 
-// ── 스프링: 기본은 사방 약 3mm 여백 (얇게) ──
+// ── 스프링: 기본은 사방 약 5mm 여백 ──
 const SpringMargin = (
-  <svg viewBox="0 0 240 150" role="img" aria-label="기본은 종이 사방 가장자리 약 3mm만 출력되지 않습니다">
+  <svg viewBox="0 0 240 150" role="img" aria-label="기본은 종이 사방 가장자리 약 5mm가 출력되지 않습니다">
     <rect x={14} y={12} width={86} height={126} rx={3} className="fg-margin" />
     <rect x={19} y={17} width={76} height={116} rx={1.5} className="fg-inner" />
     <text x={57} y={72} className="fg-t s b2">거의 다</text>
     <text x={57} y={86} className="fg-t s b2">인쇄돼요</text>
     <path d="M97 14 H112" className="fg-lead" />
-    <text x={116} y={18} className="fg-t s r l">가장자리 약 3mm만</text>
-    <text x={116} y={32} className="fg-t s r l">출력 안 돼요 (사방)</text>
+    <text x={116} y={18} className="fg-t s r l">가장자리 약 5mm가</text>
+    <text x={116} y={32} className="fg-t s r l">비어서 나와요 (사방)</text>
     <text x={116} y={104} className="fg-t s gray l">기본(복사용지)은</text>
     <text x={116} y={118} className="fg-t s gray l">이렇게 나와요</text>
   </svg>
@@ -198,7 +198,7 @@ const GUIDES: Record<GuideKind, { head: string; cards: Card[] }> = {
     head: "스프링 파일은 이렇게 주세요",
     cards: [
       { id: "order", title: "전체 양면 · 순서대로", svg: SpringOrder, cap: "표지부터 마지막 쪽까지 전체 양면이에요. 1p부터 끝까지 순서대로 PDF 하나로 주세요." },
-      { id: "margin", title: "기본은 가장자리 약 3mm만", svg: SpringMargin, cap: "기본(복사용지)은 종이 가장자리 사방 약 3mm가 출력되지 않아요. 가장자리까지 꽉 채운 풀페이지가 필요하면 요청해 주세요." },
+      { id: "margin", title: "기본은 가장자리 약 5mm 여백", svg: SpringMargin, cap: "기본(복사용지)은 종이 가장자리 사방 약 5mm가 출력되지 않아요. 가장자리까지 꽉 채운 풀페이지가 필요하면 요청해 주세요." },
       ...COMMON,
     ],
   },

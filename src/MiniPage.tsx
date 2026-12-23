@@ -1,4 +1,5 @@
 // 포폴 극소량 (/portfolio/) — 1~4권 책 만드는 분들을 위한 정액 주문 코너. 사장님이 정한 가격을 그대로 보여줌.
+import PvModal from "./PvModal";
 import { perfectPaused, PF_NOTE } from "./pause";
 import { sendOrder } from "./order-hook";
 import { AddrInput, fmtPhone, phoneOk } from "./AddrInput";
@@ -182,6 +183,8 @@ function PaperSelect({ base, others, value, onPick }: { base: string; others: st
 }
 
 export default function MiniView() {
+  const [pv, setPv] = useState(false);
+  const [check, setCheck] = useState<string[] | null>(null);
   const [kind, setKind] = useState<Kind>("perfect");
   const [size, setSize] = useState("A5");
   const [starW, setStarW] = useState(0);
@@ -267,6 +270,7 @@ export default function MiniView() {
     if (kind === "perfect" && pages >= over2From(side)) sp.push(`★${pages}쪽 (${over2From(side)}쪽 이상)`);
     else if (kind !== "saddle" && pages >= overFrom(side)) sp.push(`${pages}쪽 (${overFrom(side)}쪽 이상)`);
     if (kind === "saddle" && pages > SADDLE_SPLIT) sp.push(`중철 ${SADDLE_SPLIT}쪽 초과 (${pages}쪽)`);
+    check?.forEach((x) => sp.push(`파일 검사: ${x}`));
     if (memo.trim()) sp.push(`요청: ${memo.trim()}`);
     L.push("", "⚠️ 특이사항");
     sp.forEach((x) => L.push(`· ${x}`));
@@ -287,7 +291,7 @@ export default function MiniView() {
     if (recv.startsWith("택배")) L.push(`택배비 : ${won(PARCEL_FEE)} 포함`);
     L.push(`금액 : ${won(price.total)} (현금가 기준 · 카드결제 시 부가세 10% 별도)`);
     return L.join("\n");
-  }, [cover, name, phone, dueTime, dueTxt, recv, addr, addr2, rcv, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total, wdLabel]);
+  }, [check, cover, name, phone, dueTime, dueTxt, recv, addr, addr2, rcv, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total, wdLabel]);
 
   const copy = async (tag: string) => {
     if (tag === "kakao") sendOrder(text);
@@ -572,10 +576,11 @@ export default function MiniView() {
               <pre className="od-text" onCopy={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>{text}</pre>
               {missing && <p className="od-warn od-warn-box">{!name.trim() ? "성함을 적어 주세요." : phoneBad ? "연락처는 010으로 시작하는 휴대폰 번호 11자리를 적어 주세요. (예: 010-1234-5678)" : "연락처를 적어 주세요. (010으로 시작하는 11자리)"}</p>}
               {!missing && noAddr && <p className="od-warn od-warn-box">{recv.startsWith("택배") ? "택배" : "퀵"}는 받으실 주소가 필요해요. 위에서 '주소 찾기'로 주소를 골라 주세요.</p>}
-              <a className="od-pv" href={`/preview/?item=${kind}`} target="_blank" rel="noopener">
-                <b>보내기 전에 파일을 검사해 보세요</b>
-                <span>완성된 책처럼 넘겨 보고, 잘리는 글자와 쪽수를 확인할 수 있어요.</span>
-              </a>
+              <button type="button" className="od-pv" onClick={() => setPv(true)}>
+                <b>{check ? "파일 검사를 마쳤어요 · 다시 검사하기" : "보내기 전에 파일을 검사해 보세요"}</b>
+                <span>{check ? (check.length ? `확인할 곳 ${check.length}가지가 주문 글에 들어갔어요` : "이상 없음") : "완성된 책처럼 넘겨 보고, 잘리는 글자와 쪽수를 확인할 수 있어요."}</span>
+              </button>
+              {pv && <PvModal item={kind} onClose={() => setPv(false)} onDone={(r) => (setCheck(r.notes), setPv(false))} />}
               <div className="od-send">
                 <button type="button" className="btn btn-kakao" disabled={bad || needInfo} onClick={() => setAsk(true)}>
                   <Ico k="talk" /> {copied === "kakao" ? "복사됨 · 채팅창에 붙여넣기" : "카톡으로 보내기"}

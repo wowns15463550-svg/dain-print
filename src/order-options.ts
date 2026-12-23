@@ -35,7 +35,7 @@ export type Product = { id: string; name: string; slug?: string; note?: string; 
 export const OTHER = "그 외";
 export const FOLD_OTHER = "그 외 접지";
 export const CUT_OTHER = "그 외 재단";
-const DIRECT = OTHER; // 종이 · 코팅의 "그 외"는 직접 적는 칸이 열림
+export const DIRECT = OTHER; // 종이 · 코팅의 "그 외"는 직접 적는 칸이 열림
 export const SIZE_MM: Record<string, [number, number]> = {
   A2: [420, 594], A3: [297, 420], A4: [210, 297], A5: [148, 210], A6: [105, 148],
   B2: [510, 740], B3: [360, 500], B4: [257, 364], B5: [182, 257], B6: [128, 182],

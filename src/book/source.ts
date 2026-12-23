@@ -1,6 +1,7 @@
 // 파일 검사 · 책 미리보기: 파일 읽기 (손님 기기 안에서만 열고 어디로도 보내지 않음)
 import { loadPdfjs } from "../filecheck";
-import { inkOutside, marksOf, trimBoxOf, type Rect } from "./marks";
+import { findSpread, type Spread } from "./impose";
+import { inkOutside, marksOf, rawScan, type Color, type Rect } from "./marks";
 
 export const MM = 25.4 / 72; // pt → mm
 export type Src = {
@@ -18,6 +19,12 @@ export type Src = {
   mark?: { m: number; bleed: number; marks: boolean };
   /** 완성 자리가 한쪽으로 치우친 파일을 가운데로 맞추며 잘라 낸 만큼 (mm) */
   off?: { x: number; y: number };
+  offAt?(i: number): { x: number; y: number };
+  /** 파일의 색 방식 (알 때만) */
+  color?: Color;
+  /** 두 쪽이 한 장에 붙은 파일 */
+  spread?: Spread | null;
+  unfolded?: string;
   close(): void;
 };
 export class FileError extends Error {}
@@ -64,19 +71,23 @@ async function openPdf(file: File): Promise<Src> {
     const v1 = pg.getViewport({ scale: 1 });
     const v = pg.getViewport({ scale: px / Math.max(v1.width, v1.height) });
     const c = canvasOf(v.width, v.height);
-    const g = c.getContext("2d")!;
+    const g = c.getContext("2d", { willReadFrequently: true })!;
     g.fillStyle = "#fff";
     g.fillRect(0, 0, c.width, c.height);
-    await pg.render({ canvasContext: g, viewport: v }).promise;
+    // intent print: 화면 새로 고침을 기다리지 않아 훨씬 빠르고, 인쇄에 나오는 그대로 그림
+    await pg.render({ canvasContext: g, viewport: v, intent: "print" }).promise;
     return c;
   };
   // 재단선이 들어 있는 파일이면 완성 자리를 찾아 둠
+  let color: Color = null;
   let mark: Src["mark"];
   let cut: Rect | null = null; // 가운데로 맞춘 쪽 자리
   try {
     const pg = await doc.getPage(1);
     const z = full[0];
-    let r = pg.rotate ? null : await trimBoxOf(file, pg.view);
+    const seen = await rawScan(file, pg.view);
+    color = seen.color;
+    let r = pg.rotate ? null : seen.trim;
     const c = await render(0, 1800);
     const drawn = marksOf(c, z.w, z.h);
     if (!r) r = drawn;
@@ -93,11 +104,13 @@ async function openPdf(file: File): Promise<Src> {
   // 한 번에 하나씩만 그려서 휴대폰에서도 버티게
   let chain: Promise<any> = Promise.resolve();
   let closed = false;
-  return {
+  const last: { k: string; c: HTMLCanvasElement }[] = []; // 방금 그린 것 다시 쓰기 (판을 나눌 때 한 장을 두 번 씀)
+  const out: Src = {
     id: newId(),
     name: file.name,
     n,
     kind: "pdf",
+    color,
     ops: lib.OPS,
     mark,
     off: cut ? { x: cut.x, y: cut.y } : undefined,
@@ -106,13 +119,22 @@ async function openPdf(file: File): Promise<Src> {
     draw(i, px) {
       const job = chain.then(async () => {
         if (closed) throw new Error("closed");
+        const key = i + "|" + Math.round(px);
+        const old = last.find((x) => x.k === key);
+        if (old) return old.c;
+        const c = await one();
+        last.unshift({ k: key, c });
+        last.length = Math.min(last.length, 2);
+        return c;
+      });
+      const one = async () => {
         if (!same(i)) return render(i, px);
         const all = await render(i, (px * Math.max(full[i].w, full[i].h)) / Math.max(cut!.w, cut!.h));
         const k = all.width / full[i].w;
         const c = canvasOf(cut!.w * k, cut!.h * k);
         c.getContext("2d")!.drawImage(all, -cut!.x * k, -cut!.y * k);
         return c;
-      });
+      };
       chain = job.catch(() => {});
       return job;
     },
@@ -121,6 +143,8 @@ async function openPdf(file: File): Promise<Src> {
       chain.then(() => doc.destroy());
     },
   };
+  out.spread = await findSpread(out).catch(() => null);
+  return out;
 }
 
 async function openImages(files: File[]): Promise<Src> {
@@ -142,6 +166,7 @@ async function openImages(files: File[]): Promise<Src> {
     name: list.length > 1 ? `${list[0].name} 외 ${list.length - 1}장` : list[0].name,
     n: imgs.length,
     kind: "img",
+    color: "rgb",
     size: (i) => ({ w: (imgs[i].im.naturalWidth / 300) * 25.4, h: (imgs[i].im.naturalHeight / 300) * 25.4 }),
     async draw(i, px) {
       const { im } = imgs[i];

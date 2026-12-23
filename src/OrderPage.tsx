@@ -1,4 +1,6 @@
 // 주문서 도우미 (/order/) — 손님이 사양을 고르면 주문 글이 자동으로 완성됩니다. 가격은 보여주지 않습니다.
+import PvModal from "./PvModal";
+import type { CheckResult } from "./PreviewPage";
 import { HOLIDAYS, isOffDay } from "./holidays";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { sendOrder } from "./order-hook";
@@ -10,9 +12,9 @@ import { FileGuide, CommonGuide, type GuideKind } from "./FileGuide";
 import { perfectPaused, PF_NOTE } from "./pause";
 import { priceOf, won } from "./order-price";
 import { CONTACT, PAPER_GUIDE, FOLD_NOTE, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
-import { PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, CUT_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
+import { DIRECT, SIDE_BIND, TOP_BIND, PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, CUT_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
 
-type Item = { key: number; pid: string; vals: Vals };
+type Item = { check?: string[];  key: number; pid: string; vals: Vals };
 
 const prod = (id: string) => PRODUCTS.find((p) => p.id === id) ?? PRODUCTS[0];
 const defaults = (p: Product): Vals => settle(p, Object.fromEntries(p.fields.map((f) => [f.k, f.def])));
@@ -571,6 +573,40 @@ export function OrderRoot() {
   );
 }
 
+// 파일 검사(/preview/) 결과 → 주문서 값
+const PV_BACK: Record<string, string> = { perfect: "perfect", spring: "spring", saddle: "saddle", leaflet: "sheet" };
+function fromCheck(it: Item, r: CheckResult): Item {
+  const p = prod(it.pid);
+  const v: Vals = { ...it.vals };
+  const pick = (k: string, x: string) => {
+    const f = p.fields.find((y) => y.k === k);
+    if (f && f.type === "pick" && f.opts.includes(x)) v[k] = x;
+    return !!f && f.type === "pick" && f.opts.includes(x);
+  };
+  if (!(r.size && pick("size", r.size)) && pick("size", STAR)) {
+    v.size_w = String(r.w);
+    v.size_h = String(r.h);
+  }
+  const book = ["perfect", "spring", "saddle"].includes(it.pid);
+  if (book) {
+    pick("orient", r.w > r.h ? "가로형" : "세로형");
+    pick("bind", r.top ? TOP_BIND : SIDE_BIND);
+    v.pages = it.pid === "saddle" ? Math.max(8, Math.ceil(r.pages / 4) * 4) : r.pages;
+    pick("side", r.side === "one" ? "단면" : "양면");
+    pick("color", r.gray ? "흑백" : "칼라");
+  }
+  if (it.pid === "perfect") {
+    pick("cover", r.coverSide === "both" ? "양면" : "단면");
+    if (!pick("paper", r.inner.replace("모조지", "모조")) && pick("paper", DIRECT)) v.paper_txt = r.inner;
+  }
+  if (it.pid === "spring") pick("paper", r.full ? "모조 100g" : "복사용지 (무림 M COPY 80g)");
+  if (it.pid === "sheet") {
+    pick("side", r.pages > 1 ? "양면" : "단면");
+    if (!pick("fold", r.fold) && pick("fold", FOLD_OTHER)) v.fold_txt = r.fold;
+  }
+  return { ...it, vals: v, check: r.notes };
+}
+
 export default function OrderView() {
   const [items, setItems] = useState<Item[]>([newItem()]);
   const [name, setName] = useState("");
@@ -586,6 +622,8 @@ export default function OrderView() {
   const [copied, setCopied] = useState("");
   const [ask, setAsk] = useState<"" | "kakao">("");
   const [paste, setPaste] = useState(false);
+  const [pv, setPv] = useState(false);
+  const [checked, setChecked] = useState("");
   useEffect(() => {
     if (!ask) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && setAsk("");
@@ -606,7 +644,19 @@ export default function OrderView() {
     setLate(w.late);
     const q = new URLSearchParams(location.search).get("item");
     const p = PRODUCTS.find((x) => x.slug === q || x.id === q);
-    if (p) setItems([newItem(p.id)]);
+    let it = p ? newItem(p.id) : null;
+    // 파일 검사에서 넘어온 결과
+    if (new URLSearchParams(location.search).get("check")) {
+      try {
+        const r = JSON.parse(sessionStorage.getItem("dain-check") || "null") as CheckResult | null;
+        sessionStorage.removeItem("dain-check");
+        if (r) {
+          it = fromCheck(newItem(PV_BACK[r.product] || p?.id), r);
+          setChecked(r.name);
+        }
+      } catch {}
+    }
+    if (it) setItems([it]);
   }, []);
 
   // 당일(사이렌)을 켜면 페이지 전체 색이 급한 분위기로 바뀜
@@ -692,6 +742,7 @@ export default function OrderView() {
       if (wd === 0 || wd === 6) special.push("주말 날짜");
       else if (HOLIDAYS[dd]) special.push(`공휴일 날짜 (${HOLIDAYS[dd]})`);
     }
+    items.forEach((it) => it.check?.forEach((x) => special.push(`파일 검사: ${x}`)));
     items.forEach((it, i) => flags(it).forEach((x) => special.push(items.length > 1 ? `${NUM[i] ?? i + 1} ${x}` : x)));
     if (memo.trim()) special.push(`요청: ${memo.trim()}`);
     if (special.length) {
@@ -702,6 +753,7 @@ export default function OrderView() {
       const d = describe(it);
       L.push("", "━━━━━━━━━━", `${items.length > 1 ? (NUM[i] ?? i + 1) + " " : ""}${d.name}`);
       d.rows.forEach(([k, v]) => L.push(`${k} : ${v}`));
+      if (it.check && !it.check.length) L.push("파일 검사 : 이상 없음");
       const pr = quote.list[i];
       if (pr && pr.amount != null && items.length > 1) L.push(`금액 : ${won(pr.amount)}`);
     });
@@ -1055,10 +1107,15 @@ export default function OrderView() {
               {pfBad && <p className="od-warn od-warn-box">무선제본은 지금 주문을 받지 않아요. 다른 품목으로 바꿔 주세요.</p>}
               {items.some((it) => FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 5) && <p className="od-warn od-warn-box">4권 이하는 <a href="/portfolio/">극소량 포폴</a>에서 주문해 주세요.</p>}
               {items.some((it) => it.pid === "single" && (Number(it.vals.qty) || 0) < 50) && <p className="od-warn od-warn-box">낱장 인쇄는 50장부터 주문하실 수 있어요.</p>}
-              <a className="od-pv" href={`/preview/?item=${PV_ITEM[items[0]?.pid] || "perfect"}`} target="_blank" rel="noopener">
-                <b>보내기 전에 파일을 검사해 보세요</b>
-                <span>완성된 책처럼 넘겨 보고, 잘리는 글자와 쪽수를 확인할 수 있어요.</span>
-              </a>
+              <button type="button" className="od-pv" onClick={() => setPv(true)}>
+                <b>{checked ? "파일 검사를 마쳤어요 · 다시 검사하기" : "보내기 전에 파일을 검사해 보세요"}</b>
+                <span>{checked ? `${checked} · ${items[0]?.check?.length ? `확인할 곳 ${items[0].check.length}가지가 주문 글에 들어갔어요` : "이상 없음"}` : "완성된 책처럼 넘겨 보고, 크기와 쪽수도 자동으로 채워 드려요."}</span>
+              </button>
+              {pv && <PvModal item={PV_ITEM[items[0]?.pid] || "perfect"} onClose={() => setPv(false)} onDone={(r) => {
+                setItems((xs) => xs.map((x, i) => (i === 0 ? fromCheck(PV_BACK[r.product] && PV_BACK[r.product] !== x.pid ? { ...newItem(PV_BACK[r.product]), key: x.key } : x, r) : x)));
+                setChecked(r.name);
+                setPv(false);
+              }} />}
               <div className="od-send">
                 <button
                   type="button"
