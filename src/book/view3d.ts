@@ -7,7 +7,9 @@ import { passing, wheelK } from "./wheel";
 /** 한 면의 그림. draw가 없으면 빈 종이 */
 export type Face = { key: string; draw?: (px: number) => Promise<HTMLCanvasElement>; color?: string; /** 종이 · 코팅 느낌 */ fin?: string };
 export type Sheet = { f: Face; b: Face; th: number; cover?: boolean; /** 반투명 PVC 필름 */ film?: boolean };
-export type BookModel = { kind: "book"; W: number; H: number; sheets: Sheet[]; binding: "perfect" | "spring" | "saddle"; spine?: Face; top: boolean };
+export type BookModel = { kind: "book"; W: number; H: number; sheets: Sheet[]; binding: "perfect" | "spring" | "saddle"; spine?: Face; top: boolean; /** 내지 종이 색 (미색 등) — 옆면에도 */ tint?: string };
+/** 영상에서 첫 펼침의 왼쪽 · 오른쪽 자리 (화면 비율 0~1) */
+export type Spot = { at: number; a: number; l: [number, number]; r: [number, number] };
 export type FoldModel = { kind: "fold"; W: number; H: number; /** 안쪽면 기준 왼쪽부터 */ panels: number[]; inner: Face; outer: Face; type: string; /** 작은 명함을 크게 보여 줄 때의 배율 */ zoom?: number };
 export type Model = BookModel | FoldModel;
 
@@ -653,6 +655,11 @@ export class View3D {
       g.fillStyle = `rgb(${v},${v},${v - 3})`;
       g.fillRect(0, i, 8, 1);
     }
+    if (m.tint) {
+      g.globalCompositeOperation = "multiply";
+      g.fillStyle = m.tint;
+      g.fillRect(0, 0, 8, 128);
+    }
     const et = new THREE.CanvasTexture(c);
     et.colorSpace = THREE.SRGBColorSpace;
     // 스프링 앞뒤 PVC 필름: 거의 투명하고 살짝 뿌연 판
@@ -1129,7 +1136,7 @@ export class View3D {
    * 영상 한 편을 한 장면씩 그림. 화면 시간이 아니라 영상 시간으로 움직여서 느린 기기에서도 끊기지 않음.
    * 책: 세워서 한 바퀴 → 눕혀서 표지를 열고 끝까지 넘김 / 리플렛: 펼치고 뒤집고 다시 접음 / 낱장: 앞 · 뒤
    */
-  async film(w: number, h: number, fps: number, sink: (cv: HTMLCanvasElement, t: number, total: number) => Promise<boolean>): Promise<{ turns: { t: number; stiff: boolean }[]; ok: boolean } | null> {
+  async film(w: number, h: number, fps: number, room: { x: number; y: number; k: number; up: number }, sink: (cv: HTMLCanvasElement, t: number, total: number, spot: Spot | null) => Promise<boolean>): Promise<{ turns: { t: number; stiff: boolean }[]; ok: boolean } | null> {
     const m = this.m;
     if (!m || this.filming) return null;
     const gen = this.gen;
@@ -1144,7 +1151,10 @@ export class View3D {
     this.r.setPixelRatio(1);
     this.r.setSize(w, h, false);
     this.cam.aspect = w / h;
+    // 사양 글이 들어갈 자리만큼 책을 옆이나 아래로 비켜 놓음
+    this.cam.setViewOffset(w, h, -room.x * w, -room.y * h, w, h);
     this.cam.updateProjectionMatrix();
+    const holds: { at: number; a: number; b: number }[] = [];
 
     type Act = { a: number; b: number; f: (k: number) => void; ready?: () => Promise<any> };
     const acts: Act[] = [];
@@ -1153,7 +1163,7 @@ export class View3D {
     const eyes: Eye[] = [];
     const eye = (t: number, to: any, q: any, th?: number, k = 1) => {
       const s = new THREE.Spherical().setFromVector3(to.clone().sub(q));
-      eyes.push({ t, r: s.radius * k, phi: s.phi, th: th ?? s.theta, q: q.clone() });
+      eyes.push({ t, r: s.radius * k * room.k, phi: s.phi, th: th ?? s.theta, q: q.clone() });
     };
     let T = 0;
     if (m.kind === "book") {
@@ -1164,24 +1174,26 @@ export class View3D {
       const lie = this.pose(false);
       const th0 = -0.62;
       const TAU = Math.PI * 2;
-      const spin = 4.4;
-      eye(0, st.to, st.q, th0);
-      eye(0.5, st.to, st.q, th0);
-      eye(0.5 + spin, st.to, st.q, th0 - TAU);
+      const spin = 3.4;
+      eye(0, st.to, st.q, th0, room.up);
+      eye(0.5, st.to, st.q, th0, room.up);
+      eye(0.5 + spin, st.to, st.q, th0 - TAU, room.up);
       T = 0.5 + spin + 0.15;
       acts.push({ a: T, b: T + 1.1, f: (k) => (this.up = 1 - k) });
-      eye(T, st.to, st.q, th0 - TAU);
+      eye(T, st.to, st.q, th0 - TAU, room.up);
       eye(T + 1.2, lie.to, lie.at, -0.14 - TAU, 1.04);
       T += 1.45;
-      // 쪽이 많으면 앞을 천천히, 가운데는 훑듯이, 끝은 다시 천천히
+      // 첫 장을 넘긴 자리는 오래 보여 주고(왼쪽 · 오른쪽 확인), 그 뒤는 빠르게
       const go: [number, number, number][] = [];
-      if (n <= 9) for (let i = 1; i <= n; i++) go.push([i, 0.8, i === n ? 0.9 : 0.55]);
-      else {
-        for (const i of [1, 2, 3]) go.push([i, 0.8, i === 3 ? 0.35 : 0.6]);
-        const q = Math.min(9, n - 6);
-        for (let i = 1; i <= q; i++) go.push([Math.round(3 + ((n - 5) * i) / (q + 1)) || 4, 0.4, 0.02]);
-        go.push([n - 1, 0.8, 0.5], [n, 0.8, 0.9]);
-      }
+      const s0 = m.sheets[0].film ? 2 : 1; // 스프링은 필름을 넘긴 다음이 첫 장
+      if (s0 > 1) go.push([1, 0.7, 0.35]);
+      for (const [i, ms, rest] of [[s0, 0.95, 2.4], [s0 + 1, 0.75, 1.2]]) if (i < n) go.push([i, ms, rest]), holds.push({ at: i, a: 0, b: 0 });
+      const from = Math.min(n - 1, s0 + 1);
+      const mid = Math.max(0, n - 2 - from);
+      const q = Math.min(8, mid);
+      for (let i = 1; i <= q; i++) go.push([from + Math.round((mid * i) / q), 0.36, 0.02]);
+      if (n - 1 > from) go.push([n - 1, 0.45, 0.25]);
+      go.push([n, 0.7, 0.9]);
       const t0 = T;
       let was = 0;
       for (const [to, ms, rest] of go) {
@@ -1198,6 +1210,8 @@ export class View3D {
             this.anim = k >= 1 ? null : { from: to - 1, to, p: k, t0: 0, ms: 0 };
           },
         });
+        const hd = holds.find((x) => x.at === to);
+        if (hd) [hd.a, hd.b] = [T + ms * 0.8, T + ms + rest];
         T += ms + rest;
       }
       eye(t0, lie.to, lie.at, -0.14 - TAU, 1.04);
@@ -1222,9 +1236,10 @@ export class View3D {
       if (!flat) run(m.panels.length > 2 ? 1.9 : 1.3, 0.8, (k) => (this.foldK = k), true);
       if (flat && back) run(1.1, 0.9, (k) => (this.flipK = 1 - k));
       if (flat && !back) T += 4;
-      const far = flat ? 1.3 : 1.05;
+      const wide = room.x ? 1.22 : 1; // 가로 영상은 왼쪽 사양표를 비켜서
+      const far = (flat ? 1.3 : 1.05) * wide;
       eye(0, lie.to, lie.at, -0.42, far);
-      if (flat) eye(T * 0.55, lie.to, lie.at, 0.04, 1.12);
+      if (flat) eye(T * 0.55, lie.to, lie.at, 0.04, 1.12 * wide);
       eye(T, lie.to, lie.at, 0.32, far);
       await Promise.all([this.load(m.inner), this.load(m.outer)]);
     }
@@ -1260,13 +1275,14 @@ export class View3D {
         this.ctl.target.copy(q);
         this.cam.lookAt(q);
         this.draw(m);
-        if (!(await sink(this.r.domElement, t, total)) || this.dead) {
+        if (!(await sink(this.r.domElement, t, total, this.spotAt(holds, t))) || this.dead) {
           ok = false;
           break;
         }
       }
     } finally {
       this.filming = false;
+      this.cam.clearViewOffset();
       if (!this.dead) {
         this.anim = null;
         this.up = this.upTo = 0;
@@ -1282,5 +1298,17 @@ export class View3D {
       }
     }
     return { turns, ok };
+  }
+  private spotAt(holds: { at: number; a: number; b: number }[], t: number): Spot | null {
+    const x = holds.find((y) => t >= y.a && t <= y.b);
+    const m = this.m;
+    if (!x || m?.kind !== "book") return null;
+    const { w, h } = this.span();
+    this.cam.updateMatrixWorld();
+    const at = (X: number, Z: number): [number, number] => {
+      const v = new THREE.Vector3(X, 0.03, Z).project(this.cam);
+      return [(v.x + 1) / 2, (1 - v.y) / 2];
+    };
+    return { at: x.at, a: Math.min(1, (t - x.a) / 0.25, (x.b - t) / 0.2), l: m.top ? at(0, -h / 2) : at(-w / 4, h / 2), r: m.top ? at(0, h / 2) : at(w / 4, h / 2) };
   }
 }

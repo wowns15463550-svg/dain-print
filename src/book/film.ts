@@ -5,9 +5,11 @@ import type { View3D } from "./view3d";
 
 export type Shape = "tall" | "square" | "wide";
 export type Film = { blob: Blob; w: number; h: number; sec: number; sound: boolean; /** 어디서나 열리는 형식인지 (H.264) */ wide: boolean };
+/** 영상에 넣는 글: 사양 줄과, n장 넘겼을 때 왼쪽 · 오른쪽 이름 */
+export type FilmText = { rows: [string, string][]; sides?: (n: number) => [string, string] };
 export const canFilm = () => typeof window !== "undefined" && "VideoEncoder" in window && "VideoFrame" in window;
 
-const FPS = 30;
+const FPS = (typeof window !== "undefined" && (window as any).__filmFps) || 30; // 시험할 때만 낮춤
 const SR = 48000;
 const SIZE: Record<Shape, [number, number]> = { tall: [1080, 1920], square: [1080, 1080], wide: [1920, 1080] };
 
@@ -51,7 +53,7 @@ const pic = (src: string) =>
   });
 
 /** 영상을 만듦. stop()이 true면 그만둠 (null을 돌려줌) */
-export async function makeFilm(view: View3D, shape: Shape, sound: boolean, onStep: (k: number) => void, stop: () => boolean): Promise<Film | null> {
+export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text: FilmText | null, onStep: (k: number) => void, stop: () => boolean): Promise<Film | null> {
   let [w, h] = SIZE[shape];
   const small = Math.min(innerWidth, innerHeight) < 700 ? 2 / 3 : 1; // 휴대폰은 720p
   const s = (window as any).__filmScale || small;
@@ -73,10 +75,31 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, onSte
   const font = (px: number, b = 700) => `${b} ${Math.round(px)}px Pretendard, "Noto Sans KR", sans-serif`;
   const lw = m * 0.2;
   const lh = logo ? (lw * logo.height) / logo.width : 0;
+  await (document as any).fonts?.load?.("700 30px Pretendard", (text?.rows.flat().join("") || "") + "왼쪽오른쪽위아래내지표지안쪽백지뒷면빈쪽·()0123456789dainprint.co.kr").catch?.(() => {});
+  const rows = text?.rows || [];
+  const top = shape === "tall" ? h * 0.075 : m * 0.045; // 로고 자리
+  const p0 = m * 0.018;
+  const board = rows.length ? specBoard(rows, shape, w, h, m, top + lh + p0 * 2 + m * 0.02, font) : null;
+  const room = !board ? { x: 0, y: 0, k: 1, up: 1 } : shape === "tall" ? { x: 0, y: 0.115, k: 1, up: 1.22 } : shape === "square" ? { x: 0, y: -0.095, k: 1.2, up: 1.12 } : { x: 0.135, y: 0, k: 1.06, up: 1 };
+  const pill = (t: string, x: number, y: number) => {
+    g.font = font(m * 0.034);
+    const W = g.measureText(t).width + m * 0.05;
+    const H = m * 0.062;
+    const X = Math.min(w - W - m * 0.02, Math.max(m * 0.02, x - W / 2));
+    g.fillStyle = "#1E4BD2";
+    g.beginPath();
+    g.roundRect ? g.roundRect(X, y - H / 2, W, H, H / 2) : g.rect(X, y - H / 2, W, H);
+    g.fill();
+    g.fillStyle = "#fff";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(t, X + W / 2, y + m * 0.002);
+    g.textBaseline = "alphabetic";
+  };
   let i = 0;
   let sec = 0;
   try {
-    const res = await view.film(w, h, FPS, async (gl, t, total) => {
+    const res = await view.film(w, h, FPS, room, async (gl, t, total, spot) => {
       sec = total;
       if (stop() || bad) return false;
       const bg = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
@@ -88,12 +111,21 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, onSte
       if (logo) {
         // 작은 로고 (릴스 · 쇼츠 글자에 안 가리게 왼쪽 위)
         const p = m * 0.018;
-        const [x, y] = [m * 0.045, shape === "tall" ? h * 0.075 : m * 0.045];
+        const [x, y] = [m * 0.045, top];
         g.fillStyle = "rgba(255,255,255,.82)";
         g.beginPath();
         g.roundRect ? g.roundRect(x, y, lw + p * 2, lh + p * 2, m * 0.012) : g.rect(x, y, lw + p * 2, lh + p * 2);
         g.fill();
         g.drawImage(logo, x + p, y + p, lw, lh);
+      }
+      if (board) g.drawImage(board.cv, board.x, board.y);
+      const nm = spot && text?.sides?.(spot.at);
+      if (spot && nm) {
+        g.globalAlpha = Math.max(0, spot.a);
+        const d = m * 0.045;
+        if (nm[0]) pill(nm[0], spot.l[0] * w, spot.l[1] * h + d);
+        if (nm[1]) pill(nm[1], spot.r[0] * w, spot.r[1] * h + d);
+        g.globalAlpha = 1;
       }
       const e = Math.min(1, Math.max(0, (t - (total - 1.8)) / 0.5));
       if (e > 0) {
@@ -130,6 +162,63 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, onSte
   } finally {
     if (enc.state !== "closed") enc.close();
   }
+}
+
+/** 사양표: 세로는 로고 아래, 정사각은 맨 아래 두 줄, 가로는 왼쪽 */
+function specBoard(rows: [string, string][], shape: Shape, w: number, h: number, m: number, below: number, font: (px: number, b?: number) => string) {
+  const cv = document.createElement("canvas");
+  const g = cv.getContext("2d")!;
+  const pad = m * 0.028;
+  const x = m * 0.045;
+  const cols = shape === "square" ? 2 : 1;
+  const px = shape === "tall" ? m * 0.036 : shape === "square" ? m * 0.026 : m * 0.028;
+  const W = shape === "wide" ? w * 0.255 : w - 2 * x;
+  const colW = (W - pad * 2 - (cols - 1) * pad) / cols;
+  const stack = shape === "wide"; // 좁은 칸은 이름 아래에 값
+  const key = px * (stack ? 0 : 3.1);
+  const line = px * 1.42;
+  // 긴 값은 줄을 나눔 (가운뎃점 자리에서)
+  const wrap = (t: string) => {
+    g.font = font(px);
+    const out: string[] = [];
+    let cur = "";
+    for (const part of t.split(" · ")) {
+      const next = cur ? `${cur} · ${part}` : part;
+      if (cur && g.measureText(next).width > colW - key) out.push(cur), (cur = part);
+      else cur = next;
+    }
+    return [...out, cur];
+  };
+  const cells = rows.map(([k, v]) => ({ k, v: wrap(v) }));
+  const hOf = (c: { v: string[] }) => c.v.length * line + (stack ? px * 1.25 : 0) + px * 0.42;
+  const per = Math.ceil(cells.length / cols);
+  const colsOf = Array.from({ length: cols }, (_, i) => cells.slice(i * per, (i + 1) * per));
+  const H = Math.max(...colsOf.map((c) => c.reduce((a, b) => a + hOf(b), 0))) + pad * 2 - px * 0.42;
+  cv.width = Math.ceil(W);
+  cv.height = Math.ceil(H);
+  g.fillStyle = "rgba(255,255,255,.93)";
+  g.beginPath();
+  g.roundRect ? g.roundRect(0, 0, W, H, m * 0.014) : g.rect(0, 0, W, H);
+  g.fill();
+  g.textBaseline = "middle";
+  colsOf.forEach((c, i) => {
+    let y = pad;
+    const X = pad + i * (colW + pad);
+    for (const r of c) {
+      g.fillStyle = "#5B6577";
+      g.font = font(stack ? px * 0.8 : px, 600);
+      g.fillText(r.k, X, y + (stack ? px * 0.55 : line / 2));
+      if (stack) y += px * 1.25;
+      g.fillStyle = "#0D1526";
+      g.font = font(px);
+      for (const t of r.v) {
+        g.fillText(t, X + key, y + line / 2, colW - key);
+        y += line;
+      }
+      y += px * 0.42;
+    }
+  });
+  return { cv, x, y: shape === "square" ? h - H - x : below };
 }
 
 async function addSound(mux: Muxer<ArrayBufferTarget>, c: AudioEncoderConfig, turns: { t: number; stiff: boolean }[], sec: number) {

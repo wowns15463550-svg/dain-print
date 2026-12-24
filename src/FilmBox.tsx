@@ -1,13 +1,14 @@
 // 파일 검사: 넘기는 영상 저장 창
 import { useEffect, useRef, useState } from "react";
-import type { Film, Shape } from "./book/film";
+import type { Film, FilmText, Shape } from "./book/film";
 import type { View3D } from "./book/view3d";
 
 const SHAPES: [Shape, string, string][] = [["tall", "세로", "릴스 · 쇼츠"], ["square", "정사각", "피드 · 카톡"], ["wide", "가로", "컴퓨터 · 유튜브"]];
 
-export function FilmBox({ view, onClose, onRun }: { view: () => View3D | null; onClose: () => void; onRun: (on: boolean) => void }) {
+export function FilmBox({ view, text, onClose, onRun }: { view: () => View3D | null; text: FilmText; onClose: () => void; onRun: (on: boolean) => void }) {
   const [shape, setShape] = useState<Shape>("tall");
   const [sound, setSound] = useState(true);
+  const [spec, setSpec] = useState(true);
   const [k, setK] = useState<number | null>(null);
   const [out, setOut] = useState<(Film & { url: string }) | null>(null);
   const [err, setErr] = useState("");
@@ -38,7 +39,7 @@ export function FilmBox({ view, onClose, onRun }: { view: () => View3D | null; o
       const { canFilm, makeFilm } = await import("./book/film");
       if (!canFilm()) throw new Error("no encoder");
       let shown = 0;
-      const f = await makeFilm(v, shape, sound, (x) => {
+      const f = await makeFilm(v, shape, sound, spec ? text : null, (x) => {
         const p = Math.round(x * 100);
         if (p !== shown) setK((shown = p) / 100);
       }, () => halt.current);
@@ -92,6 +93,9 @@ export function FilmBox({ view, onClose, onRun }: { view: () => View3D | null; o
               </button>
             ))}
           </div>
+          <label>
+            <input type="checkbox" checked={spec} onChange={(e) => setSpec(e.target.checked)} /> 크기 · 종이 · 코팅 사양 넣기
+          </label>
           <label>
             <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> 넘기는 소리 넣기
           </label>

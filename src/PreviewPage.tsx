@@ -281,7 +281,7 @@ async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Tri
     if (spine.draw && T < 0.8) spine = { key: "sp", color: "#e6e9ef" };
   }
   const art = !!spine?.draw;
-  return { model: { kind: "book", W: top ? H : W, H: top ? W : H, sheets, binding: product as any, spine, top }, f, b, wrap, art };
+  return { model: { kind: "book", W: top ? H : W, H: top ? W : H, sheets, binding: product as any, spine, top, tint: product === "perfect" ? PAPERS[o.inner]?.tint : undefined }, f, b, wrap, art };
 }
 
 const copyOf = (c: HTMLCanvasElement) => {
@@ -880,6 +880,39 @@ function PreviewView() {
   const qtyN = Math.max(step, Math.round(qty / step) * step);
   const quote = main && trim ? quoteOf({ product, size: trim.name, W: trim.W, H: trim.H, pages: product === "perfect" ? innerN : main.n, kinds: kindsN, side: o.side, coverSide: o.coverSide, inner: o.inner, full: o.paper === "mojo", coat: o.coat, qty: qtyN }) : null;
   const colN = info.main.filter((x) => x?.colored).length;
+  const inkT = tone === "gray" || (!checking && colN === 0) ? "흑백" : colN === (main?.n ?? 0) || checking ? "칼라" : `칼라 ${colN}쪽 + 흑백 ${(main?.n ?? 0) - colN}쪽`;
+  // 사양 (화면 요약과 영상에 같이 씀)
+  const spec: [string, string][] = [];
+  if (main && trim) {
+    const sd = o.side === "both" ? "양면" : "단면";
+    const mm = `${Math.round(trim.W)}×${Math.round(trim.H)}mm`;
+    const named = trim.name && trim.name !== "명함";
+    const coat = o.coat && canCoat(o.inner) ? "무광코팅" : "코팅 없음";
+    spec.push(["크기", named ? `${trim.name} · ${mm}` : mm]);
+    if (product === "card" || product === "sheet") spec.unshift(["품목", product === "card" ? "명함" : sheetKind(trim.name, trim.W, trim.H) === "poster" ? "포스터" : "전단지"]);
+    if (product === "perfect") {
+      spec.push(["제본", `무선제본 · 책등 ${spineT.toFixed(1)}mm`], ["표지", `스노우지 250g · ${o.coverSide === "both" && !inCover ? "양면" : "단면"} · 무광코팅`], ["내지", `${o.inner} · ${sd} · ${inkT}`], ["쪽수", `내지 ${innerN}쪽 · ${innerS}장`]);
+    } else if (product === "spring") {
+      spec.push(["제본", "스프링제본 · 검정 트윈링"], ["앞뒤", "무광 반투명 PVC"], ["종이", `${o.paper === "copy" ? "복사용지 80g" : "모조지 100g"} · ${sd} · ${inkT}`], ["쪽수", `${main.n}쪽 · ${innerS}장`]);
+    } else if (product === "saddle") {
+      spec.push(["제본", "중철제본"], ["표지", `${o.inner} · 양면 · ${coat}`], ["내지", `${o.inner} · 양면 · ${inkT}`], ["쪽수", `표지 포함 ${Math.max(8, Math.ceil(main.n / 4) * 4)}쪽`]);
+    } else {
+      const two = product === "leaflet" ? main.n > 1 : o.side === "both" && main.n > 1;
+      if (product === "leaflet") spec.push(["접지", o.fold]);
+      spec.push(["종이", o.inner], ["인쇄", `${two ? "양면" : "단면"} · ${inkT}`]);
+      spec.push(["코팅", product === "card" || !o.coat || !canCoat(o.inner) ? "없음" : "무광"]);
+    }
+  }
+  /** n장 넘겼을 때 왼쪽 · 오른쪽에 보이는 쪽 */
+  const sidesOf = (n: number): [string, string] => {
+    const nm = (r: Ref, left: boolean) => {
+      if (!r) return product === "perfect" && (left ? n === 1 : n === total - 1) ? "표지 안쪽 (백지)" : product === "saddle" ? "빈 쪽" : "뒷면 (백지)";
+      if (r.slot === "cover") return "표지 안쪽";
+      return product === "perfect" ? `내지 ${r.page + (inCover ? 0 : 1)}쪽` : `${r.page + 1}쪽`;
+    };
+    const [l, r] = LRof(n);
+    return [`${topE ? "위" : "왼쪽"} · ${nm(l, true)}`, `${topE ? "아래" : "오른쪽"} · ${nm(r, false)}`];
+  };
   const [cp, setCp] = useState(false);
   const copySpine = async () => {
     try {
@@ -921,9 +954,8 @@ function PreviewView() {
             {main && trim && quote && (
               <section className="pv-sum" aria-label="한눈에 보기">
                 <dl>
-                  <div><dt>크기 · 쪽수</dt><dd>{trim.name && trim.name !== "명함" ? trim.name : `${Math.round(trim.W)}×${Math.round(trim.H)}mm`} · {inCover ? `표지 + 내지 ${innerN}쪽` : `${main.n}쪽`}</dd></div>
-                  <div><dt>인쇄 색</dt><dd>{checking ? "세는 중이에요" : tone === "gray" ? "모두 흑백" : colN === 0 ? "모두 흑백" : colN === main.n ? "모두 칼라" : `칼라 ${colN}쪽 · 흑백 ${main.n - colN}쪽`}</dd></div>
-                  <div><dt>{isBook ? "제본" : "만드는 것"}</dt><dd>{product === "perfect" ? `무선 · 책등 ${spineT.toFixed(1)}mm` : product === "saddle" ? "중철" : product === "spring" ? "스프링" : product === "leaflet" ? `리플렛 · ${o.fold}` : product === "card" ? `명함 ${kindsN}종 · ${o.side === "both" ? "양면" : "단면"}` : `${sheetKind(trim.name, trim.W, trim.H) === "poster" ? "포스터" : "전단지"} ${kindsN}종 · ${o.side === "both" ? "양면" : "단면"}`}</dd></div>
+                  {spec.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+                  {kindsN > 1 && <div><dt>종류</dt><dd>{kindsN}종</dd></div>}
                   <div><dt>파일 상태</dt><dd className={checking ? "" : nBad ? "bad" : nWarn ? "warn" : "ok"}>{checking ? "살펴보는 중이에요" : nBad ? `고칠 곳 ${nBad}가지` : nWarn ? `확인할 곳 ${nWarn}가지` : "문제없어요"}</dd></div>
                 </dl>
                 <div className="pv-qty">
@@ -1121,7 +1153,7 @@ function PreviewView() {
                   {sound ? "소리 켜짐" : "소리 꺼짐"}
                 </button>
               )}
-              {main && mode === "3d" && film && <FilmBox view={() => view.current} onClose={() => setFilm("")} onRun={(on) => setFilm(on ? "run" : "open")} />}
+              {main && mode === "3d" && film && <FilmBox view={() => view.current} text={{ rows: spec, sides: isBook ? sidesOf : undefined }} onClose={() => setFilm("")} onRun={(on) => setFilm(on ? "run" : "open")} />}
               {main && <button type="button" className="pv-big" onClick={() => setBig(!big)}>{big ? "작게" : "크게 보기"}</button>}
               {big && isBook && mode === "3d" && (
                 <>
