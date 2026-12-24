@@ -5,13 +5,13 @@ import type { View3D } from "./book/view3d";
 
 const SHAPES: [Shape, string, string][] = [["tall", "세로", "릴스 · 쇼츠"], ["square", "정사각", "피드 · 카톡"], ["wide", "가로", "컴퓨터 · 유튜브"]];
 
-const LOOKS: [Look, string][] = [["card", "하얀 카드"], ["navy", "남색 카드"], ["plain", "글자만"], ["ticket", "작업표"]];
+const LOOKS: [Look, string][] = [["plain", "글자만"], ["card", "하얀 카드"], ["navy", "남색 카드"], ["ticket", "작업표"]];
 const lastLook = (): Look => {
   try {
-    const x = localStorage.getItem("dain-film-look") as Look;
+    const x = localStorage.getItem("dain-film-look2") as Look;
     if (LOOKS.some(([k]) => k === x)) return x;
   } catch {}
-  return "card";
+  return "plain";
 };
 
 export function FilmBox({ view, text, onClose, onRun }: { view: () => View3D | null; text: FilmText; onClose: () => void; onRun: (on: boolean) => void }) {
@@ -22,7 +22,7 @@ export function FilmBox({ view, text, onClose, onRun }: { view: () => View3D | n
   const pickLook = (x: Look) => {
     setLook(x);
     try {
-      localStorage.setItem("dain-film-look", x); // 다음에도 같은 모양
+      localStorage.setItem("dain-film-look2", x); // 다음에도 같은 모양
     } catch {}
   };
   const [k, setK] = useState<number | null>(null);

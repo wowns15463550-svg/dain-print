@@ -400,7 +400,7 @@ export const PAPERS: Record<string, { p: number; tint?: string }> = {
   "스노우지 120g": { p: 0.058133 },
   "스노우지 150g": { p: 0.072292 },
   "랑데뷰 105g": { p: 0.064 },
-  "랑데뷰 130g": { p: 0.084844 },
+  "랑데뷰 130g": { p: 0.08484375 },
   "랑데뷰 160g": { p: 0.110882 },
   "랑데뷰 190g": { p: 0.130556 },
   "랑데뷰 240g": { p: 0.165 }, // 표에 없어 어림
@@ -419,6 +419,9 @@ export const PAPER_OF: Record<Product, string[]> = {
 export const finOf = (paper: string) => (/랑데뷰/.test(paper) ? "rdv" : /스노우/.test(paper) ? "snow" : "mojo");
 export const canCoat = (paper: string) => /스노우/.test(paper) && Number(paper.match(/(\d+)g/)?.[1]) >= 190;
 export const sheetTh = (paper: string) => (PAPERS[paper]?.p ?? 0.059) * 2;
+
+/** 책등(세네카) mm, 소수점 한 자리. 딱 반(8.85)일 때도 brprint 계산기와 같은 숫자가 나오게 쪽수 × 두께로 계산 */
+export const spineOf = (sheets: number, paper: string) => Number((sheets * 2 * (PAPERS[paper]?.p ?? 0.059)).toFixed(1));
 
 /** 이어진 무선 표지 파일 크기 (뒤 + 책등 + 앞 + 사방 3mm). 상철은 위아래로 이어짐 */
 export const coverFile = (W: number, H: number, T: number, top: boolean): [number, number] => {

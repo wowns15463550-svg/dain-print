@@ -1136,7 +1136,7 @@ export class View3D {
    * 영상 한 편을 한 장면씩 그림. 화면 시간이 아니라 영상 시간으로 움직여서 느린 기기에서도 끊기지 않음.
    * 책: 세워서 한 바퀴 → 눕혀서 표지를 열고 끝까지 넘김 / 리플렛: 펼치고 뒤집고 다시 접음 / 낱장: 앞 · 뒤
    */
-  async film(w: number, h: number, fps: number, room: { x: number; y: number; k: number; up: number }, sink: (cv: HTMLCanvasElement, t: number, total: number, spot: Spot | null) => Promise<boolean>): Promise<{ turns: { t: number; stiff: boolean }[]; ok: boolean } | null> {
+  async film(w: number, h: number, fps: number, room: { x: number; y: number; k: number; up: number }, sink: (cv: HTMLCanvasElement, t: number, total: number, spot: Spot | null, board: number) => Promise<boolean>): Promise<{ turns: { t: number; stiff: boolean }[]; ok: boolean } | null> {
     const m = this.m;
     if (!m || this.filming) return null;
     const gen = this.gen;
@@ -1154,6 +1154,8 @@ export class View3D {
     // 사양 글이 들어갈 자리만큼 책을 옆이나 아래로 비켜 놓음
     this.cam.setViewOffset(w, h, -room.x * w, -room.y * h, w, h);
     this.cam.updateProjectionMatrix();
+    let gone = 1e9; // 사양이 사라지기 시작하는 때 (책장을 넘기기 시작할 때)
+    const boardOn = room.up !== 1 || room.x !== 0;
     const holds: { at: number; a: number; b: number }[] = [];
 
     type Act = { a: number; b: number; f: (k: number) => void; ready?: () => Promise<any> };
@@ -1163,7 +1165,7 @@ export class View3D {
     const eyes: Eye[] = [];
     const eye = (t: number, to: any, q: any, th?: number, k = 1) => {
       const s = new THREE.Spherical().setFromVector3(to.clone().sub(q));
-      eyes.push({ t, r: s.radius * k * room.k, phi: s.phi, th: th ?? s.theta, q: q.clone() });
+      eyes.push({ t, r: s.radius * k, phi: s.phi, th: th ?? s.theta, q: q.clone() });
     };
     let T = 0;
     if (m.kind === "book") {
@@ -1195,6 +1197,7 @@ export class View3D {
       if (n - 1 > from) go.push([n - 1, 0.45, 0.25]);
       go.push([n, 0.7, 0.9]);
       const t0 = T;
+      gone = t0;
       let was = 0;
       for (const [to, ms, rest] of go) {
         if (to <= was) continue;
@@ -1228,7 +1231,8 @@ export class View3D {
         acts.push({ a: T, b: T + ms, f });
         T += ms + rest;
       };
-      T = flat ? 1.7 : 1.1;
+      T = boardOn ? 3 : flat ? 1.7 : 1.1; // 사양을 읽을 시간
+      gone = T;
       if (!flat) run(m.panels.length > 2 ? 1.9 : 1.3, 1.5, (k) => (this.foldK = 1 - k), true);
       const back = !!m.outer.draw || !flat;
       if (back) run(1.1, flat ? 1.7 : 1.5, (k) => (this.flipK = k));
@@ -1236,10 +1240,9 @@ export class View3D {
       if (!flat) run(m.panels.length > 2 ? 1.9 : 1.3, 0.8, (k) => (this.foldK = k), true);
       if (flat && back) run(1.1, 0.9, (k) => (this.flipK = 1 - k));
       if (flat && !back) T += 4;
-      const wide = room.x ? 1.22 : 1; // 가로 영상은 왼쪽 사양표를 비켜서
-      const far = (flat ? 1.3 : 1.05) * wide;
+      const far = flat ? 1.3 : 1.05;
       eye(0, lie.to, lie.at, -0.42, far);
-      if (flat) eye(T * 0.55, lie.to, lie.at, 0.04, 1.12 * wide);
+      if (flat) eye(T * 0.55, lie.to, lie.at, 0.04, 1.12);
       eye(T, lie.to, lie.at, 0.32, far);
       await Promise.all([this.load(m.inner), this.load(m.outer)]);
     }
@@ -1271,11 +1274,16 @@ export class View3D {
         const u = cl((t - A.t) / Math.max(0.001, B.t - A.t));
         const k = u * u * (3 - 2 * u);
         const q = A.q.clone().lerp(B.q, k);
-        this.cam.position.setFromSphericalCoords(mix(A.r, B.r, k), mix(A.phi, B.phi, k), mix(A.th, B.th, k)).add(q);
+        // 사양이 사라지면 책이 가운데로 돌아오며 커짐
+        const v = cl((t - gone) / 1.1);
+        const near = v * v * (3 - 2 * v);
+        this.cam.setViewOffset(w, h, -room.x * w * (1 - near), -room.y * h * (1 - near), w, h);
+        const back = mix(room.k * (room.x && m.kind === "fold" ? 1.15 : 1), 1, near);
+        this.cam.position.setFromSphericalCoords(mix(A.r, B.r, k) * back, mix(A.phi, B.phi, k), mix(A.th, B.th, k)).add(q);
         this.ctl.target.copy(q);
         this.cam.lookAt(q);
         this.draw(m);
-        if (!(await sink(this.r.domElement, t, total, this.spotAt(holds, t))) || this.dead) {
+        if (!(await sink(this.r.domElement, t, total, this.spotAt(holds, t), 1 - cl((t - gone) / 0.6))) || this.dead) {
           ok = false;
           break;
         }

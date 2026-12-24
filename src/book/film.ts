@@ -80,7 +80,7 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
   const rows = text?.rows || [];
   const top = shape === "tall" ? h * 0.075 : m * 0.045; // 로고 자리
   const p0 = m * 0.018;
-  const look = text?.look || "card";
+  const look = text?.look || "plain";
   const [pillBg, pillInk] = look === "navy" ? ["#0E1A33", "#fff"] : look === "plain" ? ["#FFE14A", "#0D1526"] : look === "ticket" ? ["#fff", "#0D1526"] : ["#1E4BD2", "#fff"];
   const board = rows.length ? specBoard(rows, shape, w, h, m, top + lh + p0 * 2 + m * 0.02, font, look) : null;
   const room = !board ? { x: 0, y: 0, k: 1, up: 1 } : shape === "tall" ? { x: 0, y: 0.115, k: 1, up: 1.22 } : shape === "square" ? { x: 0, y: -0.095, k: 1.2, up: 1.12 } : { x: 0.135, y: 0, k: 1.06, up: 1 };
@@ -107,7 +107,7 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
   let i = 0;
   let sec = 0;
   try {
-    const res = await view.film(w, h, FPS, room, async (gl, t, total, spot) => {
+    const res = await view.film(w, h, FPS, room, async (gl, t, total, spot, on) => {
       sec = total;
       if (stop() || bad) return false;
       const bg = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
@@ -116,7 +116,11 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
       g.fillStyle = bg;
       g.fillRect(0, 0, w, h);
       g.drawImage(gl, 0, 0, w, h);
-      if (board) g.drawImage(board.cv, board.x, board.y);
+      if (board && on > 0) {
+        g.globalAlpha = on; // 처음에만 보이고, 책장을 넘기기 시작하면 사라짐
+        g.drawImage(board.cv, board.x, board.y);
+        g.globalAlpha = 1;
+      }
       if (logo) {
         // 작은 로고 (릴스 · 쇼츠 글자에 안 가리게 왼쪽 위)
         const p = m * 0.018;

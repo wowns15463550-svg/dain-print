@@ -56,7 +56,7 @@ export const spineMM = (v: Vals) => {
   if (v.paper !== "모조 100g") return null;
   const pages = Number(v.pages) || 0;
   const sheets = v.side === "단면" ? pages : Math.ceil(pages / 2);
-  return sheets ? Math.round(sheets * 0.118 * 10) / 10 : null;
+  return sheets ? Number((sheets * 2 * 0.059).toFixed(1)) : null;
 };
 
 function describe(it: Item) {

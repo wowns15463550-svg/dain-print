@@ -14,7 +14,7 @@ import { panZoom } from "./book/wheel";
 import { flipSound, soundOn } from "./book/sound";
 import { Drop } from "./book/Drop";
 import Overview, { type Side, type Spread } from "./Overview";
-import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, coverFile, panelsOf, sheetTh, trimAt, baseSize, planCover, wrapTrim, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
+import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, coverFile, panelsOf, sheetTh, spineOf, trimAt, baseSize, planCover, wrapTrim, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
 import type { Face, Model, Sheet, View3D } from "./book/view3d";
 
 const PRODUCTS: { id: Product; name: string; sub: string; slug: string; sizes: string[] }[] = [
@@ -872,7 +872,7 @@ function PreviewView() {
   const inCover = !!main && product === "perfect" && !cover && o.joined && main.n >= 3; // 내지 1쪽 · 마지막 쪽으로 표지
   const innerN = main ? (inCover ? main.n - 2 : main.n) : 0;
   const innerS = Math.ceil(innerN / (o.side === "both" ? 2 : 1));
-  const spineT = Math.round(innerS * sheetTh(o.inner) * 10) / 10;
+  const spineT = spineOf(innerS, o.inner);
   const cfS = trim ? coverFile(trim.W, trim.H, spineT, topE).map((x) => (x % 1 ? x.toFixed(1) : String(x))).join("×") : "";
   // 한눈에 보는 요약과 금액
   const kindsN = main && (product === "card" || product === "sheet") ? Math.ceil(main.n / (o.side === "both" ? 2 : 1)) : 1;

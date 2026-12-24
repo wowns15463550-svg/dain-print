@@ -4,7 +4,7 @@ import { Arrow } from "./App";
 import { Shell } from "./ServicePage";
 import { Drop } from "./book/Drop";
 import { FileError, openFiles } from "./book/source";
-import { PAPER_OF, SIZES, baseSize, coverFile, sheetTh, trimOf } from "./book/checks";
+import { PAPER_OF, SIZES, baseSize, coverFile, spineOf, trimOf } from "./book/checks";
 
 const SZ = ["A4", "A5", "B5", "B6"];
 const KINDS: [string, string][] = [["모조지", "글 위주 책"], ["미색모조지", "눈이 편한 책"], ["스노우지", "사진 많은 책"], ["랑데뷰", "작품집"]];
@@ -57,7 +57,7 @@ function SpineView() {
   const kind = KINDS.find(([k]) => paper.startsWith(k + " "))![0];
   const n = file ? Math.max(0, file.n - (withCover ? 2 : 0)) : Math.max(0, Math.min(2000, Math.floor(Number(pages) || 0)));
   const sheets = one ? n : Math.ceil(n / 2);
-  const T = Math.round(sheets * sheetTh(paper) * 10) / 10;
+  const T = spineOf(sheets, paper);
   const [a, b] = SIZES[size];
   const [W, H] = file ? [file.W, file.H] : land ? [b, a] : [a, b];
   // 가로형 A4 · B5 는 위로 넘기는 책이라 책등이 긴 변(위)에 있음
