@@ -112,16 +112,32 @@ export function marksOf(c: HTMLCanvasElement, w: number, h: number): Rect | null
   if (!xl.length || !xr.length) return null;
   const [yt, yb] = find(false);
   if (!yt.length || !yb.length) return null;
-  // 재단 여백용 선이 바깥에 하나 더 있을 수 있어 안쪽 것부터 봄
-  for (const x0 of [...xl].reverse()) for (const x1 of xr) for (const y0 of [...yt].reverse()) for (const y1 of yb) {
+  const memo = new Map<string, number>();
+  const len = (v: boolean, pos: number, a: number, b: number) => {
+    const k = `${v}${pos},${a},${b}`;
+    let n = memo.get(k);
+    if (n === undefined) memo.set(k, (n = run(v, pos, a, b)));
+    return n;
+  };
+  const ok = (x0: number, x1: number, y0: number, y1: number) => {
     const g = 2;
-    const hits = [run(true, x0, 0, y0 - g), run(true, x1, 0, y0 - g), run(true, x0, y1 + g, H), run(true, x1, y1 + g, H), run(false, y0, 0, x0 - g), run(false, y1, 0, x0 - g), run(false, y0, x1 + g, W), run(false, y1, x1 + g, W)].filter((n) => n >= min).length;
+    const hits = [len(true, x0, 0, y0 - g), len(true, x1, 0, y0 - g), len(true, x0, y1 + g, H), len(true, x1, y1 + g, H), len(false, y0, 0, x0 - g), len(false, y1, 0, x0 - g), len(false, y0, x1 + g, W), len(false, y1, x1 + g, W)].filter((n) => n >= min).length;
+    if (hits < 7) return false;
     // 선이 안쪽으로 이어지면 재단 표시가 아니라 표 · 테두리
     const into = Math.round(4 * s);
-    const cross = [run(true, x0, y0 + g, y0 + into), run(true, x1, y0 + g, y0 + into), run(false, y0, x0 + g, x0 + into), run(false, y1, x0 + g, x0 + into)].filter((n) => n > into * 0.7).length;
-    if (hits >= 7 && cross < 2) return { x: (x0 + 0.5) / s, y: (y0 + 0.5) / s, w: (x1 - x0) / s, h: (y1 - y0) / s };
-  }
-  return null;
+    return [len(true, x0, y0 + g, y0 + into), len(true, x1, y0 + g, y0 + into), len(false, y0, x0 + g, x0 + into), len(false, y1, x0 + g, x0 + into)].filter((n) => n > into * 0.7).length < 2;
+  };
+  // 가장 큰 네모부터 봄: 변 가운데의 십자 맞춤 표시(⊕)나 책등 자리 표시를 재단선으로 잘못 고르지 않게
+  const all: number[][] = [];
+  for (const x0 of xl) for (const x1 of xr) for (const y0 of yt) for (const y1 of yb) if (x1 - x0 > 30 * s && y1 - y0 > 30 * s) all.push([x0, x1, y0, y1]);
+  all.sort((a, b) => (b[1] - b[0]) * (b[3] - b[2]) - (a[1] - a[0]) * (a[3] - a[2]));
+  const big = all.find((q) => ok(q[0], q[1], q[2], q[3]));
+  if (!big) return null;
+  // 재단 여백용 선이 바깥에 하나 더 있으면 (이중 돔보) 바로 안쪽 것이 완성선
+  const near6 = 6.5 * s;
+  const best = all.filter((q) => q.every((v, i) => (i % 2 ? big[i] - v : v - big[i]) >= 0 && Math.abs(v - big[i]) <= near6)).reverse().find((q) => ok(q[0], q[1], q[2], q[3])) || big;
+  const [x0, x1, y0, y1] = best;
+  return { x: (x0 + 0.5) / s, y: (y0 + 0.5) / s, w: (x1 - x0) / s, h: (y1 - y0) / s };
 }
 
 /** 완성 자리 바깥으로 그림이 몇 mm 이어지는지 (3 · 2 · 0) */

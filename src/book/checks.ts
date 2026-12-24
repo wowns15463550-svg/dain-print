@@ -599,12 +599,18 @@ const spreadHint = (s: Slot, saddle: boolean): Issue[] => {
   return [];
 };
 
-export type CoverPlan = { mode: "none" | "single" | "wrap"; /** 쪽 끝에서 완성선까지 */ bleed: number; /** 실제 재단 여백 */ cut: number; spine: number; both: boolean };
+export type CoverPlan = { mode: "none" | "single" | "wrap"; /** 쪽 끝에서 완성선까지 */ bleed: number; /** 실제 재단 여백 */ cut: number; spine: number; both: boolean; /** 재단선 없는 큰 종이 한가운데에 표지가 놓인 파일: 옆 여백 */ bx?: number };
+/** 이어진 표지의 완성 자리 */
+export const wrapTrim = (p: CoverPlan, z: { w: number; h: number }, marks: boolean): Trim => ({ x: p.bx ?? p.bleed, y: p.bleed, w: z.w - 2 * (p.bx ?? p.bleed), h: z.h - 2 * p.bleed, W: z.w, H: z.h, name: "표지", bleed: p.cut, k: 1, marks });
 /** 표지 파일이 낱장인지, 뒤표지·책등·앞표지가 이어진 한 장인지 */
-export function planCover(c: Src | null, W: number, H: number, coverSide: "one" | "both"): CoverPlan {
+export function planCover(c: Src | null, W: number, H: number, coverSide: "one" | "both", T = 0): CoverPlan {
   if (!c) return { mode: "none", bleed: 0, cut: 0, spine: 0, both: false };
   const m = c.mark?.m || 0;
   const z = { w: c.size(0).w - 2 * m, h: c.size(0).h - 2 * m };
+  // 재단선은 없는데 종이가 표지보다 사방으로 훨씬 크면, 가운데에 놓인 표지로 봄 (책등은 내지 두께로)
+  const dy = (z.h - H) / 2;
+  const dx = (z.w - 2 * W - T) / 2;
+  if (!m && dy > 5.5 && dx > 5.5) return { mode: "wrap", bleed: dy, bx: dx, cut: 3, spine: T, both: coverSide === "both" && c.n > 1 };
   const e = Math.max(0, Math.min(5, (z.h - H) / 2));
   const b = e < 0.8 ? 0 : e;
   const cut = c.mark ? c.mark.bleed : Math.round(b * 10) / 10;
@@ -669,7 +675,8 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
       const ch = z.h - 2 * plan.bleed;
       if (Math.abs(ch - t.H) > 3) out.push({ lv: "bad", t: "표지와 내지 크기가 달라요", d: `표지 높이 ${r0(ch)}mm, 내지 높이 ${r0(t.H)}mm예요. 같은 크기로 맞춰 주세요.` });
       if (plan.mode === "wrap") {
-        if (plan.spine > T + 60) out.push({ lv: "warn", t: `표지가 앞뒤와 책등을 합친 것보다 ${r0(plan.spine - T)}mm 넓어요`, d: "안으로 접는 날개가 있는 표지라면 만들 수 있는지 먼저 물어봐 주세요. 미리보기에는 남는 폭이 책등처럼 보여요." });
+        if (plan.bx) out.push({ lv: "warn", t: "큰 종이 한가운데를 표지로 봤어요", d: `파일은 ${r0(z.w)}×${r0(z.h)}mm인데 재단선을 찾지 못했어요. 책등은 내지 두께 ${T.toFixed(1)}mm로 잡았으니 앞뒤 그림이 맞는지 봐 주세요.` });
+        else if (plan.spine > T + 60) out.push({ lv: "warn", t: `표지가 앞뒤와 책등을 합친 것보다 ${r0(plan.spine - T)}mm 넓어요`, d: "안으로 접는 날개가 있는 표지라면 만들 수 있는지 먼저 물어봐 주세요. 미리보기에는 남는 폭이 책등처럼 보여요." });
         else if (plan.spine < 0.6 && T > 1) out.push({ lv: "bad", t: "표지에 책등(세네카) 자리가 없어요", d: `뒤표지와 앞표지 사이에 약 ${T.toFixed(1)}mm를 넣어 주세요.` });
         else if (Math.abs(plan.spine - T) > Math.max(1.5, T * 0.25)) out.push({ lv: "warn", t: `표지 책등이 ${plan.spine.toFixed(1)}mm예요`, d: `내지 쪽수로 보면 약 ${T.toFixed(1)}mm예요(${o.inner} 기준). 차이가 크면 표지 그림이 앞이나 뒤로 밀려요.` });
         else out.push({ lv: "ok", t: `표지가 뒤 · 책등 ${plan.spine.toFixed(1)}mm · 앞으로 이어져 있어요` });
@@ -681,7 +688,7 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
       }
       if (plan.both) out.push({ lv: "ok", t: plan.mode === "wrap" ? "양면 표지 판 2장면이에요 (바깥 · 안쪽)" : "양면 표지 4쪽이에요", d: plan.mode === "wrap" ? "1쪽은 뒤표지·책등·앞표지, 2쪽은 앞표지 안쪽과 뒤표지 안쪽으로 봤어요. 표지를 열어 안쪽을 확인해 주세요." : "1쪽 앞표지 · 2쪽 앞표지 안쪽 · 3쪽 뒤표지 안쪽 · 4쪽 뒤표지 순서로 봤어요. 표지를 열어 안쪽을 확인해 주세요." });
       // 표지 가장자리는 이어진 한 장 전체로 봄
-      const ct: Trim = plan.mode === "wrap" ? { x: plan.bleed, y: plan.bleed, w: z.w - 2 * plan.bleed, h: z.h - 2 * plan.bleed, W: z.w, H: z.h, name: "표지", bleed: plan.cut, k: 1, marks: !!cover.src.mark?.marks } : cover.trim;
+      const ct: Trim = plan.mode === "wrap" ? wrapTrim(plan, z, !!cover.src.mark?.marks) : cover.trim;
       out.push(...common("cover", { ...cover, trim: ct }, "표지", false).filter((x) => !(plan.mode === "wrap" && /표지 크기/.test(x.t))));
     }
   }

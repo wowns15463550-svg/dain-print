@@ -14,7 +14,7 @@ import { panZoom } from "./book/wheel";
 import { flipSound, soundOn } from "./book/sound";
 import { Drop } from "./book/Drop";
 import Overview, { type Side, type Spread } from "./Overview";
-import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, coverFile, panelsOf, sheetTh, trimAt, baseSize, planCover, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
+import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, coverFile, panelsOf, sheetTh, trimAt, baseSize, planCover, wrapTrim, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
 import type { Face, Model, Sheet, View3D } from "./book/view3d";
 
 const PRODUCTS: { id: Product; name: string; sub: string; slug: string; sizes: string[] }[] = [
@@ -205,7 +205,7 @@ async function build(product: Product, o: Opts, top: boolean, main: Src, mt: Tri
   let spine: Face | undefined;
   let wrap = false;
   if (product === "perfect") {
-    const plan = planCover(cover, W, H, o.coverSide);
+    const plan = planCover(cover, W, H, o.coverSide, sheets.length * sheetTh(o.inner));
     const T = sheets.length * sheetTh(o.inner) + 0.5;
     const fo: FaceOpt = { W, H, top, tone, fin: "matte" }; // 무선 표지는 스노우지 250g 무광코팅 고정
     const inn = (right: boolean, src?: Src, page = 0, crop?: Box): Face => {
@@ -556,6 +556,7 @@ function PreviewView() {
     }
   };
 
+  const bookT = main ? (o.side === "both" ? Math.ceil(main.n / 2) : main.n) * sheetTh(o.inner) : 0; // 내지 두께
   const trim = useMemo<Trim | null>(() => {
     if (!main || !paper) return null;
     const z = baseSize(paper);
@@ -572,7 +573,7 @@ function PreviewView() {
   const mixed = !leaf && trims.some((t) => t !== trim);
   // 한 장으로 이어진 표지가 2쪽이면 바깥 · 안쪽이 짜진 양면 표지
   useEffect(() => {
-    if (cover && trim && cover.n === 2 && planCover(cover, trim.W, trim.H, "one").mode === "wrap") set({ coverSide: "both" });
+    if (cover && trim && cover.n === 2 && planCover(cover, trim.W, trim.H, "one", bookT).mode === "wrap") set({ coverSide: "both" });
   }, [cover, trim?.W, trim?.H]);
   // A4 · B5 가로형 무선·중철은 위로 넘기는 책만 가능
   const topOnly = !!trim && (product === "perfect" || product === "saddle") && trim.W > trim.H && trim.W > 213;
@@ -581,11 +582,11 @@ function PreviewView() {
   useEffect(() => {
     if (product === "saddle" && main && main.n > SADDLE_CHANGE_MAX && !SADDLE_THICK_OK.includes(o.inner)) set({ inner: "모조지 100g", coat: false });
   }, [product, main, o.inner]);
-  const plan = useMemo(() => planCover(cover, trim?.W || 210, trim?.H || 297, o.coverSide), [cover, trim, o.coverSide]);
+  const plan = useMemo(() => planCover(cover, trim?.W || 210, trim?.H || 297, o.coverSide, bookT), [cover, trim, o.coverSide, bookT]);
   const coverTrim = useMemo<Trim | null>(() => {
     if (!cover) return null;
     const z = cover.size(0);
-    if (plan.mode === "wrap") return { x: plan.bleed, y: plan.bleed, w: z.w - 2 * plan.bleed, h: z.h - 2 * plan.bleed, W: z.w, H: z.h, name: "표지", bleed: plan.cut, k: 1, marks: !!cover.mark?.marks };
+    if (plan.mode === "wrap") return wrapTrim(plan, z, !!cover.mark?.marks);
     return trimOf(z.w, z.h, trim?.name || "auto", cover.kind === "img", ["A4", "A5", "B5", "B6"], cover.mark, o.fit);
   }, [cover, plan, trim, o.fit]);
 
