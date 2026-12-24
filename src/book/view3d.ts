@@ -1146,7 +1146,7 @@ export class View3D {
    * 영상 한 편을 한 장면씩 그림. 화면 시간이 아니라 영상 시간으로 움직여서 느린 기기에서도 끊기지 않음.
    * 책: 세워서 한 바퀴 → 눕혀서 표지를 열고 끝까지 넘김 / 리플렛: 펼치고 뒤집고 다시 접음 / 낱장: 앞 · 뒤
    */
-  async film(w: number, h: number, fps: number, room: { x: number; y: number; k: number; up: number }, sink: (cv: HTMLCanvasElement, t: number, total: number, spot: Spot | null, board: number) => Promise<boolean>): Promise<{ turns: { t: number; stiff: boolean }[]; ok: boolean } | null> {
+  async film(w: number, h: number, fps: number, room: { x: number; y: number; k: number; up: number }, sink: (cv: HTMLCanvasElement, t: number, total: number, spot: Spot | null, board: number, memo: number) => Promise<boolean>): Promise<{ turns: { t: number; stiff: boolean }[]; ok: boolean } | null> {
     const m = this.m;
     if (!m || this.filming) return null;
     const gen = this.gen;
@@ -1165,6 +1165,7 @@ export class View3D {
     this.cam.setViewOffset(w, h, -room.x * w, -room.y * h, w, h);
     this.cam.updateProjectionMatrix();
     let gone = 1e9; // 사양이 사라지기 시작하는 때 (책장을 넘기기 시작할 때)
+    let quick = 1e9; // 참고용 안내가 사라지기 시작하는 때 (빨리 넘기기 시작할 때)
     const boardOn = room.up !== 1 || room.x !== 0;
     const holds: { at: number; a: number; b: number }[] = [];
 
@@ -1212,6 +1213,7 @@ export class View3D {
       for (const [to, ms, rest] of go) {
         if (to <= was) continue;
         was = to;
+        if (quick > 1e8 && to > s0 + 1) quick = T;
         const s = m.sheets[to - 1];
         turns.push({ t: T, stiff: !!s.cover || !!s.film });
         acts.push({
@@ -1249,6 +1251,7 @@ export class View3D {
       if (back && !flat) run(1.1, 0.5, (k) => (this.flipK = 1 - k));
       if (!flat) run(m.panels.length > 2 ? 1.9 : 1.3, 0.8, (k) => (this.foldK = k), true);
       if (flat && back) run(1.1, 0.9, (k) => (this.flipK = 1 - k));
+      quick = turns[1]?.t ?? gone + 2.6; // 낱장 · 리플렛은 두 번째 움직임부터
       if (flat && !back) T += 4;
       const far = flat ? 1.3 : 1.05;
       eye(0, lie.to, lie.at, -0.42, far);
@@ -1293,7 +1296,7 @@ export class View3D {
         this.ctl.target.copy(q);
         this.cam.lookAt(q);
         this.draw(m);
-        if (!(await sink(this.r.domElement, t, total, this.spotAt(holds, t), 1 - cl((t - gone) / 0.6))) || this.dead) {
+        if (!(await sink(this.r.domElement, t, total, this.spotAt(holds, t), 1 - cl((t - gone) / 0.6), 1 - cl((t - quick) / 0.4))) || this.dead) {
           ok = false;
           break;
         }

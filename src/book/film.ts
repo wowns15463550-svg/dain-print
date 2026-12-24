@@ -118,7 +118,7 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
   let i = 0;
   let sec = 0;
   try {
-    const res = await view.film(w, h, FPS, room, async (gl, t, total, spot, on) => {
+    const res = await view.film(w, h, FPS, room, async (gl, t, total, spot, on, memo) => {
       sec = total;
       if (stop() || bad) return false;
       const bg = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
@@ -150,8 +150,8 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
         if (nm[1]) pill(nm[1], spot.r[0] * w, spot.r[1] * h + d);
         g.globalAlpha = 1;
       }
-      // 참고용 안내: 사양이 사라진 뒤부터 맨 아래에 작게
-      const nt = board ? 1 - on : 1;
+      // 참고용 안내: 사양이 사라진 뒤 첫 장을 보는 동안만, 빨리 넘기기 시작하면 사라짐
+      const nt = Math.min(board ? 1 - on : 1, memo);
       if (nt > 0) {
         g.globalAlpha = nt * 0.92;
         if (shape === "wide") note(w - m * 0.36, m * 0.07, "#fff", true); // 가로는 책 아래에 자리가 없어 오른쪽 위
@@ -172,7 +172,6 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
         g.textAlign = "center";
         g.font = font(m * 0.036);
         g.fillText("dainprint.co.kr", w / 2, h / 2 + m * 0.075);
-        note(w / 2, h - m * (shape === "tall" ? 0.42 : 0.1), "#5B6577", false);
         g.globalAlpha = 1;
       }
       const f = new VideoFrame(cv, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
