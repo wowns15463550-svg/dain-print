@@ -15,7 +15,7 @@ export const TOTAL: Record<string, [number, number, number, number]> = {
   spring: [25000, 30000, 35000, 40000],
 };
 export const EXTRA_SPRING_FULL = 3000; // 스프링 모조 100g(풀페이지)로 바꿀 때 권당
-export const EXTRA_STAR = 3000; // 무선 별사이즈 (한 번만)
+export const EXTRA_STAR = 3000; // 무선 · 중철 별사이즈 (한 번만)
 export const EXTRA_PAPER_MID = 3000; // 무선 내지: 스노우 100g · 120g (한 번만)
 export const EXTRA_PAPER = 5000; // 무선 내지: 그 밖의 종이 (한 번만)
 export const EXTRA_RDV160 = 8000; // 무선 내지: 랑데뷰 160g (한 번만)
@@ -67,7 +67,7 @@ export function miniCheck(v: MiniIn): { errs: string[]; star: boolean } {
     else {
       const s = Math.min(w, h),
         l = Math.max(w, h);
-      if (s >= 210 || l >= 297) errs.push("별사이즈는 A4(210×297)보다 작은 크기만 가능해요. A4 이상은 어려워요.");
+      if (s > 210 || l > 297) errs.push(v.kind === "saddle" ? "별사이즈 중철은 펼쳤을 때 A3(420×297mm) 이하만 가능해요. 한 쪽은 210×297mm까지예요." : "별사이즈는 A4(210×297mm) 이하만 가능해요.");
       if (s < 50) errs.push("너무 작은 크기는 어려워요. 카톡으로 문의해 주세요.");
     }
   }
@@ -86,11 +86,11 @@ export function miniPrice(v: MiniIn): { rows: [string, number][]; total: number;
   else if (v.kind !== "saddle" && v.pages >= overFrom(sd)) rows.push([`${overFrom(sd)}쪽 이상 ${won(OVER100[i])} × ${v.qty}권`, OVER100[i] * v.qty]);
   if (v.kind === "perfect") {
     if (v.cover === "양면") rows.push(["표지 양면 (권수 상관없이 한 번)", EXTRA_COVER2]);
-    if (v.size === "별사이즈") rows.push(["별사이즈 (권수 상관없이 한 번)", EXTRA_STAR]);
     if (PERFECT_MID.includes(v.paper)) rows.push(["내지 종이 (권수 상관없이 한 번)", EXTRA_PAPER_MID]);
     else if (v.paper === PERFECT_RDV160) rows.push(["내지 종이 랑데뷰 160g (권수 상관없이 한 번)", EXTRA_RDV160]);
     else if (PERFECT_OTHER.includes(v.paper)) rows.push(["내지 종이 (권수 상관없이 한 번)", EXTRA_PAPER]);
   }
+  if (v.kind !== "spring" && v.size === "별사이즈") rows.push(["별사이즈 (권수 상관없이 한 번)", EXTRA_STAR]);
   if (v.kind === "saddle" && v.pages > SADDLE_SPLIT) rows.push([`${SADDLE_SPLIT}쪽 초과 (한 번만)`, EXTRA_SADDLE_LONG]);
   if (v.parcel) rows.push(["택배비", PARCEL_FEE]);
   return { rows, total: rows.reduce((a, r) => a + r[1], 0), unit };

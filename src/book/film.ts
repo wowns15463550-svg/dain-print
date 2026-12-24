@@ -10,6 +10,8 @@ export type Look = "card" | "navy" | "plain" | "ticket";
 export type FilmText = { look?: Look; rows: [string, string][]; sides?: (n: number) => [string, string] };
 export const canFilm = () => typeof window !== "undefined" && "VideoEncoder" in window && "VideoFrame" in window;
 
+/** 영상 아래에 작게 들어가는 안내 */
+export const NOTE = ["쪽 순서와 왼쪽 · 오른쪽을 확인하는 참고용 영상이에요.", "실제 인쇄물과 색 · 질감은 다를 수 있어요."];
 const FPS = (typeof window !== "undefined" && (window as any).__filmFps) || 30; // 시험할 때만 낮춤
 const SR = 48000;
 const SIZE: Record<Shape, [number, number]> = { tall: [1080, 1920], square: [1080, 1080], wide: [1920, 1080] };
@@ -76,7 +78,7 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
   const font = (px: number, b = 700) => `${b} ${Math.round(px)}px Pretendard, "Noto Sans KR", sans-serif`;
   const lw = m * 0.2;
   const lh = logo ? (lw * logo.height) / logo.width : 0;
-  await (document as any).fonts?.load?.("700 30px Pretendard", (text?.rows.flat().join("") || "") + "왼쪽오른쪽위아래내지표지안쪽백지뒷면빈쪽·()0123456789dainprint.co.kr제작 사양").catch?.(() => {});
+  await (document as any).fonts?.load?.("700 30px Pretendard", (text?.rows.flat().join("") || "") + "왼쪽오른쪽위아래내지표지안쪽백지뒷면빈쪽·()0123456789dainprint.co.kr제작 사양" + NOTE.join("")).catch?.(() => {});
   const rows = text?.rows || [];
   const top = shape === "tall" ? h * 0.075 : m * 0.045; // 로고 자리
   const p0 = m * 0.018;
@@ -103,6 +105,15 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
     g.textBaseline = "middle";
     g.fillText(t, X + W / 2, y + m * 0.002);
     g.textBaseline = "alphabetic";
+  };
+  const note = (x: number, y: number, ink: string, soft: boolean) => {
+    g.font = font(m * 0.0245, 600);
+    g.textAlign = "center";
+    g.fillStyle = ink;
+    if (soft) (g.shadowColor = "rgba(10,16,30,.75)"), (g.shadowBlur = m * 0.012);
+    NOTE.forEach((t, k) => g.fillText(t, x, y + k * m * 0.036));
+    g.shadowBlur = 0;
+    g.shadowColor = "transparent";
   };
   let i = 0;
   let sec = 0;
@@ -139,6 +150,14 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
         if (nm[1]) pill(nm[1], spot.r[0] * w, spot.r[1] * h + d);
         g.globalAlpha = 1;
       }
+      // 참고용 안내: 사양이 사라진 뒤부터 맨 아래에 작게
+      const nt = board ? 1 - on : 1;
+      if (nt > 0) {
+        g.globalAlpha = nt * 0.92;
+        if (shape === "wide") note(w - m * 0.36, m * 0.07, "#fff", true); // 가로는 책 아래에 자리가 없어 오른쪽 위
+        else note(w / 2, shape === "tall" ? h * 0.8 : h - m * 0.075, "#fff", true);
+        g.globalAlpha = 1;
+      }
       const e = Math.min(1, Math.max(0, (t - (total - 1.8)) / 0.5));
       if (e > 0) {
         g.globalAlpha = e;
@@ -153,6 +172,7 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
         g.textAlign = "center";
         g.font = font(m * 0.036);
         g.fillText("dainprint.co.kr", w / 2, h / 2 + m * 0.075);
+        note(w / 2, h - m * (shape === "tall" ? 0.42 : 0.1), "#5B6577", false);
         g.globalAlpha = 1;
       }
       const f = new VideoFrame(cv, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });

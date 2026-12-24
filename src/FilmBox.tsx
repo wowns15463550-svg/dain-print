@@ -14,7 +14,7 @@ const lastLook = (): Look => {
   return "plain";
 };
 
-export function FilmBox({ view, text, onClose, onRun }: { view: () => View3D | null; text: FilmText; onClose: () => void; onRun: (on: boolean) => void }) {
+export function FilmBox({ view, text, name, onClose, onRun }: { view: () => View3D | null; text: FilmText; /** 저장할 파일 이름 (확장자 빼고) */ name: string; onClose: () => void; onRun: (on: boolean) => void }) {
   const [shape, setShape] = useState<Shape>("tall");
   const [sound, setSound] = useState(true);
   const [spec, setSpec] = useState(true);
@@ -71,7 +71,7 @@ export function FilmBox({ view, text, onClose, onRun }: { view: () => View3D | n
     setK(null);
     onRun(false);
   };
-  const file = () => new File([out!.blob], "다인인쇄소 미리보기.mp4", { type: "video/mp4" });
+  const file = () => new File([out!.blob], `${name}.mp4`, { type: "video/mp4" });
   const canShare = !!out && typeof navigator.canShare === "function" && matchMedia("(pointer: coarse)").matches && navigator.canShare({ files: [file()] });
   if (k !== null)
     return (
@@ -93,7 +93,7 @@ export function FilmBox({ view, text, onClose, onRun }: { view: () => View3D | n
             {!out.wide ? " · 일부 앱에서 안 열릴 수 있어요. 크롬에서 만들면 어디서나 열려요" : ""}
           </small>
           <div className="go">
-            <a className="hot" href={out.url} download="다인인쇄소 미리보기.mp4">저장하기</a>
+            <a className="hot" href={out.url} download={`${name}.mp4`}>저장하기</a>
             {canShare && <button type="button" onClick={() => navigator.share({ files: [file()] }).catch(() => {})}>공유하기</button>}
             <button type="button" onClick={drop}>다시 만들기</button>
           </div>
@@ -127,7 +127,7 @@ export function FilmBox({ view, text, onClose, onRun }: { view: () => View3D | n
           </label>
           {err && <p role="alert">{err}</p>}
           <button type="button" className="hot" onClick={make}>영상 만들기</button>
-          <small>영상도 이 기기 안에서만 만들어져요.</small>
+          <small>쪽 순서와 왼쪽 · 오른쪽을 확인하는 참고용이에요. 실제 인쇄물과 색 · 질감은 다를 수 있어요. 영상도 이 기기 안에서만 만들어져요.</small>
         </>
       )}
     </div>

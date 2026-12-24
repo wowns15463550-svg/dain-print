@@ -1,6 +1,6 @@
 // 파일 검사 · 책 미리보기: 3D 책 (넘기기) · 리플렛 (접기) · 낱장
 import * as THREE from "three";
-import { makeRoom } from "./room";
+import { makeRoom, type RoomKind } from "./room";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { passing, wheelK } from "./wheel";
 
@@ -65,6 +65,13 @@ export class View3D {
   private desk: any = null;
   private edge: any = null;
   private room: ReturnType<typeof makeRoom> | null = null;
+  private roomKind: RoomKind = "home";
+  /** 첫 펼침 안내: 왼쪽 · 오른쪽 이름표를 책 아래 끝에 붙여 둠 */
+  private tags: HTMLElement[] = [];
+  track(els: HTMLElement[]) {
+    this.tags = els;
+    this.dirty = true;
+  }
   private deskUrl = "";
 
   constructor(private el: HTMLElement) {
@@ -178,8 +185,9 @@ export class View3D {
       o.geometry.dispose();
     }
     this.desk = this.edge = null;
-    // 방은 책상을 바꿔도 그대로 두고, '기본' 배경에서만 치움
-    if (!url && this.room) {
+    // 나무 책상 · 린넨은 집 같은 방, 작업대는 인쇄소. '기본' 배경에서는 방을 치움
+    const want: RoomKind | "" = !url ? "" : /mat/.test(url) ? "shop" : "home";
+    if (this.room && this.roomKind !== want) {
       this.scene.remove(this.room.group);
       this.room.dispose();
       this.room = null;
@@ -246,10 +254,11 @@ export class View3D {
       this.scene.add(this.desk, this.edge);
     });
     if (!this.room) {
-      const room = makeRoom(() => (this.dirty = true), () => this.dead);
+      const room = makeRoom(() => (this.dirty = true), () => this.dead, want as RoomKind);
+      this.roomKind = want as RoomKind;
       this.room = room;
       this.scene.add(room.group);
-      this.scene.background = new THREE.Color("#E6E1DA");
+      this.scene.background = new THREE.Color(want === "shop" ? "#DDE0E2" : "#E6E1DA");
       this.scene.onBeforeRender = (_r: any, _s: any, cam: any) => room.face(cam);
     }
   }
@@ -1114,6 +1123,7 @@ export class View3D {
     if (!this.dirty) return;
     this.dirty = false;
     this.draw(m);
+    this.stick();
   }
   private draw(m: Model) {
     if (m.kind === "book") this.layout(m);
@@ -1307,16 +1317,33 @@ export class View3D {
     }
     return { turns, ok };
   }
-  private spotAt(holds: { at: number; a: number; b: number }[], t: number): Spot | null {
-    const x = holds.find((y) => t >= y.a && t <= y.b);
-    const m = this.m;
-    if (!x || m?.kind !== "book") return null;
+  private stick() {
+    if (!this.tags.length || this.m?.kind !== "book") return;
+    const [l, r] = this.edges();
+    [l, r].forEach(([x, y], i) => {
+      const t = this.tags[i];
+      if (!t) return;
+      const W = this.el.clientWidth;
+      const half = t.offsetWidth / 2 + 6;
+      t.style.left = `${Math.min(W - half, Math.max(half, x * W))}px`;
+      t.style.top = `${Math.min(this.el.clientHeight - (W < 640 ? 190 : 108), Math.max(120, y * this.el.clientHeight - 14))}px`;
+    });
+  }
+  /** 펼친 왼쪽 · 오른쪽 쪽의 아래 끝 (화면 비율 0~1). 상철은 위 · 아래 */
+  private edges(): [[number, number], [number, number]] {
+    const m = this.m as BookModel;
     const { w, h } = this.span();
     this.cam.updateMatrixWorld();
     const at = (X: number, Z: number): [number, number] => {
       const v = new THREE.Vector3(X, 0.03, Z).project(this.cam);
       return [(v.x + 1) / 2, (1 - v.y) / 2];
     };
-    return { at: x.at, a: Math.min(1, (t - x.a) / 0.25, (x.b - t) / 0.2), l: m.top ? at(0, -h / 2) : at(-w / 4, h / 2), r: m.top ? at(0, h / 2) : at(w / 4, h / 2) };
+    return m.top ? [at(0, -h / 2), at(0, h / 2)] : [at(-w / 4, h / 2), at(w / 4, h / 2)];
+  }
+  private spotAt(holds: { at: number; a: number; b: number }[], t: number): Spot | null {
+    const x = holds.find((y) => t >= y.a && t <= y.b);
+    if (!x || this.m?.kind !== "book") return null;
+    const [l, r] = this.edges();
+    return { at: x.at, a: Math.min(1, (t - x.a) / 0.25, (x.b - t) / 0.2), l, r };
   }
 }

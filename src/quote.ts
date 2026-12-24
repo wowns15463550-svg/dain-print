@@ -23,10 +23,10 @@ export function quoteOf(q: QuoteIn): Quote {
     if (kind === "saddle" && paper !== BASE_PAPER && !SADDLE_ALL.includes(paper)) return no(`${q.inner}는 금액 상담이 필요해요.`, true);
     if (kind === "saddle" && q.coat) return no("표지 코팅은 금액 상담이 필요해요. 코팅을 빼면 바로 나와요.", true);
     const known = SIZES.includes(q.size);
-    if (!known && kind !== "perfect") return no(kind === "spring" ? "스프링은 A4만 만들어요. 완성 크기를 A4로 맞춰 주세요." : "별사이즈 중철은 금액 상담이 필요해요.", true);
+    if (!known && kind === "spring") return no("스프링은 A4만 만들어요. 완성 크기를 A4로 맞춰 주세요.", true);
     const v: MiniIn = { kind, cover: q.coverSide === "both" ? "양면" : "단면", size: known ? q.size : "별사이즈", starW: Math.round(q.W), starH: Math.round(q.H), pages: kind === "saddle" ? Math.max(8, Math.ceil(q.pages / 4) * 4) : q.pages, qty: q.qty, paper, full: q.full, side: q.side === "one" ? "단면" : "양면" };
     const { errs } = miniCheck(v);
-    if (errs.length) return no(!errs[0].startsWith("별사이즈") ? errs[0].replace(" 이 코너에서", "") : "A4보다 큰 책은 만들기 어려워요. 완성 크기를 A4로 맞추면 금액이 나와요.", true);
+    if (errs.length) return no(kind === "saddle" || !errs[0].startsWith("별사이즈") ? errs[0].replace(" 이 코너에서", "") : "A4보다 큰 책은 만들기 어려워요. 완성 크기를 A4로 맞추면 금액이 나와요.", true);
     const p = miniPrice(v);
     p.rows[0][0] = `${KINDS.find((k) => k.id === kind)!.name} ${q.qty}권`;
     return { total: p.total, rows: p.rows, why: "", mini: true };

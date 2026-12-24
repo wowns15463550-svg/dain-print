@@ -4,7 +4,7 @@ import { Arrow } from "./App";
 import { Shell } from "./ServicePage";
 import { Drop } from "./book/Drop";
 import { FileError, openFiles } from "./book/source";
-import { PAPER_OF, SIZES, baseSize, coverFile, spineOf, trimOf } from "./book/checks";
+import { PAPER_OF, SIZES, baseSize, coverFile, spineOf, paperName, guessTh, trimOf } from "./book/checks";
 
 const SZ = ["A4", "A5", "B5", "B6"];
 const KINDS: [string, string][] = [["모조지", "글 위주 책"], ["미색모조지", "눈이 편한 책"], ["스노우지", "사진 많은 책"], ["랑데뷰", "작품집"]];
@@ -68,7 +68,7 @@ function SpineView() {
   const sizeName = file ? file.size || `${W}×${H}mm` : size;
   const FH = h + 6;
   const copy = async () => {
-    const t = `책등 ${r1(T)}mm (${paper}, ${n}쪽 ${one ? "단면" : "양면"})\n표지 파일 크기 ${mm(FX)}×${mm(FY)}mm (사방 재단 여백 3mm 포함, ${sizeName}${W > H ? " 가로형" : ""})`;
+    const t = `책등 ${r1(T)}mm (${paperName(paper)}, ${n}쪽 ${one ? "단면" : "양면"})\n표지 파일 크기 ${mm(FX)}×${mm(FY)}mm (사방 재단 여백 3mm 포함, ${sizeName}${W > H ? " 가로형" : ""})`;
     try {
       await navigator.clipboard.writeText(t);
       setCopied(true);
@@ -169,7 +169,7 @@ function SpineView() {
               <div>
                 <span>책등 두께</span>
                 <strong>{r1(T)}<i>mm</i></strong>
-                <small>내지 {n}쪽 {one ? "단면" : "양면"} · 종이 {sheets}장</small>
+                <small>내지 {n}쪽 {one ? "단면" : "양면"} · 종이 {sheets}장{guessTh(paper) ? " · 어림값" : ""}</small>
               </div>
               <div>
                 <span>표지 파일 크기</span>

@@ -389,7 +389,7 @@ export type Issue = { lv: "bad" | "warn" | "info" | "ok"; t: string; d?: string;
 export type Folds = { front: number[]; back: number[]; names: [string[], string[]] };
 export type Opts = { size: string; side: "both" | "one"; coverSide: "one" | "both"; paper: "copy" | "mojo"; fold: string; joined: boolean; fit: Fit; inner: string; coat: boolean; split: "auto" | "none" | Order };
 
-/** 내지 종이별 한 쪽 두께(mm) — brprint.co.kr 책등 계산기 값 (모조 백색 100g 0.059는 사장님 기준 100쪽 5.9mm와 같음) */
+/** 내지 종이별 한 쪽 두께(mm) — brprint.co.kr 책등 계산기 값 (모조 백색 100g 0.059는 사장님 기준 100쪽 5.9mm와 같음). 랑데뷰는 울트라 화이트 (사장님이 쓰는 종이) */
 export const PAPERS: Record<string, { p: number; tint?: string }> = {
   "모조지 80g": { p: 0.046108 },
   "모조지 100g": { p: 0.059 },
@@ -399,11 +399,11 @@ export const PAPERS: Record<string, { p: number; tint?: string }> = {
   "스노우지 100g": { p: 0.043902 },
   "스노우지 120g": { p: 0.058133 },
   "스노우지 150g": { p: 0.072292 },
-  "랑데뷰 105g": { p: 0.064 },
-  "랑데뷰 130g": { p: 0.08484375 },
-  "랑데뷰 160g": { p: 0.110882 },
-  "랑데뷰 190g": { p: 0.130556 },
-  "랑데뷰 240g": { p: 0.165 }, // 표에 없어 어림
+  "랑데뷰 105g": { p: 0.0674107142857143 },
+  "랑데뷰 130g": { p: 0.0803424657534247 },
+  "랑데뷰 160g": { p: 0.09888 }, // 표에 없어 130g에서 어림 (160 ÷ 130)
+  "랑데뷰 190g": { p: 0.11742 }, // 어림
+  "랑데뷰 240g": { p: 0.14832 }, // 어림
   "스노우지 200g": { p: 0.1 },
   "스노우지 250g": { p: 0.125 }, // 표에 없어 어림
 };
@@ -422,6 +422,11 @@ export const sheetTh = (paper: string) => (PAPERS[paper]?.p ?? 0.059) * 2;
 
 /** 책등(세네카) mm, 소수점 한 자리. 딱 반(8.85)일 때도 brprint 계산기와 같은 숫자가 나오게 쪽수 × 두께로 계산 */
 export const spineOf = (sheets: number, paper: string) => Number((sheets * 2 * (PAPERS[paper]?.p ?? 0.059)).toFixed(1));
+
+/** 손님에게 보이는 종이 이름 */
+export const paperName = (p: string) => p.replace(/^랑데뷰 /, "랑데뷰 울트라 화이트 ");
+/** 계산기 표에 없어 어림한 두께인지 (무선 내지) */
+export const guessTh = (p: string) => p === "랑데뷰 160g";
 
 /** 이어진 무선 표지 파일 크기 (뒤 + 책등 + 앞 + 사방 3mm). 상철은 위아래로 이어짐 */
 export const coverFile = (W: number, H: number, T: number, top: boolean): [number, number] => {
@@ -670,7 +675,7 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
     const inN = !cover && o.joined && n >= 3 ? n - 2 : n; // 표지가 같이 든 파일은 앞뒤 표지를 뺌
     const sh = o.side === "both" ? Math.ceil(inN / 2) : inN;
     const T = sh * sheetTh(o.inner);
-    out.push({ lv: "info", t: `내지 ${inN}쪽 · 종이 ${sh}장 · 책등 약 ${T.toFixed(1)}mm`, d: `${o.inner} 기준이에요. 종이를 바꾸면 두께도 달라져요.` });
+    out.push({ lv: "info", t: `내지 ${inN}쪽 · 종이 ${sh}장 · 책등 약 ${T.toFixed(1)}mm`, d: `${paperName(o.inner)} 기준이에요. 종이를 바꾸면 두께도 달라져요.${guessTh(o.inner) ? " 이 종이는 어림값이라 표지는 확인하고 만들어 드려요." : ""}` });
     if (o.side === "both" && inN % 2) out.push({ lv: "info", t: "쪽수가 홀수예요", d: "마지막 장 뒷면은 빈 종이로 나와요." });
     if (plan.mode === "none") out.push({ lv: o.joined && n >= 3 ? "ok" : "warn", t: o.joined && n >= 3 ? `내지 파일로 표지를 만들었어요 (1쪽 앞표지 · ${n}쪽 뒤표지)` : o.joined ? "쪽수가 적어서 표지를 만들 수 없어요" : "표지 파일이 아직 없어요", d: o.joined && n >= 3 ? "책등은 앞표지와 비슷한 색으로 덮어 드려요. 내지는 2쪽부터 시작해요." : o.joined ? "앞표지 · 내지 · 뒤표지, 3쪽 이상인 파일이어야 해요." : "표지를 넣으면 앞뒤와 책등까지 감싸서 보여 드려요." });
     if (cover) {

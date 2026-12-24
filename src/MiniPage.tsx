@@ -137,7 +137,7 @@ export default function MiniView() {
     if (k === "spring") setSize("A4");
     if (k !== "saddle") setPages((p) => Math.min(Math.max(p, 1), maxOf(k)));
     if (k === "saddle") setPages((p) => Math.min(SADDLE_MAX, Math.max(8, Math.round(p / 4) * 4)));
-    if (k !== "perfect" && size === "별사이즈") setSize("A5");
+    if (k === "spring" && size === "별사이즈") setSize("A5");
   };
   useEffect(() => {
     const on = perfectPaused();
@@ -162,7 +162,7 @@ export default function MiniView() {
     const notes = [...r.notes];
     if (r.qty) setQty(Math.min(4, Math.max(1, r.qty)));
     if (k !== "spring" && SIZES.includes(r.size)) setSize(r.size);
-    else if (k === "perfect") {
+    else if (k !== "spring") {
       setSize("별사이즈");
       setStarW(r.w);
       setStarH(r.h);
@@ -327,7 +327,7 @@ export default function MiniView() {
                   label="크기"
                   value={size}
                   onPick={setSize}
-                  items={[...(kind === "spring" ? ["A4"] : SIZES), ...(kind === "perfect" ? ["별사이즈"] : [])].map((o) => ({ key: o, label: o, sub: o === "별사이즈" ? "직접 입력" : SIZE_MM[o], art: artOf("size", o, SIZES) }))}
+                  items={[...(kind === "spring" ? ["A4"] : SIZES), ...(kind !== "spring" ? ["별사이즈"] : [])].map((o) => ({ key: o, label: o, sub: o === "별사이즈" ? "직접 입력" : SIZE_MM[o], art: artOf("size", o, SIZES) }))}
                 />
                 {size === "별사이즈" && (
                   <div className="mi-star">
@@ -337,7 +337,8 @@ export default function MiniView() {
                     <span>mm</span>
                   </div>
                 )}
-                {kind === "perfect" && <small className="od-hint">별사이즈는 A4보다 작은 크기만 가능하고, 좌철(가로형)은 안 돼요.</small>}
+                {kind === "perfect" && <small className="od-hint">별사이즈는 A4 이하만 가능하고, 좌철(가로형)은 안 돼요.</small>}
+                {kind === "saddle" && <small className="od-hint">별사이즈는 펼쳤을 때 A3(420×297mm) 이하만 가능해요.</small>}
               </div>
               <div className="od-field">
                 <label className="od-lab" htmlFor="mi-pages">

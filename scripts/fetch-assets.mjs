@@ -144,16 +144,6 @@ const ASSETS = [
   ["step-c5.webp", "hf_20261113_204745_69867d30-0045-4641-a9b8-4b933b9c9b16", { max: 720 }],
   // 파일 검사 책상 테마 (2026-12-23)
   // 파일 검사 책상 바닥: 위에서 똑바로 찍은 사진 (360°로 돌려도 안 늘어남)
-  ["tmp-sh-door.webp", "hf_20261224_133231_1dbe7610-a76c-4adf-b0b2-7c74f98e4c69", { max: 3840 }],
-  ["tmp-sh-wall.webp", "hf_20261224_133224_7bc46597-41c9-4b4d-a787-e757b1b5a0e9", { max: 3840 }],
-  ["tmp-sh-press.webp", "hf_20261224_133229_a4ed0002-a7f9-4ba8-9e6c-966ea2ad47d4", { max: 2048 }],
-  ["tmp-sh-offset.webp", "hf_20261224_133228_96a69e65-54bd-4a67-98fb-333b23371403", { max: 1600 }],
-  ["tmp-sh-cutter.webp", "hf_20261224_133223_9b98df93-4eaf-4e9d-a497-3a9eed4a70ff", { max: 1600 }],
-  ["tmp-sh-binder.webp", "hf_20261224_133223_87cd09ae-c72d-4486-8915-6bdbc09c340c", { max: 1600 }],
-  ["tmp-sh-rack.webp", "hf_20261224_133229_c1210da5-2a79-444f-b03b-0991c5eeed0e", { max: 1600 }],
-  ["tmp-sh-table.webp", "hf_20261224_133230_07791b84-10f1-4f18-a1cc-f2b58d92dfbf", { max: 1600 }],
-  ["tmp-sh-pallet.webp", "hf_20261224_133233_599320cf-380b-44cf-983e-e9d5666bf9d7", { max: 1400 }],
-  ["tmp-sh-floor.webp", "hf_20261224_133233_4ff14f0f-d53e-47c2-b889-26ab131af353", { max: 1024 }],
   ["pv-top-wood.webp", "hf_20261223_105531_3dd56d29-f58d-4438-85ed-74fbc9e64645.ebbb24e18730792b76c9ea0f602b75db744d1b5a71d4db4cf864a96583c85796", { max: 2048 }],
   ["pv-top-linen.webp", "hf_20261223_105532_d65dc8a6-6501-49f2-a1de-91d089240970.3dec0e5304f6549861ec604d70b163bd2b9cfa1fde59ffce19e3a9539539b4f6", { max: 2048 }],
   // 파일 검사 책상 둘레의 방 (초점 나간 실내, 힉스필드)

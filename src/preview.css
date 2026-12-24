@@ -334,3 +334,20 @@ html[data-pvbig] :is(.hdr,.qm,.fab,.mob-bar,.dc-launch,.dc-panel){display:none!i
 .pv-in[aria-checked=true] i{background:var(--accent);border-color:var(--accent)}
 .pv-drop .pv-in b{font-size:15px;white-space:nowrap}
 .pv-in small{font-size:13px;color:var(--ink-2);word-break:keep-all;line-height:1.35}
+
+/* 화면 왼쪽 위 사양 글자 · 첫 펼침 안내 (2026-12-24) */
+.dn .pv-spec{position:absolute;left:0;top:0;z-index:1;margin:0;padding:58px 90px 40px 20px;display:grid;gap:0;pointer-events:none;color:#fff;background:radial-gradient(ellipse at 0 0,rgba(10,16,30,.62),rgba(10,16,30,.46) 48%,rgba(10,16,30,0) 72%)}
+.pv-spec div{display:flex;gap:10px;font-size:13px;line-height:1.45;opacity:.9;text-shadow:0 1px 3px rgba(10,16,30,.55)}
+.dn .pv-spec dt{flex:none;width:28px;margin:0;color:#FFE58A;font-weight:600}
+.dn .pv-spec dd{margin:0;font-weight:600}
+.dn .pv-spec.ink{background:none;color:var(--ink-2)}.pv-spec.ink div{text-shadow:none}.dn .pv-spec.ink dt{color:var(--ink-3)}
+.dn .pv-stage .pv-hint{top:auto;bottom:66px;left:50%;transform:translateX(-50%);max-width:none}
+.pv-look1{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;animation:pvl .35s .5s both}
+.pv-look1 p{position:absolute;left:60%;top:66px;margin:0!important;transform:translateX(-50%);padding:9px 16px;border-radius:10px;background:rgba(13,21,38,.86);color:#fff;font-size:15px;white-space:nowrap}
+.pv-look1 p b{color:#FFE14A}
+.pv-look1 span{position:absolute;transform:translate(-50%,8px)}
+.pv-look1 em{display:block;padding:7px 13px;border-radius:20px;background:#FFE14A;color:#0D1526;font-style:normal;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 3px 10px rgba(13,21,38,.28);animation:pvj .9s cubic-bezier(.3,0,.5,1) 7 both}
+@keyframes pvl{from{opacity:0}}
+@keyframes pvj{0%,60%,100%{transform:none}22%{transform:translateY(-20px)}42%{transform:translateY(0) scale(1.06,.92)}50%{transform:translateY(-6px)}}
+@media (prefers-reduced-motion:reduce){.pv-look1 em{animation:none}}
+@media (max-width:640px){.dn .pv-spec{padding:56px 40px 24px 14px;gap:0}.pv-spec div{font-size:11px;gap:7px}.dn .pv-spec dt{width:24px}.pv-look1 p{font-size:13px;padding:8px 12px;top:auto;left:50%;bottom:104px}.dn .pv-stage .pv-tag{top:152px;left:auto;right:14px;bottom:auto}.pv-look1 em{font-size:12px;padding:6px 10px}}

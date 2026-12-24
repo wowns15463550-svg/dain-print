@@ -7,16 +7,22 @@ const H = 24.74; // 벽 높이
 const FY = -7.4; // 바닥 (책상 높이 74cm)
 /** 가구 사진 한 장에서의 자리 [왼쪽, 위, 폭, 높이(0~1)] + [벽 가운데에서 옆으로, 폭, 높이(10cm)] */
 type Spr = [number, number, number, number, number, number, number];
-const A: Record<string, Spr> = {"books": [0.00234, 0.95907, 0.28672, 0.03915, -5.428, 13.408, 2.408], "pot": [0.83281, 0.84401, 0.09023, 0.04419, 4.625, 4.224, 2.724], "paper": [0.4918, 0.95907, 0.0707, 0.01868, 8.993, 3.303, 1.158], "fig": [0.00234, 0.36684, 0.20352, 0.32859, 19.0, 9.526, 20.25], "stack1": [0.29141, 0.95907, 0.1, 0.02135, 13.039, 4.684, 1.316], "stack2": [0.39375, 0.95907, 0.0957, 0.01957, 18.066, 4.474, 1.211], "desklamp": [0.75039, 0.84401, 0.08008, 0.07681, 21.52, 3.75, 4.737], "lamp": [0.2082, 0.36684, 0.07656, 0.25771, 21.5, 3.579, 15.882], "sofa": [0.28711, 0.36684, 0.57344, 0.17823, -0.007, 26.829, 10.987], "table": [0.2957, 0.69721, 0.12617, 0.14294, 17.678, 5.908, 8.816], "olive": [0.59609, 0.00178, 0.20195, 0.33482, -18.408, 9.447, 20.632], "cab": [0.00234, 0.84401, 0.65352, 0.11329, -0.112, 30.566, 6.974], "shelf": [0.00234, 0.00178, 0.59141, 0.36329, -1.007, 27.671, 22.395], "file": [0.00234, 0.69721, 0.29102, 0.14502, 17.401, 13.618, 8.934], "oak": [0.6582, 0.84401, 0.08984, 0.08541, -12.763, 4.211, 5.263]};
+const HOME: Record<string, Spr> = {"books": [0.00234, 0.95907, 0.28672, 0.03915, -5.428, 13.408, 2.408], "pot": [0.83281, 0.84401, 0.09023, 0.04419, 4.625, 4.224, 2.724], "paper": [0.4918, 0.95907, 0.0707, 0.01868, 8.993, 3.303, 1.158], "fig": [0.00234, 0.36684, 0.20352, 0.32859, 19.0, 9.526, 20.25], "stack1": [0.29141, 0.95907, 0.1, 0.02135, 13.039, 4.684, 1.316], "stack2": [0.39375, 0.95907, 0.0957, 0.01957, 18.066, 4.474, 1.211], "desklamp": [0.75039, 0.84401, 0.08008, 0.07681, 21.52, 3.75, 4.737], "lamp": [0.2082, 0.36684, 0.07656, 0.25771, 21.5, 3.579, 15.882], "sofa": [0.28711, 0.36684, 0.57344, 0.17823, -0.007, 26.829, 10.987], "table": [0.2957, 0.69721, 0.12617, 0.14294, 17.678, 5.908, 8.816], "olive": [0.59609, 0.00178, 0.20195, 0.33482, -18.408, 9.447, 20.632], "cab": [0.00234, 0.84401, 0.65352, 0.11329, -0.112, 30.566, 6.974], "shelf": [0.00234, 0.00178, 0.59141, 0.36329, -1.007, 27.671, 22.395], "file": [0.00234, 0.69721, 0.29102, 0.14502, 17.401, 13.618, 8.934], "oak": [0.6582, 0.84401, 0.08984, 0.08541, -12.763, 4.211, 5.263]};
+
+// 인쇄소 방 (작업대): 매장 분위기를 참고해 새로 만든 기계 그림. scripts/make-shop-room.py가 만듦
+const S: Record<string, Spr> = {"rack": [0.00293, 0.00151, 0.67969, 0.26164, -11.5, 24, 17.93], "offset": [0.00293, 0.26465, 0.39062, 0.22818, -17, 13.8, 15.65], "cutter": [0.39648, 0.26465, 0.56641, 0.19925, 12.5, 20, 13.66], "binder": [0.00293, 0.49434, 0.46729, 0.18415, 17.4, 16.5, 12.62], "press": [0.00293, 0.68, 0.93457, 0.17585, 0, 33, 12.05], "table": [0.00293, 0.85736, 0.49561, 0.14113, 0.2, 17.5, 9.67], "pallet": [0.50146, 0.85736, 0.29736, 0.11799, 19, 10.5, 8.09]};
 
 const VS = "varying vec2 u; varying vec3 w; varying vec3 n; void main(){ u = uv; n = normalize(mat3(modelMatrix) * normal); vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }";
 
-export function makeRoom(done: () => void, dead: () => boolean) {
+export type RoomKind = "home" | "shop";
+export function makeRoom(done: () => void, dead: () => boolean, kind: RoomKind = "home") {
+  const shop = kind === "shop";
+  const A = shop ? S : HOME;
   const g = new THREE.Group();
   const trash: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(x: T) => (trash.push(x), x);
   const load = (name: string, repeat = false) => {
-    const t = keep(new THREE.TextureLoader().load(`/assets/pv-room-${name}.webp`, () => (dead() ? t.dispose() : done())));
+    const t = keep(new THREE.TextureLoader().load(`/assets/pv-${shop ? "shop" : "room"}-${name}.webp`, () => (dead() ? t.dispose() : done())));
     t.generateMipmaps = true;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.anisotropy = 8;
@@ -55,6 +61,7 @@ export function makeRoom(done: () => void, dead: () => boolean) {
   };
   const pic = mat({ map: items, alpha: true, side: THREE.DoubleSide, frag: "vec4 c = texture2D(map, u); if (c.a < .02) discard; gl_FragColor = c;" });
   const solid = mat({ map: items, frag: "vec4 c = texture2D(map, u); if (c.a < .5) discard; gl_FragColor = vec4(c.rgb, 1.);" });
+  const steel = mat({ color: "#8E9499", frag: "gl_FragColor = vec4(col * (n.y > .5 ? 1.15 : .82), 1.);" });
   const oakTop = mat({ map: items, frag: "vec3 c = texture2D(map, u).rgb; gl_FragColor = vec4(c * (n.y > .5 ? 1.13 : .8), 1.);" });
   const grey = mat({ color: "#B4B4B2", frag: "gl_FragColor = vec4(col * (n.y > .5 ? 1.12 : .86), 1.);" });
   const blob = mat({ alpha: true, frag: "vec2 q = abs(u - .5) * 2.; float d = (1. - smoothstep(.45, 1., q.x)) * (1. - smoothstep(.3, 1., q.y)); gl_FragColor = vec4(.16, .12, .09, d * .42);" });
@@ -81,10 +88,27 @@ export function makeRoom(done: () => void, dead: () => boolean) {
   ["n", "e", "s", "w"].forEach((k, i) => {
     const p = new THREE.Group();
     p.rotation.y = (-i * Math.PI) / 2;
-    const m = mat({ map: load(k), frag: `${corner} vec3 c = texture2D(map, u).rgb; float y = w.y - ${FY.toFixed(1)};
+    const m = mat({ map: load(shop ? (k === "s" ? "door" : "wall") : k), frag: `${corner} vec3 c = texture2D(map, ${shop && (k === "e" || k === "w") ? "vec2(1. - u.x, u.y)" : "u"}).rgb; float y = w.y - ${FY.toFixed(1)};
       c *= 1. - .16 * exp(-m2 * .55) - .13 * exp(-y * .6) - .1 * exp(-(${H.toFixed(1)} - y) * .5); gl_FragColor = vec4(c, 1.);` });
     add(p, new THREE.PlaneGeometry(R * 2, H), m, 0, FY + H / 2, -R);
-    if (k === "n") {
+    if (shop) {
+      // 벽 앞에 세운 기계들
+      const put = (n: string, z: number, deep: number) => {
+        shade(p, n, z, A[n][5] * 1.08, deep);
+        stand(p, n, z);
+      };
+      if (k === "n") put("press", 6, 11);
+      else if (k === "e") {
+        shade(p, "rack", 3.4, 27, 8);
+        box(p, "rack", 4.6, steel);
+        put("cutter", 7, 11);
+      } else if (k === "s") put("pallet", 5, 9);
+      else {
+        put("offset", 6, 10);
+        put("table", 5, 9);
+        put("binder", 6, 10);
+      }
+    } else if (k === "n") {
       const top = FY + A.cab[6];
       shade(p, "cab", 3.4, 34, 8.5);
       box(p, "cab", 4.6, oakTop);
@@ -118,13 +142,19 @@ export function makeRoom(done: () => void, dead: () => boolean) {
     walls.push({ o: p, dir: new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.rotation.y) });
   });
   // 바닥: 마루 + 벽 쪽과 책상 밑 그늘
-  const fl = mat({ map: load("floor", true), frag: `${corner} vec3 c = texture2D(map, vec2(w.x, -w.z) / 23.).rgb * vec3(.93, .92, .91);
+  const fl = mat({ map: load("floor", true), frag: `${corner} vec3 c = texture2D(map, vec2(w.x, -w.z) / 23.).rgb * ${shop ? "vec3(1.08, 1.08, 1.07)" : "vec3(.93, .92, .91)"};
     vec2 d = max(abs(w.xz) - vec2(7.5, 4.), 0.); float s = 1. - smoothstep(0., 7., length(d));
     c *= 1. - .22 * exp(-e * .4) - .42 * s; gl_FragColor = vec4(c, 1.);` });
   add(g, new THREE.PlaneGeometry(R * 2, R * 2), fl, 0, FY, 0).rotation.x = -Math.PI / 2;
-  const top = mat({ color: "#EFECE7", frag: `${corner} gl_FragColor = vec4(col * (1. - .12 * exp(-e * .25)), 1.);` });
+  const top = mat({ color: shop ? "#E2E4E5" : "#EFECE7", frag: `${corner} gl_FragColor = vec4(col * (1. - .12 * exp(-e * .25)), 1.);` });
   const ceil = add(g, new THREE.PlaneGeometry(R * 2, R * 2), top, 0, FY + H, 0);
   ceil.rotation.x = Math.PI / 2;
+  // 인쇄소 천장의 LED 등
+  const lamps: any[] = [];
+  if (shop) {
+    const led = mat({ color: "#FFFFFF", frag: "gl_FragColor = vec4(col, 1.);" });
+    for (const x of [-9, 9]) for (const z of [-11, 0, 11]) lamps.push(add(g, new THREE.BoxGeometry(13, 0.5, 1.3), led, x, FY + H - 0.3, z));
+  }
   // 책상 다리와 가로대
   const leg = mat({ color: "#3A3D42", frag: "gl_FragColor = vec4(col * (.8 + .35 * abs(n.x) + .15 * abs(n.z)), 1.);" });
   for (const x of [-1, 1]) {
@@ -138,6 +168,7 @@ export function makeRoom(done: () => void, dead: () => boolean) {
       const c = cam.position;
       for (const { o, dir } of walls) o.visible = c.x * dir.x + c.z * dir.z < R - 9;
       ceil.visible = c.y < FY + H - 1;
+      for (const o of lamps) o.visible = ceil.visible;
       const v = new THREE.Vector3();
       for (const o of faces) {
         o.parent.worldToLocal(v.copy(c));

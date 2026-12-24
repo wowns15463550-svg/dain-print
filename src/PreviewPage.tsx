@@ -14,7 +14,7 @@ import { panZoom } from "./book/wheel";
 import { flipSound, soundOn } from "./book/sound";
 import { Drop } from "./book/Drop";
 import Overview, { type Side, type Spread } from "./Overview";
-import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, coverFile, panelsOf, sheetTh, spineOf, trimAt, baseSize, planCover, wrapTrim, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
+import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, coverFile, panelsOf, sheetTh, spineOf, paperName, guessTh, trimAt, baseSize, planCover, wrapTrim, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
 import type { Face, Model, Sheet, View3D } from "./book/view3d";
 
 const PRODUCTS: { id: Product; name: string; sub: string; slug: string; sizes: string[] }[] = [
@@ -737,12 +737,14 @@ function PreviewView() {
       localStorage.setItem("dain-pv-desk", k);
     } catch {}
   };
+  // 저장 이름: 내지(또는 인쇄할) 파일 제목 + 미리보기
+  const saveName = `${sample || !main ? "다인인쇄소 예시" : main.name.normalize("NFC").replace(/\.[a-z0-9]{2,5}(?= 외 |$)/i, "").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 70) || "다인인쇄소"} 미리보기`;
   const savePic = async () => {
     const b = await view.current?.shot();
     if (!b) return;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(b);
-    a.download = "다인인쇄소 미리보기.png";
+    a.download = `${saveName}.png`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
@@ -891,15 +893,15 @@ function PreviewView() {
     spec.push(["크기", named ? `${trim.name} · ${mm}` : mm]);
     if (product === "card" || product === "sheet") spec.unshift(["품목", product === "card" ? "명함" : sheetKind(trim.name, trim.W, trim.H) === "poster" ? "포스터" : "전단지"]);
     if (product === "perfect") {
-      spec.push(["제본", `무선제본 · 책등 ${spineT.toFixed(1)}mm`], ["표지", `스노우지 250g · ${o.coverSide === "both" && !inCover ? "양면" : "단면"} · 무광코팅`], ["내지", `${o.inner} · ${sd} · ${inkT}`], ["쪽수", `내지 ${innerN}쪽 · ${innerS}장`]);
+      spec.push(["제본", `무선제본 · 책등 ${spineT.toFixed(1)}mm`], ["표지", `스노우지 250g · ${o.coverSide === "both" && !inCover ? "양면" : "단면"} · 무광코팅`], ["내지", `${paperName(o.inner)} · ${sd} · ${inkT}`], ["쪽수", `내지 ${innerN}쪽 · ${innerS}장`]);
     } else if (product === "spring") {
       spec.push(["제본", "스프링제본 · 검정 트윈링"], ["앞뒤", "무광 반투명 PVC"], ["종이", `${o.paper === "copy" ? "복사용지 80g" : "모조지 100g"} · ${sd} · ${inkT}`], ["쪽수", `${main.n}쪽 · ${innerS}장`]);
     } else if (product === "saddle") {
-      spec.push(["제본", "중철제본"], ["표지", `${o.inner} · 양면 · ${coat}`], ["내지", `${o.inner} · 양면 · ${inkT}`], ["쪽수", `표지 포함 ${Math.max(8, Math.ceil(main.n / 4) * 4)}쪽`]);
+      spec.push(["제본", "중철제본"], ["표지", `${paperName(o.inner)} · 양면 · ${coat}`], ["내지", `${paperName(o.inner)} · 양면 · ${inkT}`], ["쪽수", `표지 포함 ${Math.max(8, Math.ceil(main.n / 4) * 4)}쪽`]);
     } else {
       const two = product === "leaflet" ? main.n > 1 : o.side === "both" && main.n > 1;
       if (product === "leaflet") spec.push(["접지", o.fold]);
-      spec.push(["종이", o.inner], ["인쇄", `${two ? "양면" : "단면"} · ${inkT}`]);
+      spec.push(["종이", paperName(o.inner)], ["인쇄", `${two ? "양면" : "단면"} · ${inkT}`]);
       spec.push(["코팅", product === "card" || !o.coat || !canCoat(o.inner) ? "없음" : "무광"]);
     }
   }
@@ -913,10 +915,18 @@ function PreviewView() {
     const [l, r] = LRof(n);
     return [`${topE ? "위" : "왼쪽"} · ${nm(l, true)}`, `${topE ? "아래" : "오른쪽"} · ${nm(r, false)}`];
   };
+  // 표지를 넘겨 처음 펼친 자리 (스프링은 필름 다음)에서만 왼쪽 · 오른쪽 안내
+  const firstAt = product === "spring" ? 2 : 1;
+  const tagEls = useRef<HTMLElement[]>([]);
+  const tagRef = (i: number) => (el: HTMLElement | null) => {
+    if (el) tagEls.current[i] = el;
+    else tagEls.current = [];
+    view.current?.track(tagEls.current.filter(Boolean));
+  };
   const [cp, setCp] = useState(false);
   const copySpine = async () => {
     try {
-      await navigator.clipboard.writeText(`책등 ${spineT.toFixed(1)}mm (${o.inner}, 내지 ${innerN}쪽 ${o.side === "both" ? "양면" : "단면"})\n표지 파일 크기 ${cfS}mm (사방 재단 여백 3mm 포함)`);
+      await navigator.clipboard.writeText(`책등 ${spineT.toFixed(1)}mm (${paperName(o.inner)}, 내지 ${innerN}쪽 ${o.side === "both" ? "양면" : "단면"})\n표지 파일 크기 ${cfS}mm (사방 재단 여백 3mm 포함)`);
       setCp(true);
       setTimeout(() => setCp(false), 1800);
     } catch {}
@@ -1022,7 +1032,7 @@ function PreviewView() {
                   <label className={"pv-opt pv-size" + (product === "perfect" ? " pv-up1" : "")}>
                     <span>{product === "perfect" ? "내지 종이 (책등 두께 · 질감)" : "종이 (질감)"}</span>
                     <select value={o.inner} onChange={(e) => set({ inner: e.target.value, coat: o.coat && canCoat(e.target.value) })}>
-                      {PAPER_OF[product].filter((x) => product !== "saddle" || !main || main.n <= SADDLE_CHANGE_MAX || SADDLE_THICK_OK.includes(x)).map((x) => <option key={x}>{x}</option>)}
+                      {PAPER_OF[product].filter((x) => product !== "saddle" || !main || main.n <= SADDLE_CHANGE_MAX || SADDLE_THICK_OK.includes(x)).map((x) => <option key={x} value={x}>{paperName(x)}</option>)}
                     </select>
                   </label>
                 )}
@@ -1030,7 +1040,7 @@ function PreviewView() {
                   <div className="pv-sbox" aria-live="polite">
                     <span>책등(세네카)</span>
                     <strong>{spineT.toFixed(1)}<i>mm</i></strong>
-                    <small>내지 {innerN}쪽 {o.side === "both" ? "양면" : "단면"} · 종이 {innerS}장</small>
+                    <small>내지 {innerN}쪽 {o.side === "both" ? "양면" : "단면"} · 종이 {innerS}장{guessTh(o.inner) ? " · 어림값" : ""}</small>
                     <p>표지를 한 장으로 이어 만드실 때 <b>{cfS}mm</b><br />(재단 여백 3mm 포함)</p>
                     <button type="button" onClick={copySpine}>{cp ? "복사했어요" : "복사"}</button>
                   </div>
@@ -1112,11 +1122,22 @@ function PreviewView() {
                   {canAll && <button type="button" onClick={() => setAll(true)}>전체 보기</button>}
                 </div>
               )}
+              {main && mode === "3d" && spec.length > 0 && film !== "run" && (
+                <dl className={"pv-spec" + (desk === "none" ? " ink" : "")} aria-hidden="true">
+                  {spec.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+                </dl>
+              )}
+              {main && isBook && built && mode === "3d" && !up && !film && cur === firstAt && cur < total && (
+                <div className="pv-look1" key={main.id} aria-live="polite">
+                  <p><b>{topE ? "위 · 아래" : "왼쪽 · 오른쪽"}</b> 쪽이 맞는지 꼭 확인해 보세요</p>
+                  {sidesOf(cur).map((t, i) => <span key={i} ref={tagRef(i)}><em style={{ animationDelay: `${0.45 + i * 0.35}s` }}>{t}</em></span>)}
+                </div>
+              )}
               {main && mode === "3d" && !busy3 && <img className="pv-logo" src="/assets/logo-dain.svg" alt="" />}
               {main && mode === "3d" && up && (
                 <div className="pv-tools">
                 <span className="pv-spn">
-                  {product === "perfect" ? <><b>책등 약 {spineT.toFixed(1)}mm</b><i> {o.inner} · 종이 {innerS}장{built?.art ? "" : " · 앞표지와 비슷한 색으로 채워요"}</i></> : product === "saddle" ? "접힌 등 쪽에 호치케스 두 방이 보여요" : "검정 트윈링이 끼워진 모습이에요"}
+                  {product === "perfect" ? <><b>책등 약 {spineT.toFixed(1)}mm</b><i> {paperName(o.inner)} · 종이 {innerS}장{built?.art ? "" : " · 앞표지와 비슷한 색으로 채워요"}</i></> : product === "saddle" ? "접힌 등 쪽에 호치케스 두 방이 보여요" : "검정 트윈링이 끼워진 모습이에요"}
                 </span>
                   <button type="button" onClick={() => view.current?.stand("front")}>앞표지</button>
                   <button type="button" onClick={() => view.current?.stand("spine")}>책등</button>
@@ -1153,7 +1174,7 @@ function PreviewView() {
                   {sound ? "소리 켜짐" : "소리 꺼짐"}
                 </button>
               )}
-              {main && mode === "3d" && film && <FilmBox view={() => view.current} text={{ rows: spec, sides: isBook ? sidesOf : undefined }} onClose={() => setFilm("")} onRun={(on) => setFilm(on ? "run" : "open")} />}
+              {main && mode === "3d" && film && <FilmBox name={saveName} view={() => view.current} text={{ rows: spec, sides: isBook ? sidesOf : undefined }} onClose={() => setFilm("")} onRun={(on) => setFilm(on ? "run" : "open")} />}
               {main && <button type="button" className="pv-big" onClick={() => setBig(!big)}>{big ? "작게" : "크게 보기"}</button>}
               {big && isBook && mode === "3d" && (
                 <>
