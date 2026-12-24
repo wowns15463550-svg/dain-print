@@ -127,7 +127,7 @@ export function FilmBox({ view, text, name, onClose, onRun }: { view: () => View
           </label>
           {err && <p role="alert">{err}</p>}
           <button type="button" className="hot" onClick={make}>영상 만들기</button>
-          <small>쪽 순서와 왼쪽 · 오른쪽을 확인하는 참고용이에요. 실제 인쇄물과 색 · 질감은 다를 수 있어요. 영상도 이 기기 안에서만 만들어져요.</small>
+          <small>{text.folds ? "접히는 자리를" : text.loose ? "앞뒤 모습을" : "쪽 순서와 왼쪽 · 오른쪽을"} 확인하는 참고용이에요. 실제 인쇄물과 색 · 질감은 다를 수 있어요. 영상도 이 기기 안에서만 만들어져요.</small>
         </>
       )}
     </div>

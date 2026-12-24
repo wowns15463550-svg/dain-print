@@ -7,7 +7,9 @@ export type Shape = "tall" | "square" | "wide";
 export type Film = { blob: Blob; w: number; h: number; sec: number; sound: boolean; /** 어디서나 열리는 형식인지 (H.264) */ wide: boolean };
 /** 영상에 넣는 글: 사양 줄과, n장 넘겼을 때 왼쪽 · 오른쪽 이름 */
 export type Look = "card" | "navy" | "plain" | "ticket";
-export type FilmText = { look?: Look; rows: [string, string][]; sides?: (n: number) => [string, string] };
+export type FilmText = { look?: Look; rows: [string, string][]; sides?: (n: number) => [string, string]; folds?: FoldTags | null; /** 낱장(포스터 · 명함) */ loose?: boolean };
+/** 리플렛 칸 이름 · 폭과 접는 선에서 벗어난 mm. 0 = 겉면, 1 = 안쪽면 */
+export type FoldTags = { panels: [string, number][][]; off: (number | undefined)[][]; steps: string[] };
 export const canFilm = () => typeof window !== "undefined" && "VideoEncoder" in window && "VideoFrame" in window;
 
 /** 영상 아래에 작게 들어가는 안내 */
@@ -78,7 +80,8 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
   const font = (px: number, b = 700) => `${b} ${Math.round(px)}px Pretendard, "Noto Sans KR", sans-serif`;
   const lw = m * 0.2;
   const lh = logo ? (lw * logo.height) / logo.width : 0;
-  await (document as any).fonts?.load?.("700 30px Pretendard", (text?.rows.flat().join("") || "") + "왼쪽오른쪽위아래내지표지안쪽백지뒷면빈쪽·()0123456789dainprint.co.kr제작 사양" + NOTE.join("")).catch?.(() => {});
+  const noteA = text?.folds ? "접히는 자리를 확인하는 참고용 영상이에요." : text?.loose ? "앞뒤 모습을 확인하는 참고용 영상이에요." : NOTE[0];
+  await (document as any).fonts?.load?.("700 30px Pretendard", (text?.rows.flat().join("") || "") + "왼쪽오른쪽위아래내지표지안쪽백지뒷면빈쪽·()0123456789dainprint.co.kr제작 사양" + NOTE.join("") + noteA + "접는 선어긋남mm" + (text?.folds ? text.folds.steps.join("") + text.folds.panels.flat().map((x) => x[0]).join("") : "")).catch?.(() => {});
   const rows = text?.rows || [];
   const top = shape === "tall" ? h * 0.075 : m * 0.045; // 로고 자리
   const p0 = m * 0.018;
@@ -106,10 +109,29 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
     g.fillText(t, X + W / 2, y + m * 0.002);
     g.textBaseline = "alphabetic";
   };
+  /** 가운데 놓는 이름표: 굵은 한 줄 + 작은 한 줄 */
+  const tag = (a: string, b: string, x: number, y: number, bg: string, ink: string, k: number) => {
+    const px = m * k;
+    const small = px * 0.74;
+    g.font = font(small, 600);
+    const wb = b ? g.measureText(b).width : 0;
+    g.font = font(px, 800);
+    const W = Math.max(wb, g.measureText(a).width) + px * 1.3;
+    const H = px * (b ? 2.55 : 1.75);
+    const X = Math.min(w - W - m * 0.012, Math.max(m * 0.012, x - W / 2));
+    g.fillStyle = bg;
+    g.beginPath();
+    g.roundRect ? g.roundRect(X, y - H / 2, W, H, px * 0.55) : g.rect(X, y - H / 2, W, H);
+    g.fill();
+    g.fillStyle = ink;
+    g.textAlign = "center";
+    g.fillText(a, X + W / 2, y + px * (b ? -0.1 : 0.36));
+    if (b) (g.font = font(small, 600)), g.fillText(b, X + W / 2, y + px * 0.82);
+  };
   // 바탕 없이 흰 글씨 두 줄. '참고용'만 굵은 노란색. y는 첫 줄 자리
   const note = (x: number, y: number, k: number) => {
     const px = m * k;
-    const [a, b] = NOTE[0].split("참고용");
+    const [a, b] = noteA.split("참고용");
     const parts: [string, string, number][] = [[a, "#fff", 600], ["참고용", "#FFE14A", 800], [b, "#fff", 600]];
     const wide = parts.map(([t, , b]) => ((g.font = font(px, b)), g.measureText(t).width));
     g.shadowColor = "rgba(10,16,30,.85)";
@@ -158,7 +180,23 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
         g.fill();
         g.drawImage(logo, x + p, y + p, lw, lh);
       }
-      const nm = spot && text?.sides?.(spot.at);
+      if (spot?.fold && text?.folds) {
+        const { out, panels, lines, step } = spot.fold;
+        const F = text.folds;
+        g.globalAlpha = Math.max(0, spot.a);
+        if (step) tag(F.steps[Math.min(step, F.steps.length) - 1], "", w / 2, shape === "tall" ? h * 0.8 : h - m * 0.09, "#E5006D", "#fff", 0.044);
+        else {
+          const k = out ? 0 : 1;
+          lines.forEach(([x, y], i) => {
+            const d = F.off[k][i];
+            const bad = d !== undefined && Math.abs(d) > 0.9;
+            tag("접는 선", bad ? `${Math.abs(d).toFixed(1)}mm 어긋남` : "", x * w, y * h - m * (bad ? 0.055 : 0.035), bad ? "#D92B20" : "#E5006D", "#fff", 0.03);
+          });
+          panels.forEach(([x, y], i) => F.panels[k][i] && tag(`${+F.panels[k][i][1].toFixed(1)}mm`, F.panels[k][i][0], x * w, y * h + m * 0.05, pillBg, pillInk, 0.034));
+        }
+        g.globalAlpha = 1;
+      }
+      const nm = spot && !spot.fold && text?.sides?.(spot.at);
       if (spot && nm) {
         g.globalAlpha = Math.max(0, spot.a);
         const d = m * 0.045;
@@ -170,8 +208,8 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
       const nt = Math.min(board ? 1 - on : 1, memo);
       if (nt > 0) {
         g.globalAlpha = nt;
-        if (shape === "wide") note(w - m * 0.425, m * 0.065, 0.033); // 가로는 책 아래에 자리가 없어 오른쪽 위
-        else note(w / 2, shape === "tall" ? h * 0.8 : h - m * 0.085, 0.0385);
+        if (shape === "wide") note(w - m * (text?.folds ? 0.335 : 0.425), m * 0.065, 0.033); // 가로는 책 아래에 자리가 없어 오른쪽 위
+        else note(w / 2, shape === "tall" ? h * 0.8 : h - m * (text?.folds ? 0.066 : 0.085), text?.folds && shape === "square" ? 0.036 : 0.0385);
         g.globalAlpha = 1;
       }
       const e = Math.min(1, Math.max(0, (t - (total - 1.8)) / 0.5));

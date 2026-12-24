@@ -436,7 +436,7 @@ function FoldGuide({ v }: { v: Vals }) {
   );
   return (
     <div className="od-fold" aria-label={`${v.size} ${v.fold} 칸 크기`}>
-      <p>{v.size} {v.fold} · 펼친 가로 {Math.max(...SIZE_MM[String(v.size)])}mm를 이렇게 나눠 주세요. 안으로 접히는 칸만 3mm 좁아요.</p>
+      <p>{v.size} {v.fold} · 펼친 가로 {Math.max(...SIZE_MM[String(v.size)])}mm를 이렇게 나눠 주세요. 안으로 접히는 칸만 3mm 좁아요. 파일은 사방 2mm 이상 여백을 더해 주시고, 칸 폭은 여백을 뺀 자리부터 재 주세요.</p>
       {row("앞면 (겉면)", d.front)}
       {row("뒷면 (안쪽면)", d.back)}
     </div>

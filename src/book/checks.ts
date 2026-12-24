@@ -27,6 +27,7 @@ export type PageInfo = {
   vivid: boolean; // 인쇄하면 눈에 띄게 탁해지는 색이 있음
   colored: boolean; // 색이 있는 쪽
   vlines: number[]; // 위아래로 길게 색이 바뀌는 자리 (mm)
+  vfull?: number[]; // 그 자리가 위아래로 얼마나 이어지는지 (0~1)
 };
 /** 파일 한 쪽에서 실제 남는 자리. k = 파일을 몇 배로 키워(줄여) 인쇄하는지 */
 export type Trim = { x: number; y: number; w: number; h: number; W: number; H: number; name: string; bleed: number; k: number; marks: boolean; /** 비율이 달라서 맞춘 방법: in = 다 보이게(여백), fill = 꽉 채움(잘림) */ fit?: Fit; /** 끝에서 이만큼은 위험 (기본 1mm) */ safe?: number; /** 왼쪽 · 오른쪽이 잘리지 않고 접히는 변 */ open?: [boolean, boolean] };
@@ -63,7 +64,7 @@ export function trimOf(w: number, h: number, want: string, img: boolean, names: 
     return w > h === a > b || a === b ? [[a, b], [b, a]] : [[b, a], [a, b]];
   };
   if (!img) {
-    for (const b of [0, 1, 2, 3, 5]) for (const n of cand) for (const [W, H] of both(n)) if (Math.abs(w - W - 2 * b) <= TOL && Math.abs(h - H - 2 * b) <= TOL) return mk(W, H, n, 1);
+    for (const b of [0, 1, 2, 3, 4, 5]) for (const n of cand) for (const [W, H] of both(n)) if (Math.abs(w - W - 2 * b) <= TOL && Math.abs(h - H - 2 * b) <= TOL) return mk(W, H, n, 1);
     // 재단 여백을 아주 넉넉히 둔 파일
     for (const n of cand) for (const [W, H] of both(n)) {
       const bx = (w - W) / 2;
@@ -267,13 +268,14 @@ function scan(c: HTMLCanvasElement, w: number, h: number, t: Trim, lines: boolea
     });
   }
   const vlines: number[] = [];
+  const vfull: number[] = [];
   if (lines && !blank) {
     const rows = Y1 - Y0;
     let best = 0;
     let bestX = 0;
     let lastX = 0;
     const flush = () => {
-      if (best > 0.5) vlines.push(((bestX + lastX) / 2 + 0.5) / s);
+      if (best > 0.5) vlines.push(((bestX + lastX) / 2 + 0.5) / s), vfull.push(best);
       best = 0;
     };
     for (let x = X0 + 3; x < X1 - 3; x++) {
@@ -293,7 +295,7 @@ function scan(c: HTMLCanvasElement, w: number, h: number, t: Trim, lines: boolea
     }
     flush();
   }
-  return { blank, blobs: marksOnly(blobs), edgeInk, vlines, vivid, colored };
+  return { blank, blobs: marksOnly(blobs), edgeInk, vlines, vfull, vivid, colored };
 }
 function merge(bs: Box[], gap = 2.2): Box[] {
   const out = bs.map((b) => ({ ...b }));
@@ -447,6 +449,41 @@ export function panelsOf(fold: string, W: number): { front: number[]; back: numb
   return { front: p, back: p, names: n === 2 ? [["뒤표지", "앞표지"], ["안쪽 1", "안쪽 2"]] : [nm("앞면"), nm("뒷면")] };
 }
 export const foldLines = (ps: number[]) => ps.slice(0, -1).reduce<number[]>((a, v) => [...a, (a[a.length - 1] || 0) + v], []);
+
+/**
+ * 디자인이 나뉘는 자리가 접는 선에서 몇 mm 벗어났는지 (완성 크기 기준, 재단 여백은 뺌).
+ * off가 없으면 나뉘는 자리를 못 찾은 것. 접는 선 양쪽에 똑같이 떨어진 두 줄은 칸 사이 여백이라 맞는 것으로 봄
+ */
+export function seamsOf(p: PageInfo | null | undefined, t: Trim, widths: number[]): { off?: number; gutter?: boolean }[] {
+  const fold = foldLines(widths);
+  if (!p) return fold.map(() => ({}));
+  const vs = p.vlines.map((v, i) => ({ x: (v - t.x) * t.k, full: (p.vfull?.[i] ?? 1) > 0.85 })).filter((v) => v.x > 4 && v.x < t.W - 4);
+  const out = fold.map((f): { off?: number; gutter?: boolean } => {
+    const near = (side: 1 | -1) => vs.map((v) => (v.x - f) * side).filter((d) => d >= 0 && d < 16).sort((a, b) => a - b)[0];
+    const [l, r] = [near(-1), near(1)];
+    if (l !== undefined && r !== undefined && Math.min(l, r) > 1.5 && Math.abs(l - r) <= 2.2) return { gutter: true };
+    const best = vs.filter((v) => Math.abs(v.x - f) < 9 && (v.full || Math.abs(v.x - f) < 4)).sort((a, b) => Math.abs(a.x - f) - Math.abs(b.x - f))[0];
+    return best ? { off: best.x - f } : {};
+  });
+  // 크게 어긋난 파일: 위아래로 꽉 찬 선들이 칸 수만큼 고르게 나뉘어 있을 때만
+  const n = widths.length;
+  if (n > 2 && out.some((o) => o.off === undefined && !o.gutter)) {
+    const full = vs.filter((v) => v.full).map((v) => v.x).sort((a, b) => a - b);
+    const okW = (w: number) => w > (t.W / n) * 0.72 && w < (t.W / n) * 1.28;
+    let hit: number[] | null = null;
+    const walk = (at: number, got: number[]) => {
+      if (got.length === n - 1) {
+        const d = (a: number[]) => a.reduce((s, x, i) => s + Math.abs(x - fold[i]), 0);
+        if (okW(t.W - at) && (!hit || d(got) < d(hit))) hit = got;
+        return;
+      }
+      for (const x of full) if (okW(x - at)) walk(x, [...got, x]);
+    };
+    walk(0, []);
+    if (hit) (hit as number[]).forEach((x, i) => (out[i] = { off: x - fold[i] }));
+  }
+  return out;
+}
 
 const r0 = (n: number) => String(Math.round(n));
 const mmx = (w: number, h: number) => `${r0(w)}×${r0(h)}mm`;
@@ -728,17 +765,41 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
     if (!lf && t.W < t.H) out.push(o.fold === "반접지" ? { lv: "warn", t: `접으면 폭이 ${r0(t.W / 2)}mm로 좁아져요`, d: `세로 파일 한 쪽을 통째로 반 접은 모습이에요. 접었을 때 ${t.name || "이 크기"}가 되게 하시려면 앞표지 · 안쪽 두 쪽 · 뒤표지까지 4쪽으로 넣어 주세요.` } : { lv: "warn", t: "세로로 긴 파일이에요", d: "여러 번 접는 리플렛은 보통 가로로 길게 만들어요. 방향을 확인해 주세요." });
     if (st.W > 452) out.push({ lv: "bad", t: `펼친 폭이 450mm를 넘어요 (${r0(st.W)}mm)`, d: "펼쳤을 때 가로 450mm까지 접을 수 있어요. '완성 크기'에서 더 작은 크기를 골라 보세요." });
     const ps = panelsOf(o.fold, t.W);
-    if (!lf) main.pages.slice(0, 2).forEach((p, i) => {
-      if (!p) return;
-      const side = nm[i];
-      const ls = foldLines(i ? ps.back : ps.front).map((x) => t.x + x / t.k);
-      const cross = p.text.filter((b) => ls.some((x) => b.x < x - 0.8 && b.x + b.w > x + 0.8));
-      if (cross.length) out.push({ lv: "warn", t: `${side}: 접는 선에 걸린 글자가 있어요`, d: `'${cross[0].s.slice(0, 18)}'${cross.length > 1 ? ` 외 ${cross.length - 1}곳` : ""}. 접힌 자리는 글자가 갈라져 보일 수 있어요.`, at: { slot: "main", pages: [i + 1] } });
-      const offs = ls.map((x) => p.vlines.map((v) => v - x).filter((d) => Math.abs(d) < 9).sort((a, b) => Math.abs(a) - Math.abs(b))[0]);
-      const wrong = offs.filter((d) => d !== undefined && Math.abs(d) > 0.9) as number[];
-      if (wrong.length) out.push({ lv: wrong.some((d) => Math.abs(d * t.k) > 2.3) ? "bad" : "warn", t: `${side}: 면 나눔이 접는 선과 안 맞아요`, d: `디자인이 나뉘는 자리가 접는 선에서 ${wrong.map((d) => `${d > 0 ? "오른쪽" : "왼쪽"}으로 ${Math.abs(d * t.k).toFixed(1)}mm`).join(", ")} 벗어났어요. 겉면은 왼쪽부터 ${ps.front.map((x) => +x.toFixed(1)).join(" · ")}mm, 안쪽면은 ${ps.back.map((x) => +x.toFixed(1)).join(" · ")}mm로 나눠 주세요.`, at: { slot: "main", pages: [i + 1] } });
-      else if (offs.some((d) => d !== undefined)) out.push({ lv: "ok", t: `${side}: 면 나눔이 접는 선과 맞아요` });
-    });
+    // 재단 여백: 사방 2mm 이상 (2026-12-24 사장님)
+    if (st.bleed >= 0 && st.bleed < 1.9 && !(main.src.kind === "img" && !main.pages.some((p) => p?.edgeInk))) {
+      const ink = main.pages.some((p) => p?.edgeInk);
+      out.push({ lv: ink ? "bad" : "warn", t: st.bleed < 0.5 ? "재단 여백이 없어요" : `재단 여백이 ${st.bleed}mm뿐이에요`, d: `리플렛은 사방 2mm 이상 여백이 있어야 해요. ${ink ? "배경을 바깥으로 늘려서 " : ""}파일을 ${mmx(st.W + 4, st.H + 4)}보다 크게(보통 3mm씩, ${mmx(st.W + 6, st.H + 6)}) 만들어 주세요. 접는 칸은 여백을 뺀 완성선에서부터 재요.` });
+    }
+    if (!lf) {
+      const sides = main.pages.slice(0, 2).map((p, i) => ({ p, w: i ? ps.back : ps.front, s: seamsOf(p, t, i ? ps.back : ps.front) }));
+      const num = (a: number[]) => a.map((x) => +x.toFixed(1)).join(" · ");
+      const b = t.k > 0.97 && t.k < 1.03 && t.x > 1.5 ? t.x : 0; // 파일에 들어 있는 여백
+      // 왜 어긋났는지 짐작
+      const all3 = (f: (x: { w: number[]; s: { off?: number }[] }) => boolean) => sides.every((x) => !x.p || !x.s.some((o) => o.off !== undefined) || (x.s.every((o) => o.off !== undefined) && f(x)));
+      const cuts = (x: { w: number[]; s: { off?: number }[] }) => [0, ...foldLines(x.w).map((f, k) => f + x.s[k].off!), t.W];
+      const same = (a: number[]) => Math.max(...a) - Math.min(...a) < 1.3;
+      const wid = (c: number[]) => c.slice(1).map((v, k) => v - c[k]);
+      const equal = o.fold === "3단 접지" && all3((x) => same(wid(cuts(x))));
+      const equalB = b > 0 && all3((x) => same(wid(cuts(x).map((v, k, a) => (k === 0 ? -b : k === a.length - 1 ? t.W + b : v)))));
+      const shift = b > 0 && all3((x) => x.s.every((q) => Math.abs(q.off! + b) < 0.7)) ? "왼쪽" : b > 0 && all3((x) => x.s.every((q) => Math.abs(q.off! - b) < 0.7)) ? "오른쪽" : "";
+      const swap = o.fold === "3단 접지" && all3((x) => foldLines([...x.w].reverse()).every((f, k) => Math.abs(cuts(x)[k + 1] - f) < 0.8));
+      const why = shift || equalB ? `재단 여백 ${+b.toFixed(1)}mm까지 넣어서 ${equalB && !shift ? "똑같이 나누신" : "재신"} 것 같아요. ` : swap ? "겉면과 안쪽면의 칸 순서가 서로 바뀐 것 같아요. " : equal ? "세 칸을 똑같이 나누신 것 같아요. 안으로 접히는 칸은 3mm 좁아야 해요. " : "";
+      const look: { i: number; w: number[]; part: boolean; cross: boolean }[] = [];
+      sides.forEach(({ p, w, s }, i) => {
+        if (!p) return;
+        const side = nm[i];
+        const at = { slot: "main" as const, pages: [i + 1] };
+        const ls = foldLines(w).map((x) => t.x + x / t.k);
+        const cross = p.text.filter((q) => ls.some((x) => q.x < x - 0.8 && q.x + q.w > x + 0.8));
+        if (cross.length) out.push({ lv: "warn", t: `${side}: 접는 선에 걸린 글자가 있어요`, d: `'${cross[0].s.slice(0, 18)}'${cross.length > 1 ? ` 외 ${cross.length - 1}곳` : ""}. 접힌 자리는 글자가 갈라져 보일 수 있어요.`, at });
+        const wrong = s.flatMap((q, k) => (q.off !== undefined && Math.abs(q.off) > 0.9 ? [[k, q.off]] : []));
+        const where = `${b ? "완성선" : "왼쪽 끝"}에서 ${num(w)}mm로 나눠 주세요.${b ? ` 여백 ${+b.toFixed(1)}mm가 있으니 파일 왼쪽 끝에서는 ${foldLines(w).map((x) => +(x + b).toFixed(1)).join("mm, ")}mm 자리가 접는 선이에요.` : ""}`;
+        if (wrong.length) out.push({ lv: wrong.some(([, d]) => Math.abs(d) > 2.3) ? "bad" : "warn", t: `${side}: 접히는 자리가 안 맞아요`, d: `${why}디자인이 ${wrong.map(([k, d]) => `${s.length > 1 ? `${["첫", "두", "세"][k]} 번째 ` : ""}접는 선보다 ${d > 0 ? "오른쪽" : "왼쪽"}으로 ${Math.abs(d).toFixed(1)}mm`).join(", ")} 벗어났어요. ${where}`, at });
+        else if (s.every((q) => q.off !== undefined || q.gutter)) out.push({ lv: "ok", t: `${side}: 접히는 자리가 맞아요 (${num(w)}mm)` });
+        else if (!p.blank && w.length > 1) look.push({ i, w, part: s.some((q) => q.off !== undefined || q.gutter), cross: !!cross.length || !p.text.length });
+      });
+      if (look.length) out.push({ lv: "info", t: `${look.length === 1 ? `${nm[look[0].i]}: ` : ""}접히는 자리를 눈으로 한 번 봐 주세요`, d: `칸을 나누는 색이나 선이 ${look.some((x) => x.part) ? "일부만 " : "안 "}보여서 자동으로는 다 확인하지 못했어요.${look.some((x) => x.cross) ? "" : " 접는 선에 걸린 글자는 없어요."} 분홍 선이 접히는 자리예요 (${look.map((x) => `${nm[x.i]} ${num(x.w)}`).join(", ")}mm).`, at: { slot: "main", pages: look.map((x) => x.i + 1) } });
+    }
   }
   if (product === "card") {
     const need = mmx(t.W + 4, t.H + 4);
@@ -762,7 +823,7 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
     if (n > 2) out.push({ lv: "info", t: `${n}쪽이 들어 있어요`, d: "종류가 여러 개면 수량을 종류마다 알려 주세요." });
   }
   if (main.leaf && main.sheet) out.push(...sizing(main.leaf.src, main.sheet, "펼친 ", "main").map((x) => (/자주 쓰는/.test(x.t) ? { lv: "info" as const, t: `펼친 크기가 별사이즈예요 (${mmx(main.sheet!.W, main.sheet!.H)})`, d: "일부러 정한 크기면 괜찮아요. 정해진 크기로 하시려면 '완성 크기'에서 골라 주세요." } : x)));
-  out.push(...common("main", main, product === "perfect" ? "내지" : "", product === "spring" && o.paper === "copy").filter((x) => product !== "card" || !/재단 여백이 없어요/.test(x.t)));
+  out.push(...common("main", main, product === "perfect" ? "내지" : "", product === "spring" && o.paper === "copy").filter((x) => (product !== "card" && product !== "leaflet") || !/배경이 끝까지 있는데 재단 여백이 없어요/.test(x.t)));
   if (main.pages.every(Boolean) && book) {
     const col = main.pages.filter((p) => p?.colored).length;
     if (product !== "saddle" && col === 0) out.push({ lv: "info", t: "색이 있는 쪽이 없어요 (모두 흑백)" }); // 한 쪽이라도 칼라면 칼라 (쪽수는 안 셈)

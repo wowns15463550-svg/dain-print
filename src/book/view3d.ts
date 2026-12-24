@@ -9,7 +9,7 @@ export type Face = { key: string; draw?: (px: number) => Promise<HTMLCanvasEleme
 export type Sheet = { f: Face; b: Face; th: number; cover?: boolean; /** 반투명 PVC 필름 */ film?: boolean };
 export type BookModel = { kind: "book"; W: number; H: number; sheets: Sheet[]; binding: "perfect" | "spring" | "saddle"; spine?: Face; top: boolean; /** 내지 종이 색 (미색 등) — 옆면에도 */ tint?: string };
 /** 영상에서 첫 펼침의 왼쪽 · 오른쪽 자리 (화면 비율 0~1) */
-export type Spot = { at: number; a: number; l: [number, number]; r: [number, number] };
+export type Spot = { at: number; a: number; l: [number, number]; r: [number, number]; /** 리플렛: 칸마다 아래 가운데, 접는 선마다 위 끝 */ fold?: { out: boolean; panels: [number, number][]; lines: [number, number][]; step: number } };
 export type FoldModel = { kind: "fold"; W: number; H: number; /** 안쪽면 기준 왼쪽부터 */ panels: number[]; inner: Face; outer: Face; type: string; /** 작은 명함을 크게 보여 줄 때의 배율 */ zoom?: number };
 export type Model = BookModel | FoldModel;
 
@@ -54,6 +54,12 @@ export class View3D {
   private flipK = 0;
   private flipTo = 0;
   private parts: any = {};
+  /** 접는 선 표시 */
+  private creases = true;
+  showCreases(on: boolean) {
+    this.creases = on;
+    this.dirty = true;
+  }
   private tween: { p0: any; p1: any; t0: number; q0?: any; q1?: any; /** 책 둘레를 돌아서 */ orbit?: boolean } | null = null;
   private lights: any = {};
   private glow = 0; // 0 = 평소 빛, 1 = 옆에서 비추는 빛 (종이 질감)
@@ -993,6 +999,33 @@ export class View3D {
       this.body.add(G);
       return { G, W };
     });
+    // 접는 선: 칸 오른쪽 끝마다 분홍 점선 (양면)
+    const z = m.zoom || 1;
+    P.crease = new THREE.MeshBasicMaterial({ color: "#E5006D", transparent: true, side: THREE.DoubleSide, depthWrite: false });
+    // 진한 바탕에서도 보이게 분홍 점선 밑에 흰 선
+    P.under = new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, side: THREE.DoubleSide, depthWrite: false });
+    P.p.slice(0, -1).forEach(({ G, W }: any) => {
+      const base = new THREE.PlaneGeometry(0.019 * z, H);
+      base.rotateX(-Math.PI / 2);
+      for (const y of [0.0032, -0.0032]) {
+        const u = new THREE.Mesh(base, P.under);
+        u.position.set(W, y, 0);
+        u.renderOrder = 3;
+        G.add(u);
+        (P.lines ||= []).push(u);
+      }
+      const step = 0.08 * z;
+      const N = Math.floor(H / step);
+      const one = new THREE.PlaneGeometry(0.011 * z, step * 0.64);
+      one.rotateX(-Math.PI / 2);
+      const line = new THREE.InstancedMesh(one, P.crease, N * 2);
+      const M = new THREE.Matrix4();
+      for (let i = 0; i < N * 2; i++) line.setMatrixAt(i, M.makeTranslation(W, i < N ? 0.004 : -0.004, -H / 2 + (H - N * step) / 2 + ((i % N) + 0.5) * step));
+      line.renderOrder = 4;
+      line.frustumCulled = false;
+      G.add(line);
+      (P.lines ||= []).push(line);
+    });
   }
   private layFold(m: FoldModel) {
     const P = this.parts.p as { G: any; W: number }[];
@@ -1038,6 +1071,12 @@ export class View3D {
       cx = mix(tot / 2, P[0].W / 2, ease(k));
     }
     P.forEach((p) => n > 1 && (p.G.position.x -= cx));
+    if (this.parts.crease) {
+      const a = this.creases ? cl(1.15 - k * 1.5) : 0;
+      this.parts.crease.opacity = a;
+      this.parts.under.opacity = a * 0.85;
+      (this.parts.lines || []).forEach((l: any) => (l.visible = a > 0.01));
+    }
     // 뒤집기
     const f = ease(this.flipK) * Math.PI;
     this.body.rotation.z = f;
@@ -1150,7 +1189,8 @@ export class View3D {
     const m = this.m;
     if (!m || this.filming) return null;
     const gen = this.gen;
-    const keep = { cur: this.cur, fold: this.foldTo, flip: this.flipTo };
+    const keep = { cur: this.cur, fold: this.foldTo, flip: this.flipTo, creases: this.creases };
+    this.creases = true;
     this.filming = true;
     this.anim = this.tween = null;
     this.spinNext = this.ctl.autoRotate = false;
@@ -1245,17 +1285,29 @@ export class View3D {
       };
       T = boardOn ? 3 : flat ? 1.7 : 1.1; // 사양을 읽을 시간
       gone = T;
-      if (!flat) run(m.panels.length > 2 ? 1.9 : 1.3, 1.5, (k) => (this.foldK = 1 - k), true);
+      // 리플렛은 접히는 자리가 가장 중요: 안쪽 · 겉면 모두 펼친 채로 멈춰 접는 선과 칸 폭을 보여 주고, 접을 때는 한 칸씩 천천히
+      const show = (sec: number) => holds.push({ at: 0, a: T - sec, b: T });
+      if (!flat) run(m.panels.length > 2 ? 1.9 : 1.3, 3, (k) => (this.foldK = 1 - k), true), show(3);
       const back = !!m.outer.draw || !flat;
-      if (back) run(1.1, flat ? 1.7 : 1.5, (k) => (this.flipK = k));
-      if (back && !flat) run(1.1, 0.5, (k) => (this.flipK = 1 - k));
-      if (!flat) run(m.panels.length > 2 ? 1.9 : 1.3, 0.8, (k) => (this.foldK = k), true);
+      if (back) run(1.1, flat ? 1.7 : 2.8, (k) => (this.flipK = k)), flat || show(2.8);
+      if (back && !flat) run(1, 0.3, (k) => (this.flipK = 1 - k));
+      if (m.type === "3단 접지") {
+        for (const s of [1, 2]) {
+          holds.push({ at: s, a: T - 0.2, b: T + 1.7 });
+          run(1.2, 0.6, (k) => (this.foldK = (s - 1 + k) / 2), true);
+        }
+        T += 0.5;
+      } else if (!flat) {
+        holds.push({ at: 3, a: T - 0.2, b: T + 1.9 });
+        run(1.7, 0.9, (k) => (this.foldK = k), true);
+      }
       if (flat && back) run(1.1, 0.9, (k) => (this.flipK = 1 - k));
       quick = turns[1]?.t ?? gone + 2.6; // 낱장 · 리플렛은 두 번째 움직임부터
       if (flat && !back) T += 4;
       const far = flat ? 1.3 : 1.05;
       eye(0, lie.to, lie.at, -0.42, far);
       if (flat) eye(T * 0.55, lie.to, lie.at, 0.04, 1.12);
+      else eye(gone + 2, lie.to, lie.at, -0.1, 1.06), eye(T - 4, lie.to, lie.at, 0.08, 1.06);
       eye(T, lie.to, lie.at, 0.32, far);
       await Promise.all([this.load(m.inner), this.load(m.outer)]);
     }
@@ -1303,6 +1355,7 @@ export class View3D {
       }
     } finally {
       this.filming = false;
+      this.creases = keep.creases;
       this.cam.clearViewOffset();
       if (!this.dead) {
         this.anim = null;
@@ -1321,7 +1374,23 @@ export class View3D {
     return { turns, ok };
   }
   private stick() {
-    if (!this.tags.length || this.m?.kind !== "book") return;
+    if (!this.tags.length) return;
+    if (this.m?.kind === "fold") {
+      const s = this.foldSpot();
+      const n = s.panels.length;
+      const show = this.creases && this.foldK < 0.02 && (this.flipK < 0.02 || this.flipK > 0.98);
+      const [W, H] = [this.el.clientWidth, this.el.clientHeight];
+      this.tags.forEach((t, i) => {
+        const [x, y] = i < n ? s.panels[i] : s.lines[i - n] || [0, 0];
+        const half = t.offsetWidth / 2 + 4;
+        t.dataset.out = s.out ? "1" : "";
+        t.style.visibility = show && x > 0 && x < 1 ? "visible" : "hidden";
+        t.style.left = `${Math.min(W - half, Math.max(half, x * W))}px`;
+        t.style.top = `${Math.min(H - 118, Math.max(i < n ? 60 : 30, y * H))}px`;
+      });
+      return;
+    }
+    if (this.m?.kind !== "book") return;
     const [l, r] = this.edges();
     [l, r].forEach(([x, y], i) => {
       const t = this.tags[i];
@@ -1331,6 +1400,21 @@ export class View3D {
       t.style.left = `${Math.min(W - half, Math.max(half, x * W))}px`;
       t.style.top = `${Math.min(this.el.clientHeight - (W < 640 ? 190 : 108), Math.max(120, y * this.el.clientHeight - 14))}px`;
     });
+  }
+  /** 지금 보이는 면에서 칸(아래 가운데) · 접는 선(위 끝)의 화면 자리, 왼쪽부터 */
+  private foldSpot(step = 0) {
+    const out = this.flipK > 0.5;
+    const P = (this.parts.p || []) as { G: any; W: number }[];
+    const h = (this.m!.H * U) / 2;
+    this.scene.updateMatrixWorld();
+    const at = (G: any, x: number, z: number): [number, number] => {
+      const v = new THREE.Vector3(x, 0, z).applyMatrix4(G.matrixWorld).project(this.cam);
+      return [(v.x + 1) / 2, (1 - v.y) / 2];
+    };
+    const panels = P.map((p) => at(p.G, p.W / 2, h));
+    const lines = P.slice(0, -1).map((p) => at(p.G, p.W, -h));
+    if (out) panels.reverse(), lines.reverse();
+    return { out, panels, lines, step };
   }
   /** 펼친 왼쪽 · 오른쪽 쪽의 아래 끝 (화면 비율 0~1). 상철은 위 · 아래 */
   private edges(): [[number, number], [number, number]] {
@@ -1345,7 +1429,8 @@ export class View3D {
   }
   private spotAt(holds: { at: number; a: number; b: number }[], t: number): Spot | null {
     const x = holds.find((y) => t >= y.a && t <= y.b);
-    if (!x || this.m?.kind !== "book") return null;
+    if (!x) return null;
+    if (this.m?.kind === "fold") return { at: x.at, a: Math.min(1, (t - x.a) / 0.25, (x.b - t) / 0.2), l: [0, 0], r: [0, 0], fold: this.foldSpot(x.at) };
     const [l, r] = this.edges();
     return { at: x.at, a: Math.min(1, (t - x.a) / 0.25, (x.b - t) / 0.2), l, r };
   }

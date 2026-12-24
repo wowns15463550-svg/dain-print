@@ -351,3 +351,19 @@ html[data-pvbig] :is(.hdr,.qm,.fab,.mob-bar,.dc-launch,.dc-panel){display:none!i
 @keyframes pvj{0%{box-shadow:0 0 0 0 rgba(255,225,74,.95),0 3px 10px rgba(13,21,38,.28)}100%{box-shadow:0 0 0 18px rgba(255,225,74,0),0 3px 10px rgba(13,21,38,.28)}}
 @media (prefers-reduced-motion:reduce){.pv-look1 em{animation:none}}
 @media (max-width:640px){.dn .pv-spec{padding:56px 40px 24px 14px;gap:0}.pv-spec div{font-size:11px;gap:7px}.dn .pv-spec dt{width:24px}.pv-look1 p{font-size:13px;padding:8px 12px;top:auto;left:50%;bottom:104px}.dn .pv-stage .pv-tag{top:152px;left:auto;right:14px;bottom:auto}.pv-look1 em{font-size:12px;padding:6px 10px}}
+
+/* 리플렛 접는 선 이름표 */
+.pv-crease.off span{display:none}
+.pv-crease span{visibility:hidden}
+.pv-crease em{text-align:center;line-height:1.3;font-size:12px;font-weight:600;padding:5px 12px;border-radius:10px;animation:none}
+.pv-crease em b{display:block;font-size:15px;font-weight:800}
+.pv-crease .ln{transform:translate(-50%,-100%)}
+.pv-crease .ln em{background:#E5006D;color:#fff;font-size:13px;font-weight:700;padding:4px 10px}
+.pv-crease .ln em b{font-size:13px}
+.pv-crease .ln em.bad{background:#D92B20}
+.pv-crease span .out,.pv-crease span[data-out="1"] .in{display:none}
+.pv-crease span[data-out="1"] .out{display:block}
+@media (max-width:640px){.pv-crease em{font-size:10.5px;padding:4px 7px}.pv-crease em b{font-size:13px}.pv-crease .ln em{font-size:11px;padding:3px 7px}.pv-crease .ln em b{font-size:11px}}
+.dn .pv-crease p{top:14px}
+.pv-stage:has(.pv-crease:not(.off)) .pv-hint{top:66px;bottom:auto}
+@media (max-width:640px){.dn .pv-crease p{display:none}}

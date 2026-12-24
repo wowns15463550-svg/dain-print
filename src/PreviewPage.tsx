@@ -14,7 +14,7 @@ import { panZoom } from "./book/wheel";
 import { flipSound, soundOn } from "./book/sound";
 import { Drop } from "./book/Drop";
 import Overview, { type Side, type Spread } from "./Overview";
-import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, coverFile, panelsOf, sheetTh, spineOf, paperName, guessTh, trimAt, baseSize, planCover, wrapTrim, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
+import { analyze, dangers, foldLines, judge, PAPERS, PAPER_OF, finOf, canCoat, coverFile, panelsOf, seamsOf, sheetTh, spineOf, paperName, guessTh, trimAt, baseSize, planCover, wrapTrim, SAFE, SIZES, trimOf, type Box, type Issue, type Opts, type PageInfo, type Product, type Trim } from "./book/checks";
 import type { Face, Model, Sheet, View3D } from "./book/view3d";
 
 const PRODUCTS: { id: Product; name: string; sub: string; slug: string; sizes: string[] }[] = [
@@ -870,6 +870,21 @@ function PreviewView() {
     return <Flat hi={hi} tone={tone} margin={bare} key={s.id + r.page} src={s} i={r.page} trim={t} info={info[r.slot][r.page]} spine={product === "spring" && !topE ? side : undefined} wrap={r.slot === "cover" && plan.mode === "wrap" ? plan : undefined} title={r.slot === "cover" ? (plan.mode === "wrap" ? "뒤표지 · 책등 · 앞표지" : `표지 ${r.page + 1}쪽`) : `${r.page + 1}쪽`} />;
   };
   const folds = trim && product === "leaflet" ? panelsOf(o.fold, trim.W) : null;
+  // 접는 선 이름표 (0 = 겉면 · 앞면, 1 = 안쪽면 · 뒷면). 병풍은 화면에 먼저 보이는 면이 앞면
+  const foldTags = folds && folds.front.length > 1 && main && trim ? (() => {
+    const zf = isZ(o.fold);
+    const of = (i: number) => {
+      const w = i ? folds.back : folds.front;
+      const s = leaf || i >= main.n ? [] : seamsOf(info.main[i], trims[i] || trim, w);
+      return { p: w.map((x, k): [string, number] => [folds.names[i][k], x]), off: w.slice(1).map((_, k) => s[k]?.off) };
+    };
+    const sd = zf ? [of(1), of(0)] : [of(0), of(1)]; // 화면에서 위로 놓인 면이 1번
+    return {
+      panels: sd.map((x) => x.p),
+      off: sd.map((x) => x.off),
+      steps: o.fold === "3단 접지" ? [`먼저 ${+folds.front[0].toFixed(1)}mm 칸을 안으로 접어요`, "그 위로 앞표지를 덮어요"] : ["", "", o.fold === "반접지" ? "가운데를 반으로 접어요" : "번갈아 지그재그로 접어요"],
+    };
+  })() : null;
   // 책등: 내지 쪽수 + 면 + 종이로 자동 계산
   const inCover = !!main && product === "perfect" && !cover && o.joined && main.n >= 3; // 내지 1쪽 · 마지막 쪽으로 표지
   const innerN = main ? (inCover ? main.n - 2 : main.n) : 0;
@@ -917,6 +932,7 @@ function PreviewView() {
   };
   // 표지를 넘겨 처음 펼친 자리 (스프링은 필름 다음)에서만 왼쪽 · 오른쪽 안내
   const firstAt = product === "spring" ? 2 : 1;
+  const [crease, setCrease] = useState(true);
   const tagEls = useRef<HTMLElement[]>([]);
   const tagRef = (i: number) => (el: HTMLElement | null) => {
     if (el) tagEls.current[i] = el;
@@ -1133,6 +1149,24 @@ function PreviewView() {
                   {sidesOf(cur).map((t, i) => <span key={i} ref={tagRef(i)}><em style={{ animationDelay: ".7s" }}>{t}</em></span>)}
                 </div>
               )}
+              {main && foldTags && built && mode === "3d" && !film && (
+                <div className={"pv-look1 pv-crease" + (crease ? "" : " off")} key={main.id + o.fold}>
+                  {crease && cur < 0.5 && <p><b>분홍 선</b>이 접히는 자리예요. 디자인과 맞는지 확인해 보세요</p>}
+                  {folds!.front.map((_, i) => (
+                    <span key={"p" + i} ref={tagRef(i)}>
+                      {foldTags.panels.map((s, k) => <em key={k} className={k ? "in" : "out"}><b>{+s[i][1].toFixed(1)}mm</b>{s[i][0]}</em>)}
+                    </span>
+                  ))}
+                  {folds!.front.slice(1).map((_, i) => (
+                    <span key={"l" + i} className="ln" ref={tagRef(folds!.front.length + i)}>
+                      {foldTags.off.map((s, k) => {
+                        const bad = s[i] !== undefined && Math.abs(s[i]!) > 0.9;
+                        return <em key={k} className={(k ? "in" : "out") + (bad ? " bad" : "")}>{bad ? <><b>접는 선</b>{Math.abs(s[i]!).toFixed(1)}mm 어긋남</> : "접는 선"}</em>;
+                      })}
+                    </span>
+                  ))}
+                </div>
+              )}
               {main && mode === "3d" && !busy3 && <img className="pv-logo" src="/assets/logo-dain.svg" alt="" />}
               {main && mode === "3d" && up && (
                 <div className="pv-tools">
@@ -1156,6 +1190,7 @@ function PreviewView() {
                   <button type="button" onClick={() => view.current?.home(true, true)}>위에서</button>
                   {desk !== "none" && <button type="button" onClick={() => view.current?.home(true, "room")}>방에서</button>}
                   <button type="button" onClick={() => view.current?.home()}>처음 자리</button>
+                  {foldTags && <button type="button" aria-pressed={crease} onClick={() => { view.current?.showCreases(!crease); setCrease(!crease); }}>{crease ? "접는 선 숨기기" : "접는 선 보기"}</button>}
                   <button type="button" onClick={() => view.current?.feel()}>종이 질감</button>
                   <button type="button" onClick={savePic}>사진 저장</button>
                   <button type="button" onClick={() => setFilm("open")}>영상 저장</button>
@@ -1174,7 +1209,7 @@ function PreviewView() {
                   {sound ? "소리 켜짐" : "소리 꺼짐"}
                 </button>
               )}
-              {main && mode === "3d" && film && <FilmBox name={saveName} view={() => view.current} text={{ rows: spec, sides: isBook ? sidesOf : undefined }} onClose={() => setFilm("")} onRun={(on) => setFilm(on ? "run" : "open")} />}
+              {main && mode === "3d" && film && <FilmBox name={saveName} view={() => view.current} text={{ rows: spec, sides: isBook ? sidesOf : undefined, folds: foldTags, loose: !isBook && !foldTags }} onClose={() => setFilm("")} onRun={(on) => setFilm(on ? "run" : "open")} />}
               {main && <button type="button" className="pv-big" onClick={() => setBig(!big)}>{big ? "작게" : "크게 보기"}</button>}
               {big && isBook && mode === "3d" && (
                 <>
