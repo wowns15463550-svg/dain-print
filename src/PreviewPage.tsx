@@ -880,7 +880,7 @@ function PreviewView() {
   const qtyN = Math.max(step, Math.round(qty / step) * step);
   const quote = main && trim ? quoteOf({ product, size: trim.name, W: trim.W, H: trim.H, pages: product === "perfect" ? innerN : main.n, kinds: kindsN, side: o.side, coverSide: o.coverSide, inner: o.inner, full: o.paper === "mojo", coat: o.coat, qty: qtyN }) : null;
   const colN = info.main.filter((x) => x?.colored).length;
-  const inkT = tone === "gray" || (!checking && colN === 0) ? "흑백" : colN === (main?.n ?? 0) || checking ? "칼라" : `칼라 ${colN}쪽 + 흑백 ${(main?.n ?? 0) - colN}쪽`;
+  const inkT = tone === "gray" || (!checking && colN === 0) ? "흑백" : "칼라"; // 한 쪽이라도 칼라면 칼라
   // 사양 (화면 요약과 영상에 같이 씀)
   const spec: [string, string][] = [];
   if (main && trim) {

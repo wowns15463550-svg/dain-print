@@ -391,18 +391,18 @@ export type Opts = { size: string; side: "both" | "one"; coverSide: "one" | "bot
 
 /** 내지 종이별 한 쪽 두께(mm) — brprint.co.kr 책등 계산기 값 (모조 백색 100g 0.059는 사장님 기준 100쪽 5.9mm와 같음) */
 export const PAPERS: Record<string, { p: number; tint?: string }> = {
-  "모조지 80g": { p: 0.0461 },
+  "모조지 80g": { p: 0.046108 },
   "모조지 100g": { p: 0.059 },
   "모조지 150g": { p: 0.085 },
-  "미색모조지 80g": { p: 0.0453, tint: "#FBF2DC" },
-  "미색모조지 100g": { p: 0.0564, tint: "#FBF2DC" },
-  "스노우지 100g": { p: 0.0439 },
-  "스노우지 120g": { p: 0.0581 },
-  "스노우지 150g": { p: 0.0723 },
+  "미색모조지 80g": { p: 0.045313, tint: "#FDFAF0" },
+  "미색모조지 100g": { p: 0.056436, tint: "#FDFAF0" },
+  "스노우지 100g": { p: 0.043902 },
+  "스노우지 120g": { p: 0.058133 },
+  "스노우지 150g": { p: 0.072292 },
   "랑데뷰 105g": { p: 0.064 },
-  "랑데뷰 130g": { p: 0.0848 },
-  "랑데뷰 160g": { p: 0.1109 },
-  "랑데뷰 190g": { p: 0.1306 },
+  "랑데뷰 130g": { p: 0.084844 },
+  "랑데뷰 160g": { p: 0.110882 },
+  "랑데뷰 190g": { p: 0.130556 },
   "랑데뷰 240g": { p: 0.165 }, // 표에 없어 어림
   "스노우지 200g": { p: 0.1 },
   "스노우지 250g": { p: 0.125 }, // 표에 없어 어림
@@ -757,7 +757,7 @@ export function judge(product: Product, o: Opts, main: Slot | null, cover: Slot 
   out.push(...common("main", main, product === "perfect" ? "내지" : "", product === "spring" && o.paper === "copy").filter((x) => product !== "card" || !/재단 여백이 없어요/.test(x.t)));
   if (main.pages.every(Boolean) && book) {
     const col = main.pages.filter((p) => p?.colored).length;
-    if (product !== "saddle") out.push({ lv: "info", t: col === 0 ? "색이 있는 쪽이 없어요 (모두 흑백)" : `칼라 ${col}쪽 · 흑백 ${n - col}쪽` });
+    if (product !== "saddle" && col === 0) out.push({ lv: "info", t: "색이 있는 쪽이 없어요 (모두 흑백)" }); // 한 쪽이라도 칼라면 칼라 (쪽수는 안 셈)
   }
   if (main.pages.every(Boolean) && book) out.push(...numbering(main), ...blanks(main, product === "perfect"));
   const drop = (re: RegExp) => {

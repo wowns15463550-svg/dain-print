@@ -6,7 +6,8 @@ import type { View3D } from "./view3d";
 export type Shape = "tall" | "square" | "wide";
 export type Film = { blob: Blob; w: number; h: number; sec: number; sound: boolean; /** 어디서나 열리는 형식인지 (H.264) */ wide: boolean };
 /** 영상에 넣는 글: 사양 줄과, n장 넘겼을 때 왼쪽 · 오른쪽 이름 */
-export type FilmText = { rows: [string, string][]; sides?: (n: number) => [string, string] };
+export type Look = "card" | "navy" | "plain" | "ticket";
+export type FilmText = { look?: Look; rows: [string, string][]; sides?: (n: number) => [string, string] };
 export const canFilm = () => typeof window !== "undefined" && "VideoEncoder" in window && "VideoFrame" in window;
 
 const FPS = (typeof window !== "undefined" && (window as any).__filmFps) || 30; // 시험할 때만 낮춤
@@ -75,22 +76,29 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
   const font = (px: number, b = 700) => `${b} ${Math.round(px)}px Pretendard, "Noto Sans KR", sans-serif`;
   const lw = m * 0.2;
   const lh = logo ? (lw * logo.height) / logo.width : 0;
-  await (document as any).fonts?.load?.("700 30px Pretendard", (text?.rows.flat().join("") || "") + "왼쪽오른쪽위아래내지표지안쪽백지뒷면빈쪽·()0123456789dainprint.co.kr").catch?.(() => {});
+  await (document as any).fonts?.load?.("700 30px Pretendard", (text?.rows.flat().join("") || "") + "왼쪽오른쪽위아래내지표지안쪽백지뒷면빈쪽·()0123456789dainprint.co.kr제작 사양").catch?.(() => {});
   const rows = text?.rows || [];
   const top = shape === "tall" ? h * 0.075 : m * 0.045; // 로고 자리
   const p0 = m * 0.018;
-  const board = rows.length ? specBoard(rows, shape, w, h, m, top + lh + p0 * 2 + m * 0.02, font) : null;
+  const look = text?.look || "card";
+  const [pillBg, pillInk] = look === "navy" ? ["#0E1A33", "#fff"] : look === "plain" ? ["#FFE14A", "#0D1526"] : look === "ticket" ? ["#fff", "#0D1526"] : ["#1E4BD2", "#fff"];
+  const board = rows.length ? specBoard(rows, shape, w, h, m, top + lh + p0 * 2 + m * 0.02, font, look) : null;
   const room = !board ? { x: 0, y: 0, k: 1, up: 1 } : shape === "tall" ? { x: 0, y: 0.115, k: 1, up: 1.22 } : shape === "square" ? { x: 0, y: -0.095, k: 1.2, up: 1.12 } : { x: 0.135, y: 0, k: 1.06, up: 1 };
   const pill = (t: string, x: number, y: number) => {
     g.font = font(m * 0.034);
     const W = g.measureText(t).width + m * 0.05;
     const H = m * 0.062;
     const X = Math.min(w - W - m * 0.02, Math.max(m * 0.02, x - W / 2));
-    g.fillStyle = "#1E4BD2";
+    g.fillStyle = pillBg;
     g.beginPath();
     g.roundRect ? g.roundRect(X, y - H / 2, W, H, H / 2) : g.rect(X, y - H / 2, W, H);
     g.fill();
-    g.fillStyle = "#fff";
+    if (look === "ticket") {
+      g.strokeStyle = "#0D1526";
+      g.lineWidth = m * 0.003;
+      g.stroke();
+    }
+    g.fillStyle = pillInk;
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText(t, X + W / 2, y + m * 0.002);
@@ -108,6 +116,7 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
       g.fillStyle = bg;
       g.fillRect(0, 0, w, h);
       g.drawImage(gl, 0, 0, w, h);
+      if (board) g.drawImage(board.cv, board.x, board.y);
       if (logo) {
         // 작은 로고 (릴스 · 쇼츠 글자에 안 가리게 왼쪽 위)
         const p = m * 0.018;
@@ -118,7 +127,6 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
         g.fill();
         g.drawImage(logo, x + p, y + p, lw, lh);
       }
-      if (board) g.drawImage(board.cv, board.x, board.y);
       const nm = spot && text?.sides?.(spot.at);
       if (spot && nm) {
         g.globalAlpha = Math.max(0, spot.a);
@@ -164,19 +172,23 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
   }
 }
 
-/** 사양표: 세로는 로고 아래, 정사각은 맨 아래 두 줄, 가로는 왼쪽 */
-function specBoard(rows: [string, string][], shape: Shape, w: number, h: number, m: number, below: number, font: (px: number, b?: number) => string) {
+/** 사양표: 세로는 로고 아래, 정사각은 맨 아래 두 줄, 가로는 왼쪽. 모양 4가지 */
+function specBoard(rows: [string, string][], shape: Shape, w: number, h: number, m: number, below: number, font: (px: number, b?: number) => string, look: Look) {
   const cv = document.createElement("canvas");
   const g = cv.getContext("2d")!;
-  const pad = m * 0.028;
+  const tick = look === "ticket";
+  const plain = look === "plain";
+  const pad = m * (tick ? 0.022 : 0.028);
   const x = m * 0.045;
   const cols = shape === "square" ? 2 : 1;
   const px = shape === "tall" ? m * 0.036 : shape === "square" ? m * 0.026 : m * 0.028;
   const W = shape === "wide" ? w * 0.255 : w - 2 * x;
-  const colW = (W - pad * 2 - (cols - 1) * pad) / cols;
+  const colW = (W - pad * 2 - (cols - 1) * pad * (tick ? 2 : 1)) / cols;
   const stack = shape === "wide"; // 좁은 칸은 이름 아래에 값
   const key = px * (stack ? 0 : 3.1);
   const line = px * 1.42;
+  const gap = px * (tick ? 0.62 : 0.42);
+  const head = tick && shape !== "square" ? px * 1.9 : 0; // 작업표 머리
   // 긴 값은 줄을 나눔 (가운뎃점 자리에서)
   const wrap = (t: string) => {
     g.font = font(px);
@@ -190,35 +202,76 @@ function specBoard(rows: [string, string][], shape: Shape, w: number, h: number,
     return [...out, cur];
   };
   const cells = rows.map(([k, v]) => ({ k, v: wrap(v) }));
-  const hOf = (c: { v: string[] }) => c.v.length * line + (stack ? px * 1.25 : 0) + px * 0.42;
+  const hOf = (c: { v: string[] }) => c.v.length * line + (stack ? px * 1.25 : 0) + gap;
   const per = Math.ceil(cells.length / cols);
   const colsOf = Array.from({ length: cols }, (_, i) => cells.slice(i * per, (i + 1) * per));
-  const H = Math.max(...colsOf.map((c) => c.reduce((a, b) => a + hOf(b), 0))) + pad * 2 - px * 0.42;
-  cv.width = Math.ceil(W);
-  cv.height = Math.ceil(H);
-  g.fillStyle = "rgba(255,255,255,.93)";
-  g.beginPath();
-  g.roundRect ? g.roundRect(0, 0, W, H, m * 0.014) : g.rect(0, 0, W, H);
-  g.fill();
+  const H = Math.max(...colsOf.map((c) => c.reduce((a, b) => a + hOf(b), 0))) + pad * 2 - gap + head;
+  const y0 = shape === "square" ? h - H - x : below;
+  // 글자만: 화면 전체를 쓰고 글자 뒤만 어둡게
+  cv.width = Math.ceil(plain ? w : W);
+  cv.height = Math.ceil(plain ? h : H);
+  if (plain) {
+    const q = shape === "wide" ? g.createLinearGradient(0, 0, w * 0.34, 0) : shape === "tall" ? g.createLinearGradient(0, 0, 0, y0 + H * 1.35) : g.createLinearGradient(0, h, 0, y0 - H * 0.3);
+    q.addColorStop(0, "rgba(10,16,30,.78)");
+    q.addColorStop(0.6, "rgba(10,16,30,.6)");
+    q.addColorStop(1, "rgba(10,16,30,0)");
+    g.fillStyle = q;
+    g.fillRect(0, 0, w, h);
+    g.translate(x, y0);
+  } else {
+    g.fillStyle = look === "navy" ? "rgba(14,26,51,.94)" : tick ? "#fff" : "rgba(255,255,255,.93)";
+    g.beginPath();
+    tick ? g.rect(0, 0, W, H) : g.roundRect(0, 0, W, H, m * 0.014);
+    g.fill();
+  }
   g.textBaseline = "middle";
+  if (look === "navy") {
+    // 왼쪽 CMYK 세로 띠
+    g.save();
+    g.clip();
+    ["#1FAFE6", "#E5127D", "#FFE600", "#2B3A5C"].forEach((c, i) => ((g.fillStyle = c), g.fillRect(0, (H * i) / 4, m * 0.009, H / 4 + 1)));
+    g.restore();
+  }
+  if (tick) {
+    g.fillStyle = "#0D1526";
+    g.fillRect(0, 0, W, head);
+    g.fillStyle = "#fff";
+    g.font = font(px * 0.95);
+    if (head) g.fillText("제작 사양", pad, head / 2);
+    if (!stack) {
+      g.fillStyle = "#EEF1F6";
+      for (let i = 0; i < cols; i++) g.fillRect(i * (colW + pad * 2), head, pad + key - px * 0.45, H - head);
+    }
+  }
+  const [cKey, cVal] = look === "navy" ? ["#9DB4E8", "#fff"] : plain ? ["#FFE14A", "#fff"] : ["#5B6577", "#0D1526"];
   colsOf.forEach((c, i) => {
-    let y = pad;
-    const X = pad + i * (colW + pad);
-    for (const r of c) {
-      g.fillStyle = "#5B6577";
-      g.font = font(stack ? px * 0.8 : px, 600);
+    let y = pad + head;
+    const X = pad + i * (colW + pad * (tick ? 2 : 1));
+    c.forEach((r, n) => {
+      if (tick && n) {
+        g.fillStyle = "#C9D0DC";
+        g.fillRect(X - pad, y - gap / 2, colW + pad * 2, Math.max(1, m * 0.0016));
+      }
+      g.fillStyle = cKey;
+      g.font = font(stack ? px * 0.8 : px, plain ? 700 : 600);
       g.fillText(r.k, X, y + (stack ? px * 0.55 : line / 2));
       if (stack) y += px * 1.25;
-      g.fillStyle = "#0D1526";
+      g.fillStyle = cVal;
       g.font = font(px);
       for (const t of r.v) {
         g.fillText(t, X + key, y + line / 2, colW - key);
         y += line;
       }
-      y += px * 0.42;
-    }
+      y += gap;
+    });
   });
-  return { cv, x, y: shape === "square" ? h - H - x : below };
+  if (tick) {
+    g.strokeStyle = "#0D1526";
+    g.lineWidth = m * 0.004;
+    g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, W - g.lineWidth, H - g.lineWidth);
+    if (cols > 1) g.fillStyle = "#0D1526", g.fillRect(colW + pad * 2, head, m * 0.002, H - head);
+  }
+  return { cv, x: plain ? 0 : x, y: plain ? 0 : y0 };
 }
 
 async function addSound(mux: Muxer<ArrayBufferTarget>, c: AudioEncoderConfig, turns: { t: number; stiff: boolean }[], sec: number) {

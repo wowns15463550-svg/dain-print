@@ -1,14 +1,30 @@
 // 파일 검사: 넘기는 영상 저장 창
 import { useEffect, useRef, useState } from "react";
-import type { Film, FilmText, Shape } from "./book/film";
+import type { Film, FilmText, Look, Shape } from "./book/film";
 import type { View3D } from "./book/view3d";
 
 const SHAPES: [Shape, string, string][] = [["tall", "세로", "릴스 · 쇼츠"], ["square", "정사각", "피드 · 카톡"], ["wide", "가로", "컴퓨터 · 유튜브"]];
+
+const LOOKS: [Look, string][] = [["card", "하얀 카드"], ["navy", "남색 카드"], ["plain", "글자만"], ["ticket", "작업표"]];
+const lastLook = (): Look => {
+  try {
+    const x = localStorage.getItem("dain-film-look") as Look;
+    if (LOOKS.some(([k]) => k === x)) return x;
+  } catch {}
+  return "card";
+};
 
 export function FilmBox({ view, text, onClose, onRun }: { view: () => View3D | null; text: FilmText; onClose: () => void; onRun: (on: boolean) => void }) {
   const [shape, setShape] = useState<Shape>("tall");
   const [sound, setSound] = useState(true);
   const [spec, setSpec] = useState(true);
+  const [look, setLook] = useState<Look>(lastLook);
+  const pickLook = (x: Look) => {
+    setLook(x);
+    try {
+      localStorage.setItem("dain-film-look", x); // 다음에도 같은 모양
+    } catch {}
+  };
   const [k, setK] = useState<number | null>(null);
   const [out, setOut] = useState<(Film & { url: string }) | null>(null);
   const [err, setErr] = useState("");
@@ -39,7 +55,7 @@ export function FilmBox({ view, text, onClose, onRun }: { view: () => View3D | n
       const { canFilm, makeFilm } = await import("./book/film");
       if (!canFilm()) throw new Error("no encoder");
       let shown = 0;
-      const f = await makeFilm(v, shape, sound, spec ? text : null, (x) => {
+      const f = await makeFilm(v, shape, sound, spec ? { ...text, look } : null, (x) => {
         const p = Math.round(x * 100);
         if (p !== shown) setK((shown = p) / 100);
       }, () => halt.current);
@@ -96,6 +112,16 @@ export function FilmBox({ view, text, onClose, onRun }: { view: () => View3D | n
           <label>
             <input type="checkbox" checked={spec} onChange={(e) => setSpec(e.target.checked)} /> 크기 · 종이 · 코팅 사양 넣기
           </label>
+          {spec && (
+            <div className="lk" role="radiogroup" aria-label="사양 글자 모양">
+              {LOOKS.map(([id, n]) => (
+                <button key={id} type="button" role="radio" aria-checked={look === id} onClick={() => pickLook(id)}>
+                  <img src={`/assets/pv-film-${id}.webp`} alt="" width={120} height={120} />
+                  {n}
+                </button>
+              ))}
+            </div>
+          )}
           <label>
             <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> 넘기는 소리 넣기
           </label>
