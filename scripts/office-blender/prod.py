@@ -57,7 +57,7 @@ for n in range(len(pr)-1): F.append([n*2,n*2+1,n*2+3,n*2+2])
 me=bpy.data.meshes.new("bg");me.from_pydata(V,[],F);me.materials.append(mat("bg",col=(.62,.63,.645),rough=.75))
 for p in me.polygons: p.use_smooth=True
 S.collection.objects.link(bpy.data.objects.new("bg",me))
-CAM=dict(work=((-.9,-9.6,4.3),(-.05,-.35,.78),63),spring=((-1.0,-6.1,6.6),(.4,-.2,.05),80))[KIND]
+CAM=dict(work=((-.9,-9.6,4.3),(-.05,-.35,.78),63),spring=((-1.0,-6.1,6.6),(.4,-.52,.05),82))[KIND]
 if KIND=="work":
     # 세워 둔 네 권 + 앞에 눕힌 두 권
     for n,(x,y,a,c) in enumerate([(-2.62,.98,-15,"#1E4BD2"),(-1.32,.68,-15,"#E4572E"),(-.02,.38,-15,"#0E8F78"),(1.28,.08,-15,"#3B2A78")]):
