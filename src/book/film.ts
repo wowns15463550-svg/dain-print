@@ -11,7 +11,7 @@ export type FilmText = { look?: Look; rows: [string, string][]; sides?: (n: numb
 export const canFilm = () => typeof window !== "undefined" && "VideoEncoder" in window && "VideoFrame" in window;
 
 /** 영상 아래에 작게 들어가는 안내 */
-export const NOTE = ["쪽 순서와 왼쪽 · 오른쪽을 확인하는 참고용 영상이에요.", "실제 인쇄물과 색 · 질감은 다를 수 있어요."];
+export const NOTE = ["참고용 영상이에요", "쪽 순서와 왼쪽 · 오른쪽을 확인해 주세요", "실제 인쇄물과 색 · 질감은 다를 수 있어요"];
 const FPS = (typeof window !== "undefined" && (window as any).__filmFps) || 30; // 시험할 때만 낮춤
 const SR = 48000;
 const SIZE: Record<Shape, [number, number]> = { tall: [1080, 1920], square: [1080, 1080], wide: [1920, 1080] };
@@ -106,14 +106,22 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
     g.fillText(t, X + W / 2, y + m * 0.002);
     g.textBaseline = "alphabetic";
   };
-  const note = (x: number, y: number, ink: string, soft: boolean) => {
-    g.font = font(m * 0.0245, 600);
+  // 가운데 x, 위쪽 y. 첫 줄 '참고용'은 크고 굵은 노란 글씨
+  const note = (x: number, y: number, k: number) => {
+    const px = m * 0.039 * k;
     g.textAlign = "center";
-    g.fillStyle = ink;
-    if (soft) (g.shadowColor = "rgba(10,16,30,.75)"), (g.shadowBlur = m * 0.012);
-    NOTE.forEach((t, k) => g.fillText(t, x, y + k * m * 0.036));
-    g.shadowBlur = 0;
-    g.shadowColor = "transparent";
+    g.font = font(px, 700);
+    const W = Math.max(...NOTE.slice(1).map((t) => g.measureText(t).width)) + px * 2;
+    g.fillStyle = "rgba(13,21,38,.8)";
+    g.beginPath();
+    g.roundRect ? g.roundRect(x - W / 2, y, W, px * 5.35, px * 0.6) : g.rect(x - W / 2, y, W, px * 5.35);
+    g.fill();
+    g.font = font(px * 1.5, 800);
+    g.fillStyle = "#FFE14A";
+    g.fillText(NOTE[0], x, y + px * 1.8);
+    g.font = font(px, 700);
+    g.fillStyle = "#fff";
+    NOTE.slice(1).forEach((t, n) => g.fillText(t, x, y + px * (3.2 + n * 1.4)));
   };
   let i = 0;
   let sec = 0;
@@ -153,9 +161,10 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
       // 참고용 안내: 사양이 사라진 뒤 첫 장을 보는 동안만, 빨리 넘기기 시작하면 사라짐
       const nt = Math.min(board ? 1 - on : 1, memo);
       if (nt > 0) {
-        g.globalAlpha = nt * 0.92;
-        if (shape === "wide") note(w - m * 0.36, m * 0.07, "#fff", true); // 가로는 책 아래에 자리가 없어 오른쪽 위
-        else note(w / 2, shape === "tall" ? h * 0.8 : h - m * 0.075, "#fff", true);
+        g.globalAlpha = nt;
+        if (shape === "wide") note(w - m * 0.31, m * 0.02, 0.72); // 가로는 책 아래에 자리가 없어 오른쪽 위
+        else if (shape === "tall") note(w / 2, h * 0.765, 1);
+        else note(w * 0.655, m * 0.03, 0.86); // 정사각은 로고 옆 (아래는 왼쪽 · 오른쪽 이름표 자리)
         g.globalAlpha = 1;
       }
       const e = Math.min(1, Math.max(0, (t - (total - 1.8)) / 0.5));

@@ -1130,7 +1130,7 @@ function PreviewView() {
               {main && isBook && built && mode === "3d" && !up && !film && cur === firstAt && cur < total && (
                 <div className="pv-look1" key={main.id} aria-live="polite">
                   <p><b>{topE ? "위 · 아래" : "왼쪽 · 오른쪽"}</b> 쪽이 맞는지 꼭 확인해 보세요</p>
-                  {sidesOf(cur).map((t, i) => <span key={i} ref={tagRef(i)}><em style={{ animationDelay: `${0.45 + i * 0.35}s` }}>{t}</em></span>)}
+                  {sidesOf(cur).map((t, i) => <span key={i} ref={tagRef(i)}><em style={{ animationDelay: ".7s" }}>{t}</em></span>)}
                 </div>
               )}
               {main && mode === "3d" && !busy3 && <img className="pv-logo" src="/assets/logo-dain.svg" alt="" />}

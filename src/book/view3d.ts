@@ -185,7 +185,7 @@ export class View3D {
       o.geometry.dispose();
     }
     this.desk = this.edge = null;
-    // 나무 책상 · 린넨은 집 같은 방, 작업대는 인쇄소. '기본' 배경에서는 방을 치움
+    // 나무 책상 · 린넨은 집 같은 방, 작업대는 사무실. '기본' 배경에서는 방을 치움
     const want: RoomKind | "" = !url ? "" : /mat/.test(url) ? "shop" : "home";
     if (this.room && this.roomKind !== want) {
       this.scene.remove(this.room.group);
