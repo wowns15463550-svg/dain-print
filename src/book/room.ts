@@ -1,7 +1,7 @@
 // 책상을 둘러싼 진짜 3D 방: 벽 네 면(똑바로 찍은 사진) · 바닥 · 천장 + 벽 앞에 세운 가구
 // 단위: 1 = 10cm. 사진과 자리 값은 scripts/make-room.py가 만듦
 import * as THREE from "three";
-import { makeOffice } from "./office";
+import { loadOffice } from "./office";
 
 export const ROOM_R = 25.26; // 방 가운데에서 벽까지
 const H = 24.74; // 벽 높이
@@ -12,30 +12,22 @@ const HOME: Record<string, Spr> = {"books": [0.00234, 0.95907, 0.28672, 0.03915,
 
 const VS = "varying vec2 u; varying vec3 w; varying vec3 n; void main(){ u = uv; n = normalize(mat3(modelMatrix) * normal); vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }";
 
-/** 사무실 가구 아래 그늘 [옆, 벽에서, 폭, 깊이, 둥근 그늘] */
-const SHADES: Record<string, [number, number, number, number, number?][]> = {
-  n: [[-9, 3, 30, 9], [14, 5, 17, 11], [22.8, 3, 5, 7]],
-  e: [[-9.2, 4.4, 18, 12], [8.6, 4.4, 18, 12], [-9.8, 10.6, 9, 9, 1], [9.4, 10.6, 9, 9, 1]],
-  s: [[-20.6, 3.2, 8, 9]],
-  w: [[-2.3, 2, 33, 8], [15.9, 3, 10, 8], [-21, 4, 6, 6, 1]],
-};
-
 export type RoomKind = "home" | "shop";
 export function makeRoom(done: () => void, dead: () => boolean, kind: RoomKind = "home") {
-  const shop = kind === "shop";
+  if (kind === "shop") return makeShop(done, dead);
   const A = HOME;
   const g = new THREE.Group();
   const trash: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(x: T) => (trash.push(x), x);
   const load = (name: string, repeat = false) => {
-    const t = keep(new THREE.TextureLoader().load(`/assets/pv-${shop ? "shop" : "room"}-${name}.webp`, () => (dead() ? t.dispose() : done())));
+    const t = keep(new THREE.TextureLoader().load(`/assets/pv-room-${name}.webp`, () => (dead() ? t.dispose() : done())));
     t.generateMipmaps = true;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.anisotropy = 8;
     if (repeat) t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
     return t;
   };
-  const items = shop ? null : load("items");
+  const items = load("items");
   const mat = (o: { map?: any; color?: string; frag: string; alpha?: boolean; under?: boolean; side?: any }) =>
     keep(
       new THREE.ShaderMaterial({
@@ -90,40 +82,13 @@ export function makeRoom(done: () => void, dead: () => boolean, kind: RoomKind =
     for (const d of [-1, 1]) add(p, q(deep, s[6]), side, s[4] + (d * s[5]) / 2, FY + s[6] / 2, -R + deep / 2).rotation.y = (d * Math.PI) / 2;
     return front;
   };
-  const blob2 = mat({ alpha: true, frag: "float d = 1. - smoothstep(.1, 1., length(u - .5) * 2.); gl_FragColor = vec4(.12, .13, .16, d * .5);" });
-  const office = shop ? makeOffice(keep, FY, R) : null;
-  const wall = shop ? load("wall") : null;
-  /** 사무실 창: 바깥 풍경 + 두께 있는 창틀 + 반쯤 내린 블라인드 */
-  const windowOn = (p: any) => {
-    const t = keep(new THREE.TextureLoader().load("/assets/pv-room-n.webp", () => (dead() ? t.dispose() : done())));
-    t.generateMipmaps = true;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    const view = mat({ map: t, frag: "gl_FragColor = vec4(mix(texture2D(map, vec2(.2495, .3815) + u * vec2(.4985, .577)).rgb, vec3(1.), .12), 1.);" });
-    const [x, y, w, h] = [-9, FY + 15.6, 24, 13.2];
-    add(p, new THREE.PlaneGeometry(w, h), view, x, y, -R + 0.05);
-    const frame = mat({ color: "#EEF0F2", frag: "gl_FragColor = vec4(col * (.86 + .14 * n.y + .06 * n.z), 1.);" });
-    const bar = (a: number, b: number, c: number, d: number, e = 0.9) => add(p, new THREE.BoxGeometry(c, d, e), frame, a, b, -R + e / 2);
-    bar(x, y + h / 2 + 0.2, w + 1, 0.7), bar(x, y - h / 2 - 0.2, w + 1.6, 0.5, 1.6);
-    for (const s of [-1, 1]) bar(x + s * (w / 2 + 0.2), y, 0.6, h);
-    const slat = keep(new THREE.BoxGeometry(w - 0.5, 0.05, 0.62));
-    const N = 17;
-    const all = new THREE.InstancedMesh(slat, keep(new THREE.ShaderMaterial({ vertexShader: "varying vec3 n; void main(){ n = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }", fragmentShader: "varying vec3 n; void main(){ gl_FragColor = vec4(vec3(.95, .96, .97) * (.88 + .1 * abs(n.y)), 1.); }" })), N);
-    const M = new THREE.Matrix4();
-    for (let i = 0; i < N; i++) all.setMatrixAt(i, M.makeRotationX(0.55).setPosition(x, y + h / 2 - 0.55 - i * 0.4, -R + 0.95));
-    p.add(all);
-    bar(x, y + h / 2 - 0.62 - N * 0.4, w - 0.4, 0.2, 1.1);
-  };
   ["n", "e", "s", "w"].forEach((k, i) => {
     const p = new THREE.Group();
     p.rotation.y = (-i * Math.PI) / 2;
-    const m = mat({ map: shop ? (k === "s" ? load("door") : wall) : load(k), frag: `${corner} vec3 c = texture2D(map, ${shop && k !== "s" ? "vec2(.06, .035) + u * vec2(.88, .82)" : "u"}).rgb; float y = w.y - ${FY.toFixed(1)};
+    const m = mat({ map: load(k), frag: `${corner} vec3 c = texture2D(map, u).rgb; float y = w.y - ${FY.toFixed(1)};
       c *= 1. - .16 * exp(-m2 * .55) - .13 * exp(-y * .6) - .1 * exp(-(${H.toFixed(1)} - y) * .5); gl_FragColor = vec4(c, 1.);` });
     add(p, new THREE.PlaneGeometry(R * 2, H), m, 0, FY + H / 2, -R);
-    if (shop) {
-      if (k === "n") windowOn(p);
-      for (const [x, z, w, d, dark] of SHADES[k]) add(p, new THREE.PlaneGeometry(w, d), dark ? blob2 : blob, x, FY + 0.03, -R + z, 1).rotation.x = -Math.PI / 2;
-      office!(p, k);
-    } else if (k === "n") {
+    if (k === "n") {
       const top = FY + A.cab[6];
       shade(p, "cab", 3.4, 34, 8.5);
       box(p, "cab", 4.6, oakTop);
@@ -157,19 +122,13 @@ export function makeRoom(done: () => void, dead: () => boolean, kind: RoomKind =
     walls.push({ o: p, dir: new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.rotation.y) });
   });
   // 바닥: 마루 + 벽 쪽과 책상 밑 그늘
-  const fl = mat({ map: load("floor", true), frag: `${corner} vec3 c = texture2D(map, vec2(w.x, -w.z) / 23.).rgb * ${shop ? "vec3(1.08, 1.08, 1.07)" : "vec3(.93, .92, .91)"};
+  const fl = mat({ map: load("floor", true), frag: `${corner} vec3 c = texture2D(map, vec2(w.x, -w.z) / 23.).rgb * vec3(.93, .92, .91);
     vec2 d = max(abs(w.xz) - vec2(7.5, 4.), 0.); float s = 1. - smoothstep(0., 7., length(d));
     c *= 1. - .22 * exp(-e * .4) - .42 * s; gl_FragColor = vec4(c, 1.);` });
   add(g, new THREE.PlaneGeometry(R * 2, R * 2), fl, 0, FY, 0).rotation.x = -Math.PI / 2;
-  const top = mat({ color: shop ? "#E2E4E5" : "#EFECE7", frag: `${corner} gl_FragColor = vec4(col * (1. - .12 * exp(-e * .25)), 1.);` });
+  const top = mat({ color: "#EFECE7", frag: `${corner} gl_FragColor = vec4(col * (1. - .12 * exp(-e * .25)), 1.);` });
   const ceil = add(g, new THREE.PlaneGeometry(R * 2, R * 2), top, 0, FY + H, 0);
   ceil.rotation.x = Math.PI / 2;
-  // 사무실 천장의 LED 등
-  const lamps: any[] = [];
-  if (shop) {
-    const led = mat({ color: "#FFFFFF", frag: "gl_FragColor = vec4(col, 1.);" });
-    for (const x of [-9, 9]) for (const z of [-11, 0, 11]) lamps.push(add(g, new THREE.BoxGeometry(13, 0.5, 1.3), led, x, FY + H - 0.3, z));
-  }
   // 책상 다리와 가로대
   const leg = mat({ color: "#3A3D42", frag: "gl_FragColor = vec4(col * (.8 + .35 * abs(n.x) + .15 * abs(n.z)), 1.);" });
   for (const x of [-1, 1]) {
@@ -183,13 +142,75 @@ export function makeRoom(done: () => void, dead: () => boolean, kind: RoomKind =
       const c = cam.position;
       for (const { o, dir } of walls) o.visible = c.x * dir.x + c.z * dir.z < R - 9;
       ceil.visible = c.y < FY + H - 1;
-      for (const o of lamps) o.visible = ceil.visible;
       const v = new THREE.Vector3();
       for (const o of faces) {
         o.parent.worldToLocal(v.copy(c));
         o.rotation.y = Math.max(-0.9, Math.min(0.9, Math.atan2(v.x - o.position.x, v.z - o.position.z)));
         o.updateMatrixWorld();
       }
+    },
+    dispose() {
+      trash.forEach((x) => x.dispose());
+    },
+  };
+}
+
+/** 사무실('작업대' 배경): 블렌더에서 만들고 빛 · 그림자까지 구워 둔 방 (scripts/office-blender/) */
+function makeShop(done: () => void, dead: () => boolean) {
+  const g = new THREE.Group();
+  const trash: { dispose(): void }[] = [];
+  const keep = <T extends { dispose(): void }>(x: T) => (trash.push(x), x);
+  const small = Math.min(innerWidth, innerHeight) < 600;
+  const tex = (url: string) => {
+    const t = keep(new THREE.TextureLoader().load(url, () => (dead() ? t.dispose() : done())));
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.anisotropy = 8;
+    return t;
+  };
+  const flat = (map: any, frag = "gl_FragColor = vec4(texture2D(map, u).rgb, 1.);", side: any = THREE.FrontSide) =>
+    keep(new THREE.ShaderMaterial({ uniforms: { map: { value: map } }, vertexShader: VS, side, fragmentShader: `uniform sampler2D map; varying vec2 u; varying vec3 w; varying vec3 n; void main(){ ${frag} }` }));
+  const baked = (k: string) => tex(`/assets/pv-of-${k}${small && k !== "c" ? "-m" : ""}.webp`);
+  const R = ROOM_R;
+  const put = (geo: any, m: any, x: number, y: number, z: number, p: any = g) => {
+    const o = new THREE.Mesh(keep(geo), m);
+    o.position.set(x, y, z);
+    p.add(o);
+    return o;
+  };
+  const walls = ["n", "e", "s", "w"].map((_, i) => {
+    const p = new THREE.Group();
+    g.add(p);
+    return { o: p, dir: new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), (-i * Math.PI) / 2) };
+  });
+  // 창밖: 창틀보다 뒤에 있어서 보는 자리에 따라 조금씩 달라짐
+  put(new THREE.PlaneGeometry(40, 22), flat(tex("/assets/pv-room-n.webp"), "vec2 q = vec2(.2495, .3815) + clamp((u - .5) * vec2(1.25, 1.25) + .5, 0., 1.) * vec2(.4985, .577); gl_FragColor = vec4(mix(texture2D(map, q).rgb, vec3(1.), .2), 1.);"), -9, FY + 15.6, -R - 5, walls[0].o);
+  const floor = put(new THREE.PlaneGeometry(R * 2, R * 2), flat(baked("f")), 0, FY, 0);
+  floor.rotation.x = -Math.PI / 2;
+  const ceil = put(new THREE.PlaneGeometry(R * 2, R * 2), flat(baked("c"), "gl_FragColor = vec4(texture2D(map, vec2(u.x, 1. - u.y)).rgb, 1.);"), 0, FY + H, 0);
+  ceil.rotation.x = Math.PI / 2;
+  const led = flat(null, "gl_FragColor = vec4(1., .995, .98, 1.);");
+  for (const x of [-9, 9]) for (const z of [-11, 0, 11]) put(new THREE.BoxGeometry(13, 0.5, 1.3), led, x, FY + H - 0.3, z);
+  const lamps = g.children.slice(-6);
+  const leg = flat(null, "gl_FragColor = vec4(vec3(.235, .245, .265) * (.8 + .35 * abs(n.x) + .15 * abs(n.z)), 1.);");
+  for (const x of [-1, 1]) {
+    for (const z of [-1, 1]) put(new THREE.BoxGeometry(0.5, 7, 0.5), leg, x * 8.8, FY + 3.5, z * 5.4);
+    put(new THREE.BoxGeometry(0.4, 0.4, 10.6), leg, x * 8.8, FY + 0.6, 0);
+  }
+  const maps = ["n", "e", "s", "w"].map(baked);
+  loadOffice("/assets/pv-of.bin")
+    .then((geos) => {
+      if (dead()) return geos.forEach((x) => x.dispose());
+      geos.forEach((geo, i) => put(geo, flat(maps[i], undefined, THREE.DoubleSide), 0, FY, 0, walls[i].o));
+      done();
+    })
+    .catch(() => {});
+  return {
+    group: g,
+    face(cam: any) {
+      const c = cam.position;
+      for (const { o, dir } of walls) o.visible = c.x * dir.x + c.z * dir.z < R - 9;
+      ceil.visible = c.y < FY + H - 1;
+      for (const o of lamps) o.visible = ceil.visible;
     },
     dispose() {
       trash.forEach((x) => x.dispose());
