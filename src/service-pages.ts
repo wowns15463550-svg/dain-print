@@ -9,6 +9,7 @@ export type ServicePage = {
   h1: [string, string]; // 큰 제목 두 줄, 두 번째 줄이 파란색
   lead: string;
   img: string;
+  wide?: string; // 휴대폰(가로로 넓은 칸)에서 쓰는 사진
   uses: string[]; // 이런 작업에 많이 씁니다
   specs: [string, string][]; // 기본 사양
   points: { t: string; d: string }[]; // 다인인쇄소에서는
@@ -34,7 +35,8 @@ export const SERVICE_PAGES: ServicePage[] = [
     desc: "충무로역 3분, 다인인쇄소 무선제본. 교재, 논문, 포트폴리오, 만화책을 출력부터 제본, 재단까지 한 작업실에서 빠르고 정확하게 만듭니다. 1권부터 대량까지.",
     h1: ["충무로 무선제본,", "책 한 권부터"],
     lead: "책등에 풀을 발라 표지를 붙이는 가장 일반적인 제본입니다. 출력, 제본, 3면 재단까지 한 작업실에서 끝내서 빠르고 마감이 반듯합니다.",
-    img: "assets/l-perfect2.webp",
+    img: "assets/l-perfect3-tall.webp",
+    wide: "assets/l-perfect3.webp",
     uses: ["학원 교재 · 문제집", "논문 · 보고서", "포트폴리오 · 작품집", "만화책 · 소설책 · 독립출판", "매뉴얼 · 사내 자료집"],
     specs: [
       ["표지", "스노우지 250g 무광코팅"],

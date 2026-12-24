@@ -124,7 +124,10 @@ export default function ServiceView({ p }: { p: ServicePage }) {
               </p>
             </div>
             <div className="sp-hero-img">
-              <img src={a(p.img)} alt={`${p.name} 인쇄물 예시`} width={896} height={1120} />
+              <picture style={{ display: "contents" }}>
+                {p.wide && <source media="(max-width: 900px)" srcSet={a(p.wide)} />}
+                <img src={a(p.img)} alt={`${p.name} 인쇄물 예시`} width={896} height={1120} />
+              </picture>
             </div>
           </div>
         </section>

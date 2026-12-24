@@ -57,12 +57,37 @@ for n in range(len(pr)-1): F.append([n*2,n*2+1,n*2+3,n*2+2])
 me=bpy.data.meshes.new("bg");me.from_pydata(V,[],F);me.materials.append(mat("bg",col=(.62,.63,.645),rough=.75))
 for p in me.polygons: p.use_smooth=True
 S.collection.objects.link(bpy.data.objects.new("bg",me))
-CAM=dict(work=((-.9,-9.6,4.3),(-.05,-.35,.78),63),spring=((-1.0,-6.1,6.6),(.4,-.52,.05),82))[KIND]
+CAM=dict(work=((-.9,-9.6,4.3),(-.05,-.35,.78),63),perfect=((-.55,-9.4,5.3),(-.03,-.52,.66),66),spring=((-1.0,-6.1,6.6),(.4,-.52,.05),82))[KIND]
 if KIND=="work":
     # 세워 둔 네 권 + 앞에 눕힌 두 권
     for n,(x,y,a,c) in enumerate([(-2.62,.98,-15,"#1E4BD2"),(-1.32,.68,-15,"#E4572E"),(-.02,.38,-15,"#0E8F78"),(1.28,.08,-15,"#3B2A78")]):
         T=[.17,.21,.15,.19][n];book(f"w{n+1}",T,Tm((x,y,.002))@R(math.radians(-a),4,"Z")@R(math.radians(90),4,"X"),lin(c))
     book("w1b",.17,Tm((-1.55,-2.3,.001))@R(math.radians(13),4,"Z"),lin("#1E4BD2"));book("w3b",.15,Tm((.42,-2.45,.001))@R(math.radians(-8),4,"Z"),lin("#0E8F78"))
+elif KIND=="perfect":
+    for n,(x,y,a,c) in enumerate([(-2.62,1.12,-13,"#1D5BFF"),(-1.34,.84,-13,"#FF7A45"),(-.06,.56,-13,"#12B5A6"),(1.22,.28,-13,"#6A45F0")]):
+        book(f"k{n+1}",[.16,.2,.15,.18][n],Tm((x,y,.002))@R(math.radians(-a),4,"Z")@R(math.radians(90),4,"X"),lin(c))
+    # 펼친 문제집: 가운데로 말려 들어가는 두 쪽
+    par=bpy.data.objects.new("op",None);S.collection.objects.link(par);T=.105;pg=pages(T);PW=1.46;q=60
+    prof=lambda u:.012+T*(1-math.exp(-u*PW/.05))*(.88+.34*math.exp(-((u-.24)/.24)**2)-.10*u)
+    for sd,img in((-1,"in_l.png"),(1,"in_r.png")):
+        V=[];F=[];uv=[]
+        for i in range(q+1):
+            u=(i/q)**1.5
+            for y in(0,H): V.append((sd*(.002+u*PW),y,prof(u)))
+        for i in range(q):
+            f=[i*2,i*2+2,i*2+3,i*2+1];F.append(f if sd>0 else f[::-1])
+        me=bpy.data.meshes.new("pg");me.from_pydata(V,[],F);U=me.uv_layers.new()
+        for l in me.loops: i=l.vertex_index;u=(i//2/q)**1.5;U.data[l.index].uv=((u if sd>0 else 1-u),i%2)
+        me.materials.append(mat("in"+img,img[:-4]+"d.png",rough=.8));me.polygons.foreach_set("use_smooth",[True]*len(F));o=bpy.data.objects.new("pg",me);S.collection.objects.link(o);o.parent=par
+        # 종이 묶음 옆면
+        for y,fl in((.001,0),(H-.001,1)):
+            V=[];F=[]
+            for i in range(q+1): u=(i/q)**1.5;V+=[(sd*(.002+u*PW),y,.006),(sd*(.002+u*PW),y,prof(u)-.0008)]
+            for i in range(q): f=[i*2,i*2+2,i*2+3,i*2+1];F.append(f)
+            me=bpy.data.meshes.new("sd");me.from_pydata(V,[],F);me.materials.append(pg);o=bpy.data.objects.new("sd",me);S.collection.objects.link(o);o.parent=par
+        x=sd*(.002+PW-.0005);quad([(x,0,.006),(x,H,.006),(x,H,prof(1)-.0008),(x,0,prof(1)-.0008)],pg,par)
+        box(min(0,sd*(PW+.004)),-.002,0,max(0,sd*(PW+.004)),H+.002,.006,mat("ce",col=lin("#1D5BFF"),rough=.5),par)
+    par.matrix_world=Tm((.05,-2.62,.002))@R(math.radians(4),4,"Z")
 else:
     PW,PH,T=2.10,2.97,.115;par=bpy.data.objects.new("sp",None);S.collection.objects.link(par);pg=pages(T)
     n=46;import random;random.seed(3)
@@ -93,9 +118,11 @@ else:
     par.matrix_world=Tm((-.72,-1.62,.05))@R(math.radians(-13),4,"Z")
     par.location.z=.045
     # 밑의 한 권 (뒤에 겹쳐 놓음)
-area((-5.5,1.0,6.2),(.2,0,0),(2.6,2.6),620,(1,.97,.93));area((5,-3,5),(0,0,.5),(5,5),150,(.9,.95,1))
+area((-5.5,1.0,6.2),(.2,0,0),(2.6,2.6),620 if KIND!='perfect' else 400,(1,.97,.93));area((5,-3,5),(0,0,.5),(5,5),150,(.9,.95,1))
+if KIND=='perfect': area((-1.5,-9,3.2),(0,.6,1),(5,3),270)
 w=bpy.data.worlds.new("w");S.world=w;w.use_nodes=True;w.node_tree.nodes["Background"].inputs[0].default_value=(.93,.95,1,1);w.node_tree.nodes["Background"].inputs[1].default_value=.36
 cd=bpy.data.cameras.new("c");cam=bpy.data.objects.new("c",cd);S.collection.objects.link(cam);S.camera=cam;cam.location=CAM[0];tgt=Vector(CAM[1]);cam.rotation_euler=(tgt-cam.location).to_track_quat("-Z","Y").to_euler();cd.lens=CAM[2];cd.dof.use_dof=True;cd.dof.focus_distance=(tgt-cam.location).length-.4;cd.dof.aperture_fstop=1.6
-S.view_settings.exposure=.38 if KIND=='work' else .1;S.render.engine="CYCLES";S.cycles.samples=int(sys.argv[2]);S.cycles.use_denoising=True;S.cycles.use_adaptive_sampling=True
-k=float(sys.argv[1]);wh=(1200,1200) if KIND=="work" else (1100,1375);S.render.resolution_x=int(wh[0]*k);S.render.resolution_y=int(wh[1]*k);S.view_settings.view_transform='Standard'
+S.view_settings.exposure=.38 if KIND=='work' else .2 if KIND=='perfect' else .1;S.render.engine="CYCLES";S.cycles.samples=int(sys.argv[2]);S.cycles.use_denoising=True;S.cycles.use_adaptive_sampling=True
+if len(sys.argv)>4: cd.lens*=.8
+k=float(sys.argv[1]);wh=(1100,1375) if len(sys.argv)>4 else (1200,1200) if KIND!="spring" else (1100,1375);S.render.resolution_x=int(wh[0]*k);S.render.resolution_y=int(wh[1]*k);S.view_settings.view_transform='Standard'
 S.render.image_settings.file_format="PNG";S.render.filepath=f"/tmp/bl/{KIND}.png";t=time.time();bpy.ops.render.render(write_still=True);print("sec",round(time.time()-t))
