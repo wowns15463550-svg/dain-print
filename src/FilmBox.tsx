@@ -87,7 +87,7 @@ export function FilmBox({ view, text, name, onClose, onRun }: { view: () => View
       <b>{out ? "영상이 다 됐어요" : "넘기는 영상 저장"}</b>
       {out ? (
         <>
-          <video src={out.url} controls autoPlay muted loop playsInline style={{ aspectRatio: `${out.w}/${out.h}` }} />
+          <video controlsList="nodownload" src={out.url} controls autoPlay muted loop playsInline style={{ aspectRatio: `${out.w}/${out.h}` }} />
           <small>
             {Math.round(out.sec)}초 · {(out.blob.size / 1048576).toFixed(1)}MB{sound && !out.sound ? " · 이 브라우저는 소리를 넣지 못해 소리 없이 만들었어요" : ""}
             {!out.wide ? " · 일부 앱에서 안 열릴 수 있어요. 크롬에서 만들면 어디서나 열려요" : ""}

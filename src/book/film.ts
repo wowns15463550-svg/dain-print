@@ -11,7 +11,7 @@ export type FilmText = { look?: Look; rows: [string, string][]; sides?: (n: numb
 export const canFilm = () => typeof window !== "undefined" && "VideoEncoder" in window && "VideoFrame" in window;
 
 /** 영상 아래에 작게 들어가는 안내 */
-export const NOTE = ["참고용 영상이에요", "쪽 순서와 왼쪽 · 오른쪽을 확인해 주세요", "실제 인쇄물과 색 · 질감은 다를 수 있어요"];
+export const NOTE = ["쪽 순서와 왼쪽 · 오른쪽을 확인하는 참고용 영상이에요.", "실제 인쇄물과 색 · 질감은 다를 수 있어요."];
 const FPS = (typeof window !== "undefined" && (window as any).__filmFps) || 30; // 시험할 때만 낮춤
 const SR = 48000;
 const SIZE: Record<Shape, [number, number]> = { tall: [1080, 1920], square: [1080, 1080], wide: [1920, 1080] };
@@ -106,22 +106,30 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
     g.fillText(t, X + W / 2, y + m * 0.002);
     g.textBaseline = "alphabetic";
   };
-  // 가운데 x, 위쪽 y. 첫 줄 '참고용'은 크고 굵은 노란 글씨
+  // 바탕 없이 흰 글씨 두 줄. '참고용'만 굵은 노란색. y는 첫 줄 자리
   const note = (x: number, y: number, k: number) => {
-    const px = m * 0.039 * k;
+    const px = m * k;
+    const [a, b] = NOTE[0].split("참고용");
+    const parts: [string, string, number][] = [[a, "#fff", 600], ["참고용", "#FFE14A", 800], [b, "#fff", 600]];
+    const wide = parts.map(([t, , b]) => ((g.font = font(px, b)), g.measureText(t).width));
+    g.shadowColor = "rgba(10,16,30,.85)";
+    g.lineJoin = "round";
+    const put = (t: string, X: number, Y: number, c: string) => {
+      g.shadowBlur = px * 0.5;
+      g.strokeStyle = "rgba(20,26,40,.55)";
+      g.lineWidth = px * 0.1;
+      g.strokeText(t, X, Y);
+      g.shadowBlur = 0;
+      g.fillStyle = c;
+      g.fillText(t, X, Y);
+    };
+    g.textAlign = "left";
+    let X = x - wide.reduce((p, q) => p + q, 0) / 2;
+    parts.forEach(([t, c, b], n) => ((g.font = font(px, b)), put(t, X, y, c), (X += wide[n])));
     g.textAlign = "center";
-    g.font = font(px, 700);
-    const W = Math.max(...NOTE.slice(1).map((t) => g.measureText(t).width)) + px * 2;
-    g.fillStyle = "rgba(13,21,38,.8)";
-    g.beginPath();
-    g.roundRect ? g.roundRect(x - W / 2, y, W, px * 5.35, px * 0.6) : g.rect(x - W / 2, y, W, px * 5.35);
-    g.fill();
-    g.font = font(px * 1.5, 800);
-    g.fillStyle = "#FFE14A";
-    g.fillText(NOTE[0], x, y + px * 1.8);
-    g.font = font(px, 700);
-    g.fillStyle = "#fff";
-    NOTE.slice(1).forEach((t, n) => g.fillText(t, x, y + px * (3.2 + n * 1.4)));
+    g.font = font(px, 600);
+    put(NOTE[1], x, y + px * 1.45, "#fff");
+    g.shadowColor = "transparent";
   };
   let i = 0;
   let sec = 0;
@@ -162,9 +170,8 @@ export async function makeFilm(view: View3D, shape: Shape, sound: boolean, text:
       const nt = Math.min(board ? 1 - on : 1, memo);
       if (nt > 0) {
         g.globalAlpha = nt;
-        if (shape === "wide") note(w - m * 0.31, m * 0.02, 0.72); // 가로는 책 아래에 자리가 없어 오른쪽 위
-        else if (shape === "tall") note(w / 2, h * 0.765, 1);
-        else note(w * 0.655, m * 0.03, 0.86); // 정사각은 로고 옆 (아래는 왼쪽 · 오른쪽 이름표 자리)
+        if (shape === "wide") note(w - m * 0.425, m * 0.065, 0.033); // 가로는 책 아래에 자리가 없어 오른쪽 위
+        else note(w / 2, shape === "tall" ? h * 0.8 : h - m * 0.085, 0.0385);
         g.globalAlpha = 1;
       }
       const e = Math.min(1, Math.max(0, (t - (total - 1.8)) / 0.5));
