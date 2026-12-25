@@ -1,4 +1,5 @@
-import { unzipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
+import { open, plan, draw as paint, make, sheet as askPic } from "./fit.js";
 import { PDFDocument } from "pdf-lib";
 const $ = (s) => document.querySelector(s), esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const seen = new Set();
@@ -44,20 +45,24 @@ function parse(A) {
   });
 }
 // ── 파일
-const SZ = { A3: [297, 420], A4: [210, 297], A5: [148, 210], A6: [105, 148], B4: [257, 364], B5: [182, 257], B6: [128, 182] };
 async function info(f) {
-  const x = { f, name: f.name.normalize("NFC"), path: (f.webkitRelativePath || f.name).normalize("NFC"), pages: 0, sizes: [], to: null, how: "", bad: "" };
-  const e = x.name.split(".").pop().toLowerCase();
-  if (/^(jpe?g|png|webp)$/.test(e)) x.pages = 1;
-  else if (/^(pdf|ai)$/.test(e)) {
-    try {
-      const d = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true, updateMetadata: false });
-      x.pages = d.getPageCount();
-      x.sizes = d.getPages().map((p) => { const c = p.getCropBox(), k = 25.4 / 72, r = p.getRotation().angle % 180; return r ? [c.height * k, c.width * k] : [c.width * k, c.height * k]; });
-    } catch { x.bad = "열 수 없어요"; }
-  } else x.bad = "PDF로 바꿔 주세요";
+  const x = { f, name: f.name.normalize("NFC"), path: (f.webkitRelativePath || f.name).normalize("NFC"), pages: 0, pg: [], way: {}, to: null, how: "", bad: "" };
+  const e = x.name.split(".").pop().toLowerCase(), kind = /^(jpe?g|png|webp|gif|bmp|jfif)$/.test(e) ? "img" : /^(pdf|ai)$/.test(e) ? "pdf" : "";
+  if (!kind) x.bad = /^hei[cf]$/.test(e) ? "아이폰 사진(HEIC)이라 JPG로 다시 받아 주세요" : "PDF나 JPG로 다시 받아 주세요";
+  else {
+    try { x.pg = await open(f, kind); x.pages = x.pg.length; }
+    catch (err) {
+      x.bad = err?.name === "PasswordException" ? "암호가 걸려 있어요" : "열 수 없어요";
+      if (kind === "pdf" && !/Password/.test(err?.name)) try { x.pages = (await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true, updateMetadata: false })).getPageCount(); } catch {}
+    }
+  }
   return x;
 }
+const back = (n) => (/뒤|뒷|back|_b\b/i.test(n) ? 1 : 0);
+const mine = (r) => files.filter((x) => x.to === r.i).sort((a, b) => back(a.name) - back(b.name) || a.name.localeCompare(b.name, "ko", { numeric: true }));
+/** 이 주문의 모든 쪽과 맞추는 방법 */
+const pagesOf = (r) => mine(r).flatMap((x) => x.pg.map((p, k) => { const pl = plan1(p, r.size); return { x, k, p, pl, f: x.f, way: pl && (x.way[k] && pl.ways[x.way[k]] ? x.way[k] : pl.best), picked: !!x.way[k] }; }));
+const plan1 = (p, size) => ((p.memo ??= {})[size] ??= plan(p, size));
 function match() {
   for (const x of files) {
     if (x.how === "직접 고름") continue;
@@ -71,7 +76,8 @@ function match() {
 }
 const won = (n) => n.toLocaleString("ko-KR");
 function judge(r) {
-  const F = files.filter((x) => x.to === r.i), red = [], yel = [], tip = [];
+  let asked = false;
+  const F = mine(r), G = pagesOf(r), red = [], yel = [], tip = [];
   if (!r.side) red.push("단면인지 양면인지 옵션에 없어요");
   if (!r.per || !r.q) red.push("장수를 옵션에서 못 읽었어요");
   if (F.length) {
@@ -79,13 +85,20 @@ function judge(r) {
     const p = F.reduce((a, x) => a + x.pages, 0);
     if (p && r.side === "양면") { if (p % 2) red.push(p === 1 ? "양면 주문인데 파일이 한 쪽뿐이에요" : `양면 주문인데 ${p}쪽이라 짝이 안 맞아요`); else if (p > 2) kinds(p / 2); }
     if (p > 1 && r.side === "단면") p === 2 ? yel.push("단면 주문인데 2쪽이에요. 양면으로 잘못 주문했는지, 종류가 2개인지 확인") : kinds(p);
-    const S = SZ[r.size];
-    if (S) { const w = F.flatMap((x) => x.sizes).find(([a, b]) => { const s = Math.min(a, b), l = Math.max(a, b); return s < S[0] - 2 || s > S[0] + 13 || l < S[1] - 2 || l > S[1] + 16; }); if (w) yel.push(`파일 크기가 ${r.size}와 달라요 (${Math.round(w[0])}×${Math.round(w[1])}mm)`); }
+    if (!G.length || !G[0].pl) { if (!r.size) yel.push("크기(A4 · A5)를 주문에서 못 읽어 자동으로 맞추지 못했어요"); }
+    const ask = G.filter((g) => g.pl?.ask && !g.picked), low = G.filter((g) => g.p.img && g.pl && g.pl.dpi < 100), other = G.find((g) => g.pl?.other), auto = G.filter((g) => g.pl && g.way !== "fit" && !(g.pl.ask && !g.picked));
+    asked = ask.length > 0;
+    if (ask.length) yel.push(ask[0].pl.ask + (ask.length > 1 ? ` (${ask.length}쪽)` : ""));
+    if (low.length) yel.push(`사진이 작아서 흐릴 수 있어요 (약 ${Math.min(...low.map((g) => g.pl.dpi))}dpi). 원본을 받는 게 좋아요`);
+    if (other) yel.push(`${other.pl.other}로 만든 파일이에요. ${r.size}가 맞는지 확인`);
+    if (auto.length) tip.push([...new Set(auto.map((g) => `${g.pl.ways[g.way].name}: ${g.pl.ways[g.way].say}`))].join(" / "));
+    if (G.some((g) => g.pl?.tip)) tip.push(G.find((g) => g.pl?.tip).pl.tip);
+    if (r.side === "양면" && G.length === 2 && G[0].pl && G[0].pl.land !== G[1].pl.land) yel.push("앞면과 뒷면의 가로 · 세로가 달라요");
   }
   function kinds(k) { const each = r.all / k; Number.isInteger(each) ? tip.push(`종류 ${k}개면 ${won(each)}장씩`) : yel.push(`종류 ${k}개로 ${won(r.all)}장이 나눠지지 않아요`); }
-  const okd = seen.has(r.key + "|" + [...red, ...yel].join());
+  const okd = !asked && seen.has(r.key + "|" + [...red, ...yel].join());
   const st = done[r.key] ? "done" : okd && F.length ? "ok" : red.length ? "red" : !F.length ? "none" : yel.length ? "yel" : "ok";
-  return { F, red, yel, tip, st, okd, sig: r.key + "|" + [...red, ...yel].join() };
+  return { F, G, red, yel, tip, st, okd, asked, sig: r.key + "|" + [...red, ...yel].join() };
 }
 const LB = { done: "포장 끝", red: "멈춤", none: "파일 없음", yel: "확인", ok: "출력 가능" };
 const pill = (r) => `<b class="side s${r.side === "양면" ? 2 : r.side ? 1 : 0}">${r.side || "확인"}</b>`;
@@ -103,15 +116,39 @@ function draw() {
 <td class="who"><b>${esc(r.to || r.buyer)}</b>${r.buyer && r.buyer !== r.to ? `<i>구매자 ${esc(r.buyer)}</i>` : ""}<i>${esc(r.ord)}</i>${mates.length ? `<em>${mates.join(", ")}번과 한 상자</em>` : ""}</td>
 <td>${pill(r)}</td><td class="qty"><b>${won(r.all)}장</b><i>${won(r.per)}장 × ${r.q}</i></td><td class="pp">${r.size || "?"}<i>${r.gram ? r.gram + "g" : "용지 확인"}</i></td>
 <td class="fl">${j.F.map((x) => `<span class="f"><a data-open="${files.indexOf(x)}" title="열어 보기">${esc(x.name)}</a><i>${x.pages || "?"}쪽 · ${x.how}</i><button data-off="${files.indexOf(x)}" title="이 주문에서 빼기">빼기</button></span>`).join("") || '<span class="drop">여기에 파일을 놓아도 됩니다</span>'}
-${j.red.map((t) => `<p class="r">${esc(t)}</p>`).join("")}${j.yel.map((t) => `<p class="y">${esc(t)}</p>`).join("")}${j.red.length + j.yel.length ? `<button class="chk" data-seen="${i}">${j.okd ? "확인 취소" : "확인했음"}</button>` : ""}${j.tip.map((t) => `<p class="t">${esc(t)}</p>`).join("")}${r.memo ? `<p class="t">손님 메모: ${esc(r.memo)}</p>` : ""}</td>
+${j.G.some((g) => g.pl) ? `<div class="th" data-th="${i}"></div>` : ""}${j.red.map((t) => `<p class="r">${esc(t)}</p>`).join("")}${j.yel.map((t) => `<p class="y">${esc(t)}</p>`).join("")}${j.asked ? "" : j.red.length + j.yel.length ? `<button class="chk" data-seen="${i}">${j.okd ? "확인 취소" : "확인했음"}</button>` : ""}${j.tip.map((t) => `<p class="t">${esc(t)}</p>`).join("")}${r.memo ? `<p class="t">손님 메모: ${esc(r.memo)}</p>` : ""}</td>
 <td class="inv">${r.inv ? esc(r.inv.replace(/(\d{4})(?=\d)/g, "$1-")) : "<i>아직 없음</i>"}</td><td class="st"><span class="tag ${j.st}">${LB[j.st]}</span><button data-done="${i}">${done[r.key] ? "되돌리기" : "포장 끝"}</button></td></tr>`;
   }).join("") || `<tr><td colspan="8" class="nil">살펴볼 주문이 없습니다.</td></tr>`;
+  // 맞춘 모습 작은 그림
+  document.querySelectorAll("[data-th]").forEach((el) => { const i = +el.dataset.th, G = J[i].G; G.slice(0, 8).forEach((g, k) => { if (!g.pl) return; const b = document.createElement("button"), c = paint(g.p, g.pl, g.way, 168); b.type = "button"; b.dataset.fit = i + "," + k; b.className = g.pl.ask && !g.picked ? "need" : ""; b.title = "눌러서 크게 보기 · 맞추는 방법 바꾸기"; b.append(c); const s = document.createElement("span"); s.textContent = rows[i].side === "양면" ? (k % 2 ? "뒷면" : "앞면") : G.length > 1 ? k + 1 + "쪽" : "크게"; b.append(s); el.append(b); }); if (G.length > 8) el.insertAdjacentHTML("beforeend", `<i>외 ${G.length - 8}쪽</i>`); });
+  const can = rows.filter((r, i) => ready(r, J[i])).length; $("#getall").textContent = `맞춘 파일 받기 ${can}건`; $("#getall").disabled = !can;
   const L = files.filter((x) => x.to === null);
   $("#left").hidden = !L.length;
   $("#left").innerHTML = `<h2>주인을 못 찾은 파일 ${L.length}개</h2>` + L.map((x) => `<div class="lf"><a data-open="${files.indexOf(x)}">${esc(x.name)}</a><i>${x.bad || x.pages + "쪽"}${x.maybe?.length > 1 ? ` · ${x.maybe.join(", ")}번 중 하나` : ""}</i><select data-give="${files.indexOf(x)}"><option value="">누구 파일인가요?</option>${rows.map((r) => `<option value="${r.i}">${r.n}번 ${esc(r.to)} · ${r.side} ${won(r.all)}장</option>`).join("")}</select></div>`).join("");
   $("#only").textContent = only ? "전체 보기" : "살펴볼 것만 보기";
   $("#print").innerHTML = `<h1>쿠팡 전단지 작업표 <small>${esc(book)} · ${rows.length}건</small></h1><table><tr><th>번호</th><th>이름</th><th>면</th><th>장수</th><th>용지</th><th>운송장 끝 4자리</th><th>메모</th><th>출력</th><th>포장</th><th>송장</th></tr>${rows.map((r, i) => `<tr><td class="n">${r.n}</td><td><b>${esc(r.to)}</b><br>${esc(r.ord)}</td><td><b class="${r.side === "양면" ? "p2" : "p1"}">${r.side || "확인"}</b></td><td class="n">${won(r.all)}</td><td>${r.size || "?"} ${r.gram ? r.gram + "g" : "?"}</td><td class="n">${r.inv.slice(-4)}</td><td>${[...(J[i].F.length ? [] : ["파일 없음"]), ...J[i].red, ...J[i].yel, ...J[i].tip].map(esc).join("<br>")}</td><td>□</td><td>□</td><td>□</td></tr>`).join("")}</table>`;
 }
+const ready = (r, j) => (j.st === "ok" || (j.st === "done" && !j.red.length)) && j.G.length > 0 && j.G.every((g) => g.pl) && !j.F.some((x) => x.bad);
+const save = (data, name, type) => { const a = document.createElement("a"); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); };
+const fname = (r) => `${String(r.n).padStart(2, "0")}_${r.to || r.buyer}_${r.side || "면확인"}_${r.size}_${r.gram ? r.gram + "g_" : ""}${r.all}장.pdf`.replace(/[\\/:*?"<>|]/g, "");
+async function getAll() {
+  const R = rows.filter((r) => ready(r, judge(r))), out = {}; $("#getall").disabled = true;
+  for (const [k, r] of R.entries()) { say(`맞춘 파일을 만드는 중입니다… ${k + 1}/${R.length}`); try { out[fname(r)] = [await make(pagesOf(r)), { level: 0 }]; } catch (e) { console.error(e); say(`${r.n}번 ${r.to} 파일을 만들지 못했습니다. 원본으로 작업해 주세요.`, "r"); draw(); return; } }
+  const N = Object.keys(out); N.length === 1 ? save(out[N[0]][0], N[0], "application/pdf") : save(zipSync(out), `${book} 맞춘 파일.zip`, "application/zip");
+  draw(); const rest = rows.length - R.length; say(`${R.length}건을 만들었습니다.${rest ? ` 나머지 ${rest}건은 파일이 없거나 확인이 남아 빠졌습니다.` : ""}`);
+}
+// 크게 보고 맞추는 방법 고르기
+let cur = null;
+function openFit(i, k) {
+  const G = judge(rows[i]).G, g = G[k]; if (!g) return; cur = { i, k }; const d = $("#fit"), W = g.pl.ways, keys = Object.keys(W), one = keys.length === 1;
+  d.querySelector("h2").textContent = `${rows[i].n}번 ${rows[i].to} · ${rows[i].side === "양면" ? (k % 2 ? "뒷면" : "앞면") : k + 1 + "쪽"}`;
+  d.querySelector("p").textContent = one ? `${rows[i].size}에 맞는 파일입니다. 분홍 점선이 재단되는 자리입니다.` : "분홍 점선이 재단되는 자리입니다. 쓸 방법을 누르세요. 비율이 같은 다른 쪽에도 같이 적용됩니다.";
+  const box = d.querySelector(".ways"); box.innerHTML = "";
+  const raw = document.createElement("figure"); raw.innerHTML = "<figcaption><b>받은 파일</b><span></span></figcaption>"; raw.querySelector("span").textContent = g.p.img ? `${g.p.w}×${g.p.h}화소` : `${Math.round(g.p.w)}×${Math.round(g.p.h)}mm`; const rc = document.createElement("canvas"); rc.width = g.p.cv.width; rc.height = g.p.cv.height; rc.getContext("2d").drawImage(g.p.cv, 0, 0); raw.prepend(rc); box.append(raw);
+  for (const n of keys) { const b = document.createElement("button"); b.type = "button"; b.dataset.way = n; b.setAttribute("aria-pressed", n === g.way && (g.picked || !g.pl.ask)); b.append(paint(g.p, g.pl, n, one ? 900 : 640)); b.insertAdjacentHTML("beforeend", `<b>${one ? "맞춘 모습" : W[n].name}</b><span>${one ? "" : esc(W[n].say)}</span>`); box.append(b); }
+  d.querySelector(".askrow").hidden = one; d.querySelector("#prev").disabled = k === 0; d.querySelector("#next").disabled = k === G.length - 1; if (!d.open) d.showModal();
+}
+function pick(way) { const G = judge(rows[cur.i]).G, a = G[cur.k], q = (a.p.crop.w * a.p.w) / (a.p.crop.h * a.p.h); for (const g of G) { const t = (g.p.crop.w * g.p.w) / (g.p.crop.h * g.p.h); if (g.pl.ways[way] && Math.abs(t / q - 1) < 0.01) g.x.way[g.k] = way; } draw(); openFit(cur.i, cur.k); }
 const say = (t, c = "") => { const e = $("#msg"); e.textContent = t; e.className = c; };
 async function take(list, to = null) {
   const X = list.filter((f) => /\.xlsx$/i.test(f.name)), F = list.filter((f) => !/\.xlsx?$/i.test(f.name) && !/^(\.|Thumbs\.db|desktop\.ini)/i.test(f.name));
@@ -144,6 +181,13 @@ document.addEventListener("change", (e) => {
   else if (t.dataset.give && t.value !== "") { const x = files[+t.dataset.give]; x.to = +t.value; x.how = "직접 고름"; draw(); }
 });
 document.addEventListener("click", (e) => {
+  const w = e.target.closest("[data-way]"), ft = e.target.closest("[data-fit]");
+  if (w) return Object.keys(judge(rows[cur.i]).G[cur.k].pl.ways).length > 1 ? pick(w.dataset.way) : undefined;
+  if (ft) return openFit(...ft.dataset.fit.split(",").map(Number));
+  if (e.target.id === "getall") return getAll();
+  if (e.target.id === "prev" || e.target.id === "next") return openFit(cur.i, cur.k + (e.target.id === "next" ? 1 : -1));
+  if (e.target.id === "askpic") { const g = judge(rows[cur.i]).G[cur.k]; return askPic(g.p, g.pl).toBlob((b) => save(b, `${rows[cur.i].to} 고르기.jpg`), "image/jpeg", 0.9); }
+  if (e.target.id === "askmsg") { const r = rows[cur.i], g = judge(r).G[cur.k], t = `안녕하세요, 다인인쇄소입니다.\n보내 주신 파일이 ${r.size} 비율과 달라서 확인 부탁드립니다.\n\n${Object.values(g.pl.ways).map((v, n) => `${n + 1}번 ${v.name} (${v.say.split(". ")[0]})`).join("\n")}\n\n함께 보내 드린 그림을 보시고 번호로 답해 주세요. 답을 주시면 바로 작업하겠습니다.`; return navigator.clipboard.writeText(t).then(() => (e.target.textContent = "복사했습니다"), () => prompt("아래 글을 복사하세요", t)).finally(() => setTimeout(() => (e.target.textContent = "물어볼 글 복사"), 2500)); }
   const d = (e.target.closest("[data-open],[data-off],[data-done],[data-seen]") || e.target).dataset;
   if (d.open) { const u = URL.createObjectURL(/\.ai$/i.test(files[+d.open].name) ? new Blob([files[+d.open].f], { type: "application/pdf" }) : files[+d.open].f); window.open(u, "_blank"); }
   else if (d.off) { const x = files[+d.off]; x.to = null; x.how = "직접 고름"; draw(); }
