@@ -778,6 +778,17 @@ export default function OrderView() {
   const starBad = items.map((it) => starCheck(it.pid, it.vals)).find((c) => !c.ok);
   // 예상 금액 (사장님이 공개하기로 한 품목만). 받는 날이 당일이면 "일반 인쇄"를 골랐어도 당일 금액
   const rush = sameDay || (!!due && due === today);
+  // 금액이 없는 주문: 오른쪽 칸도 왼쪽과 같이 내려가고, 끝이 보이면 거기서 멈춤
+  const side = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = side.current;
+    if (!el) return;
+    const fit = () => (el.style.top = el.classList.contains("own") ? "" : `${Math.min(98, innerHeight - el.offsetHeight - 16)}px`);
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    addEventListener("resize", fit);
+    return () => (ro.disconnect(), removeEventListener("resize", fit));
+  }, []);
   const quote = useMemo(() => {
     const list = items.map((it) => priceOf(it.pid, it.vals, rush));
     const known = list.filter((x) => x && x.amount != null) as { amount: number; note: string }[];
@@ -1153,7 +1164,7 @@ export default function OrderView() {
             document.body,
           )}
           {paste && <PasteDone onClose={() => setPaste(false)} />}
-          <aside className="od-out" aria-label="완성된 주문 내용">
+          <aside className={quote.any ? "od-out own" : "od-out"} ref={side} aria-label="완성된 주문 내용">
             <div className="od-out-in">
               <h2>주문 내용</h2>
               {quote.any && (

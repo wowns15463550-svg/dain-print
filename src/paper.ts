@@ -3,6 +3,7 @@
 import { PDFDocument, appendBezierCurve, closePath, fill, lineTo, moveTo, rgb, setFillingRgbColor, type PDFOperator } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { CONTACT } from "./site-data";
+import { STAMP } from "./stamp";
 
 export type PaperItem = { name: string; spec: string; page?: string; qty: string; amount: number | null };
 export type Paper = {
@@ -12,11 +13,11 @@ export type Paper = {
   vat: boolean; // 부가세 10%를 더해 합계를 냄
   ceo?: string;
   addr?: string;
-  stamp?: string; // 도장 그림 (data URL PNG)
+  stamp?: string; // 다른 도장을 쓸 때만 (data URL PNG)
   memo?: string;
   auto?: boolean; // 홈페이지에서 손님이 직접 만든 견적서
 };
-export const SHOP = { name: "다 인 시 스 템", reg: "205-03-58831", ceo: "한 0 순", addr: "서울시 중구 충무로4가 1-11", biz: "제조", item: "인쇄.기획" };
+export const SHOP = { name: "다 인 시 스 템", reg: "205-03-58831", ceo: "한 덕 순", addr: "서울시 중구 충무로4가 1-11", biz: "제조", item: "인쇄.기획" };
 const W = 794, H = 1123; // A4 (96dpi)
 const FAM = "DainDoc";
 
@@ -133,7 +134,7 @@ function layout(p: Paper): Op[] {
   cell(8, 12, y + rh * 3, rh);
   text(p.addr || SHOP.addr, col[8] + 7, y + rh * 3.5, 13.5, { bold: true, max: col[12] - col[8] - 14 });
   lab(6, 8, y + rh * 4, rh, "업 태"), val(8, 10, y + rh * 4, rh, SHOP.biz, 13.5), lab(10, 11, y + rh * 4, rh, "종목", 13.5), val(11, 12, y + rh * 4, rh, SHOP.item, 12.5);
-  if (p.stamp) ops.push({ t: "img", src: p.stamp, x: R - 54, y: y + rh * 2.5 - 24, w: 50, h: 48 });
+  ops.push({ t: "img", src: p.stamp || STAMP, x: R - 54, y: y + rh * 2.5 - 24, w: 50, h: 48 });
   y += rh * 5;
   text("아래와 같이 청구합니다", X0 + 2, y + 17, 13, { bold: true });
   y += 32;
@@ -171,7 +172,7 @@ function layout(p: Paper): Op[] {
   // 계좌 · 합계
   box(X0, y, col[8] - X0, 78);
   text(CONTACT.bankNo, X0 + 6, y + 48, 12, { bold: true });
-  text(`${CONTACT.bankName} ${p.ceo ? `다인(${p.ceo.replace(/\s/g, "")})` : CONTACT.bankHolder}`, X0 + 6, y + 66, 12, { bold: true });
+  text(`${CONTACT.bankName} 다인(${(p.ceo || SHOP.ceo).replace(/\s/g, "")})`, X0 + 6, y + 66, 12, { bold: true });
   ([["공급가액", won(s.supply)], ["세  액", p.vat ? won(s.vat) : "별도"], ["합  계", won(s.total)]] as const).forEach(([k, v], i) => {
     lab(8, 10, y + 26 * i, 26, k, 13);
     cell(10, 12, y + 26 * i, 26);

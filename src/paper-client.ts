@@ -73,9 +73,9 @@ function open(o: Src) {
  <button type="button" class="pp-add" data-add>+ 줄 추가</button>
  <label class="pp-ck"><input type="checkbox" data-vat ${st.vat ? "checked" : ""}> 부가세 10%를 더해서 합계 내기</label>
  <label>비고<input data-st="memo" value="${esc(st.memo)}"></label>
- <details ${biz.ceo ? "" : "open"}><summary>우리 가게 정보 (이 컴퓨터에만 저장)</summary>
-  <label>성명 (대표)<input data-biz="ceo" value="${esc(biz.ceo || "")}"></label><label>주소<input data-biz="addr" value="${esc(biz.addr || "")}" placeholder="${SHOP.addr}"></label>
-  <div class="pp-st">${biz.stamp ? `<img src="${biz.stamp}" alt="도장"><button type="button" data-nostamp>도장 빼기</button>` : `<label class="pp-file">도장 그림 넣기<input type="file" accept="image/png,image/jpeg,image/webp" data-stamp></label>`}</div>
+ <details><summary>우리 가게 정보 (이 컴퓨터에만 저장)</summary>
+  <label>성명 (대표)<input data-biz="ceo" value="${esc(biz.ceo || "")}" placeholder="${SHOP.ceo}"></label><label>주소<input data-biz="addr" value="${esc(biz.addr || "")}" placeholder="${SHOP.addr}"></label>
+  <div class="pp-st">${biz.stamp ? `<img src="${biz.stamp}" alt="도장"><button type="button" data-nostamp>기본 도장으로</button>` : `<label class="pp-file">다른 도장 쓰기<input type="file" accept="image/png,image/jpeg,image/webp" data-stamp></label>`}</div>
  </details>
 </div>
 <div class="pp-r"><div class="pp-v"><img data-img alt="미리보기"></div><p class="pp-w" data-warn hidden>금액이 빈 줄이 있어요. 합계에 안 들어가요.</p><div class="pp-b"><b data-sum></b><button type="button" data-print>인쇄</button><button type="button" data-png>그림 저장</button><button type="button" class="go" data-pdf>PDF 저장</button></div></div>

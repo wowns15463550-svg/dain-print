@@ -1,5 +1,5 @@
 // 손님 파일 한 쪽을 완성 크기에 맞추기. 단위는 mm. 화면 그림과 PDF가 같은 계산(place)을 씀
-import { PDFDocument, pushGraphicsState, popGraphicsState, concatTransformationMatrix, rectangle, clip, endPath, drawObject } from "pdf-lib";
+import { PDFDocument, pushGraphicsState, popGraphicsState, concatTransformationMatrix, rectangle, clip, endPath, drawObject, moveTo, lineTo, stroke, setLineWidth, setStrokingCmykColor } from "pdf-lib";
 export const B = 3; // 재단 여백
 const K = 72 / 25.4, canvas = (w, h) => Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
 let lib;
@@ -52,12 +52,14 @@ const EDGE = 2.5, LAP = 0.3; // 배경을 늘릴 때 쓰는 가장자리 띠, �
 const STD = { A3: [297, 420], A4: [210, 297], A5: [148, 210], A6: [105, 148], B4: [257, 364], B5: [182, 257], B6: [128, 182] };
 /** 이 쪽을 size에 맞추는 방법들 */
 export function plan(p, size) {
-  const S = STD[size]; if (!S) return null;
+  const S = size === "A5" ? [148.5, 210] : STD[size]; if (!S) return null; // A5는 A4를 가운데에서 한 번 자른 크기
   const land = p.crop.w * p.w > p.crop.h * p.h, W = land ? S[1] : S[0], H = land ? S[0] : S[1], cw = p.crop.w * p.w, ch = p.crop.h * p.h;
   const o = { W, H, land, ways: {}, tip: "", ask: "", dpi: 0 };
   const box = (w, h) => ({ x: B + (W - w) / 2, y: B + (H - h) / 2, w, h });
   // 이미 재단 여백을 두고 만든 파일은 원래 크기 그대로
   if (!p.img && !p.had && cw >= W + 1 && cw <= W + 14 && ch >= H + 1 && ch <= H + 14 && Math.abs(cw - W - (ch - H)) < 3) { o.ways.fit = { P: box(cw, ch), mx: true, my: true }; o.best = "fit"; return o; }
+  // 다른 규격으로 만든 파일 (예: A5 주문에 A4). 재단 여백까지 있으면 그 안쪽 완성선을 맞춤
+  if (!p.img) for (const k in STD) { const a = STD[k], m = Math.min(cw, ch), l = Math.max(cw, ch), e = Math.min(m - a[0], l - a[1]); if (k !== size && m >= a[0] - 2 && m <= a[0] + 7 && l >= a[1] - 2 && l <= a[1] + 7 && Math.abs(a[0] / a[1] - S[0] / S[1]) < 0.02) { o.other = k; o.down = a[0] > S[0]; o.pct = Math.round((S[0] / a[0]) * 100); if (e >= 1 && !p.had) { const z = Math.max(S[0] / a[0], S[1] / a[1]); o.ways.fit = { P: box(cw * z, ch * z), mx: true, my: true }; o.best = "fit"; return o; } } }
   const s = Math.min(W / cw, H / ch), S2 = Math.max(W / cw, H / ch), gx = (W - cw * s) / 2, gy = (H - ch * s) / 2, side = gx > gy, g = Math.max(gx, gy), lose = Math.max(cw * S2 - W, ch * S2 - H) / 2, r = (x) => (x < 1 ? "1" : Math.round(x)), sd = side ? "양옆" : "위아래", ot = side ? "위아래" : "양옆";
   if (p.img) o.dpi = Math.round((cw / (g <= 1.2 ? W : cw * s)) * 25.4);
   const cover = { P: box(cw * S2, ch * S2), mx: true, my: true };
@@ -74,8 +76,6 @@ export function plan(p, size) {
     if (!ok && lose > 2.5) o.ask = `${size}와 비율이 달라요. 어떻게 맞출지 골라 주세요`;
   }
   if (p.had) o.tip = "파일에 있던 흰 테두리를 잘라 냈어요";
-  // 다른 규격으로 만든 파일
-  if (!p.img && g <= 1.2) for (const k in STD) { const a = STD[k], m = Math.min(cw, ch), l = Math.max(cw, ch); if (k !== size && m >= a[0] - 2 && m <= a[0] + 7 && l >= a[1] - 2 && l <= a[1] + 7) o.other = k; }
   return o;
 }
 /** 놓을 조각들. 한 방향씩: 가운데(0)는 원래 그림, 바깥(-1, 1)은 거울처럼 뒤집거나(true) 가장자리 띠를 잡아 늘림("pull")
@@ -103,12 +103,58 @@ const upright = (u) => { // JPG를 다시 압축하지 않고 넣어도 되는�
   return true;
 };
 /** items: [{ f, page(p), pl, way }] → 완성 크기 + 사방 3mm PDF */
-export async function make(items) {
-  const out = await PDFDocument.create(), src = new Map();
-  for (const { f, p, pl, way } of items) {
-    const w = pl.ways[way], pg = out.addPage([(pl.W + 2 * B) * K, (pl.H + 2 * B) * K]), PH = pl.H + 2 * B, { P } = w, c = p.crop;
-    pg.setTrimBox(B * K, B * K, pl.W * K, pl.H * K);
-    // ref: 넣은 그림, M: (0..1 × 0..1, 위에서 아래로) → 그림 좌표
+/** 대지: A4 완성선(210×297)이 233×315 한가운데. A5는 그 자리에 두 개, 더 큰 크기만 대지를 키움 */
+export const PAN = [233, 315];
+const layout = (pl, back) => {
+  const land = pl.W > pl.H, a5 = Math.min(pl.W, pl.H) === 148.5, turn = a5 ? !land : land; // 세로 대지에 맞게 눕힘
+  const w = turn ? pl.H : pl.W, h = turn ? pl.W : pl.H, aw = a5 ? 210 : w, ah = a5 ? 297 : h, PW = Math.max(PAN[0], aw + 23), PH = Math.max(PAN[1], ah + 18), x = (PW - aw) / 2, y = (PH - ah) / 2;
+  const cell = (cy, lo, hi) => ({ x, y: cy, w, h, clip: [x - B, cy - lo, w + 2 * B, h + lo + hi] });
+  // 긴 쪽으로 넘기는 양면에서 앞뒤 머리가 같은 쪽에 오도록, 눕힌 뒷면은 반대로 돌림
+  return { PW, PH, x, y, aw, ah, mid: a5, turn: turn ? (back ? -1 : 1) : 0, cells: a5 ? [cell(y + h, 0, B), cell(y, B, 0)] : [cell(y, B, B)] };
+};
+/** 재단된 뒤 버려지는 왼쪽 여백에 넣는 작은 이름표 */
+async function tag(out, text) {
+  const px = 72, cv = canvas(10, 10), F = `700 ${px * 0.78}px Pretendard,"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif`; let g = cv.getContext("2d"); g.font = F;
+  cv.width = Math.ceil(g.measureText(text).width) + 8; cv.height = px; g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, px); g.fillStyle = "#000"; g.font = F; g.textBaseline = "middle"; g.fillText(text, 4, px / 2);
+  const im = await out.embedPng(await toBytes(cv, "image/png")); await im.embed(); return { ref: im.ref, r: cv.width / px };
+}
+/** jobs: [{ items, text }] → 한 PDF */
+export async function make(jobs) {
+  const out = await PDFDocument.create(), src = new Map(), pics = new Map();
+  for (const { items, text, duplex } of jobs) {
+    const name = await tag(out, text);
+    for (const [n, { f, p, pl, way }] of items.entries()) {
+      const w = pl.ways[way], L = layout(pl, duplex && n % 2), pg = out.addPage([L.PW * K, L.PH * K]), PH = pl.H + 2 * B, PW = pl.W + 2 * B, c = p.crop;
+      pg.setTrimBox(L.x * K, L.y * K, L.aw * K, L.ah * K);
+      let got = pics.get(p); if (!got) pics.set(p, (got = await bring(out, src, f, p))); const { ref, base } = got, nm = pg.node.newXObject("P", ref);
+      for (const q of L.cells) {
+        const ox = (q.x - B) * K, oy = (q.y - B) * K;
+        pg.pushOperators(pushGraphicsState(), rectangle(...q.clip.map((v) => v * K)), clip(), endPath(), concatTransformationMatrix(...(L.turn > 0 ? [0, -1, 1, 0, ox, oy + PW * K] : L.turn < 0 ? [0, 1, -1, 0, ox + PH * K, oy] : [1, 0, 0, 1, ox, oy])));
+        for (const [X, Y] of tiles(w, pl)) {
+          const x = X.d[0] * K, y = (PH - Y.d[0] - Y.d[1]) * K, pw = X.d[1] * K, ph = Y.d[1] * K, fx = X.f ? -1 : 1, fy = Y.f ? -1 : 1;
+          // 그림에서 이 조각이 쓰는 부분이 칸을 꽉 채우게 (PDF는 아래가 0)
+          const sw = c.w * (X.a[1] - X.a[0]), sh = c.h * (Y.a[1] - Y.a[0]), l = c.x + c.w * X.a[0], by = 1 - c.y - c.h * Y.a[1], sx = pw / sw, sy = ph / sh;
+          pg.pushOperators(pushGraphicsState(), rectangle(x, y, pw, ph), clip(), endPath(), concatTransformationMatrix(fx * sx, 0, 0, fy * sy, x + (fx > 0 ? -l * sx : pw + l * sx), y + (fy > 0 ? -by * sy : ph + by * sy)), concatTransformationMatrix(...base), drawObject(nm), popGraphicsState());
+        }
+        pg.pushOperators(popGraphicsState());
+      }
+      marks(pg, L);
+      const tn = pg.node.newXObject("T", name.ref), th = 2.7, tw = Math.min(name.r * th, L.ah / 2 - 24); // 왼쪽 아래 절반, 아래에서 위로 읽음
+      pg.pushOperators(pushGraphicsState(), concatTransformationMatrix(0, tw * K, -th * K, 0, (L.x - B - 0.9) * K, (L.y + 14) * K), drawObject(tn), popGraphicsState());
+    }
+  }
+  return out.save();
+}
+/** 재단선: 완성선 네 귀퉁이, A5 두 개는 가운데도 */
+function marks(pg, { PW, PH, x, y, aw, ah, mid }) {
+  const o = [pushGraphicsState(), setStrokingCmykColor(0, 0, 0, 1), setLineWidth(0.3)], ln = (a, b, c, d) => o.push(moveTo(a * K, b * K), lineTo(c * K, d * K), stroke()), g = B + 0.5, e = 4.5;
+  const L = Math.max(1.5, x - g - e), R = Math.min(PW - 1.5, x + aw + g + e), D = Math.max(1, y - g - e), U = Math.min(PH - 1, y + ah + g + e);
+  for (const v of mid ? [y, y + ah / 2, y + ah] : [y, y + ah]) ln(L, v, x - g, v), ln(x + aw + g, v, R, v);
+  for (const v of [x, x + aw]) ln(v, D, v, y - g), ln(v, y + ah + g, v, U);
+  pg.pushOperators(...o, popGraphicsState());
+}
+/** 손님 파일 한 쪽을 그대로 가져옴. base: (0..1 × 0..1) → 그림 좌표 */
+async function bring(out, src, f, p) {
     let ref, base;
     if (p.img) {
       const u = new Uint8Array(await f.arrayBuffer()); let im;
@@ -126,15 +172,7 @@ export async function make(items) {
         const im = await out.embedJpg(await toBytes(cv, "image/jpeg", 0.95)); await im.embed(); ref = im.ref; base = [1, 0, 0, 1, 0, 0];
       }
     }
-    const nm = pg.node.newXObject("P", ref);
-    for (const [X, Y] of tiles(w, pl)) {
-      const x = X.d[0] * K, y = (PH - Y.d[0] - Y.d[1]) * K, pw = X.d[1] * K, ph = Y.d[1] * K, fx = X.f ? -1 : 1, fy = Y.f ? -1 : 1;
-      // 그림에서 이 조각이 쓰는 부분이 칸을 꽉 채우게 (PDF는 아래가 0)
-      const sw = c.w * (X.a[1] - X.a[0]), sh = c.h * (Y.a[1] - Y.a[0]), l = c.x + c.w * X.a[0], by = 1 - c.y - c.h * Y.a[1], sx = pw / sw, sy = ph / sh;
-      pg.pushOperators(pushGraphicsState(), rectangle(x, y, pw, ph), clip(), endPath(), concatTransformationMatrix(fx * sx, 0, 0, fy * sy, x + (fx > 0 ? -l * sx : pw + l * sx), y + (fy > 0 ? -by * sy : ph + by * sy)), concatTransformationMatrix(...base), drawObject(nm), popGraphicsState());
-    }
-  }
-  return out.save();
+    return { ref, base };
 }
 /** 손님에게 보낼 고르기 그림: 방법들을 번호 붙여 나란히 */
 export function sheet(p, pl) {

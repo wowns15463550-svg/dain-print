@@ -92,16 +92,20 @@ function judge(r) {
     if (low.length) yel.push(`사진이 작아서 흐릴 수 있어요 (약 ${Math.min(...low.map((g) => g.pl.dpi))}dpi). 원본을 받는 게 좋아요`);
     if (G.some((g) => g.p.lock)) yel.push("보안이 걸린 PDF라 글자까지 그림(300dpi)으로 바뀌어요. 보안을 푼 파일을 다시 받는 게 좋아요");
     if (G.some((g) => g.p.note)) yel.push("메모나 입력칸이 있는 PDF예요. 그 글자는 맞춘 파일에서 빠지니 원본과 비교");
-    if (other) yel.push(`${other.pl.other}로 만든 파일이에요. ${r.size}가 맞는지 확인`);
+    if (other) (other.pl.down ? tip : yel).push(other.pl.down ? `${other.pl.other} 파일을 ${r.size}로 줄였어요 (${other.pl.pct}%)` : `${other.pl.other}로 만든 파일이에요. ${r.size}가 맞는지 확인`);
     if (auto.length) tip.push([...new Set(auto.map((g) => `${g.pl.ways[g.way].name}: ${g.pl.ways[g.way].say}`))].join(" / "));
     if (G.some((g) => g.pl?.tip)) tip.push(G.find((g) => g.pl?.tip).pl.tip);
     if (r.side === "양면" && G.length === 2 && G[0].pl && G[0].pl.land !== G[1].pl.land) yel.push("앞면과 뒷면의 가로 · 세로가 달라요");
   }
   function kinds(k) { const each = r.all / k; Number.isInteger(each) ? tip.push(`종류 ${k}개면 ${won(each)}장씩`) : yel.push(`종류 ${k}개로 ${won(r.all)}장이 나눠지지 않아요`); }
+  if (r.size === "A5" && G.length && G[0].pl && r.all) tip.push(`A5 두 개를 A4 자리에 앉힘 · ${sheets(r) ? won(sheets(r)) + "장 출력" : "출력 장수 확인"}`);
   const okd = !asked && seen.has(r.key + "|" + [...red, ...yel].join());
   const st = done[r.key] ? "done" : okd && F.length ? "ok" : red.length ? "red" : !F.length ? "none" : yel.length ? "yel" : "ok";
   return { F, G, red, yel, tip, st, okd, asked, sig: r.key + "|" + [...red, ...yel].join() };
 }
+const up = (r) => (r.size === "A5" ? 2 : 1); // 대지 한 장에 들어가는 개수
+/** 실제로 뽑을 장수 (종류가 여러 개면 종류마다). 확실하지 않으면 0 */
+const sheets = (r) => { const n = pagesOf(r).length, k = r.side === "양면" ? n / 2 : n; return !k || k % 1 || (r.side !== "양면" && k === 2) || (r.all / k) % 1 ? 0 : Math.ceil(r.all / k / up(r)); };
 const LB = { done: "포장 끝", red: "멈춤", none: "파일 없음", yel: "확인", ok: "출력 가능" };
 const pill = (r) => `<b class="side s${r.side === "양면" ? 2 : r.side ? 1 : 0}">${r.side || "확인"}</b>`;
 function draw() {
@@ -116,7 +120,7 @@ function draw() {
     const mates = (packs[r.pack] || []).filter((n) => n !== r.n);
     return `<tr class="${j.st}${hit === i ? " hit" : ""}" data-i="${i}"><td class="no">${r.n}</td>
 <td class="who"><b>${esc(r.to || r.buyer)}</b>${r.buyer && r.buyer !== r.to ? `<i>구매자 ${esc(r.buyer)}</i>` : ""}<i>${esc(r.ord)}</i>${mates.length ? `<em>${mates.join(", ")}번과 한 상자</em>` : ""}</td>
-<td>${pill(r)}</td><td class="qty"><b>${won(r.all)}장</b><i>${won(r.per)}장 × ${r.q}</i></td><td class="pp">${r.size || "?"}<i>${r.gram ? r.gram + "g" : "용지 확인"}</i></td>
+<td>${pill(r)}</td><td class="qty"><b>${won(r.all)}장</b><i>${won(r.per)}장 × ${r.q}</i></td><td class="pp"><select data-size="${i}" title="크기를 바꾸면 파일을 그 크기에 맞춥니다">${["", "A4", "A5", "B5", "A6", "B6", "B4", "A3"].map((z) => `<option value="${z}"${z === r.size ? " selected" : ""}>${z || "?"}</option>`).join("")}</select><i>${r.gram ? r.gram + "g" : "용지 확인"}</i></td>
 <td class="fl">${j.F.map((x) => `<span class="f"><a data-open="${files.indexOf(x)}" title="열어 보기">${esc(x.name)}</a><i>${x.pages || "?"}쪽 · ${x.how}</i><button data-off="${files.indexOf(x)}" title="이 주문에서 빼기">빼기</button></span>`).join("") || '<span class="drop">여기에 파일을 놓아도 됩니다</span>'}
 ${j.G.some((g) => g.pl) ? `<div class="th" data-th="${i}"></div>` : ""}${j.red.map((t) => `<p class="r">${esc(t)}</p>`).join("")}${j.yel.map((t) => `<p class="y">${esc(t)}</p>`).join("")}${j.asked ? "" : j.red.length + j.yel.length ? `<button class="chk" data-seen="${i}">${j.okd ? "확인 취소" : "확인했음"}</button>` : ""}${j.tip.map((t) => `<p class="t">${esc(t)}</p>`).join("")}${r.memo ? `<p class="t">손님 메모: ${esc(r.memo)}</p>` : ""}</td>
 <td class="inv">${r.inv ? esc(r.inv.replace(/(\d{4})(?=\d)/g, "$1-")) : "<i>아직 없음</i>"}</td><td class="st"><span class="tag ${j.st}">${LB[j.st]}</span><button data-done="${i}">${done[r.key] ? "되돌리기" : "포장 끝"}</button></td></tr>`;
@@ -132,12 +136,26 @@ ${j.G.some((g) => g.pl) ? `<div class="th" data-th="${i}"></div>` : ""}${j.red.m
 }
 const ready = (r, j) => (j.st === "ok" || (j.st === "done" && !j.red.length)) && j.G.length > 0 && j.G.every((g) => g.pl) && !j.F.some((x) => x.bad);
 const save = (data, name, type) => { const a = document.createElement("a"); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); };
-const fname = (r) => `${String(r.n).padStart(2, "0")}_${r.to || r.buyer}_${r.side || "면확인"}_${r.size}_${r.gram ? r.gram + "g_" : ""}${r.all}장.pdf`.replace(/[\\/:*?"<>|]/g, "");
+const fname = (r) => `${String(r.n).padStart(2, "0")}_${r.to || r.buyer}_${r.side || "면확인"}_${r.size}_${r.gram ? r.gram + "g_" : ""}${r.all}장${up(r) > 1 ? `_출력${sheets(r) || "확인"}장` : ""}.pdf`.replace(/[\\/:*?"<>|]/g, "");
+// 버려지는 여백에 찍히는 이름표
+const label = (r) => { const n = sheets(r); return [String(r.n).padStart(2, "0") + " " + (r.to || r.buyer).slice(0, 14), r.side || "면 확인", r.size, r.gram && r.gram + "g", up(r) > 1 ? `주문 ${won(r.all)}장` : "", n ? `${won(n)}장 출력` : `주문 ${won(r.all)}장 · 출력 장수 확인`].filter(Boolean).join("  |  "); };
+const job = (r) => ({ items: pagesOf(r), text: label(r), duplex: r.side === "양면" });
 async function getAll() {
-  const R = rows.filter((r) => ready(r, judge(r))), out = {}; $("#getall").disabled = true;
-  for (const [k, r] of R.entries()) { say(`맞춘 파일을 만드는 중입니다… ${k + 1}/${R.length}`); try { out[fname(r)] = [await make(pagesOf(r)), { level: 0 }]; } catch (e) { console.error(e); say(`${r.n}번 ${r.to} 파일을 만들지 못했습니다. 원본으로 작업해 주세요.`, "r"); draw(); return; } }
-  const N = Object.keys(out); N.length === 1 ? save(out[N[0]][0], N[0], "application/pdf") : save(zipSync(out), `${book} 맞춘 파일.zip`, "application/zip");
-  draw(); const rest = rows.length - R.length; say(`${R.length}건을 만들었습니다.${rest ? ` 나머지 ${rest}건은 파일이 없거나 확인이 남아 빠졌습니다.` : ""}`);
+  const R = rows.filter((r) => ready(r, judge(r))), one = {}, out = {}, T = new Map(), rest = rows.filter((r) => !R.includes(r)).map((r) => r.n); $("#getall").disabled = true;
+  try {
+    for (const [k, r] of R.entries()) { say(`맞춘 파일을 만드는 중입니다… ${k + 1}/${R.length}`); try { one[fname(r)] = [await make([job(r)]), { level: 0 }]; } catch (e) { e.who = `${r.n}번 ${r.to} 파일`; throw e; } }
+    // 같은 종이 · 면 · 출력 장수끼리: 인쇄기에 한 번에 걸 수 있는 묶음
+    for (const r of R) { const n = sheets(r), k = `${r.gram ? r.gram + "g" : "용지확인"}_${r.side}_${n ? n + "장씩" : "장수확인"}`; T.has(k) ? T.get(k).push(r) : T.set(k, [r]); }
+    const N = Object.keys(one);
+    if (N.length === 1) save(one[N[0]][0], N[0], "application/pdf");
+    else {
+      say("통합 파일을 만드는 중입니다…"); out[`통합_전체_${R.length}건.pdf`] = [await make(R.map(job)), { level: 0 }];
+      for (const [k, g] of T) out[`종이별 묶음/${k}_${g.length}건.pdf`] = [await make(g.map(job)), { level: 0 }];
+      for (const n of N) out["하나씩/" + n] = one[n];
+      save(zipSync(out), `${book} 맞춘 파일.zip`, "application/zip");
+    }
+    draw(); say(`${R.length}건을 만들었습니다.${rest.length ? ` 빠진 번호: ${rest.join(", ")}번 (파일이 없거나 확인이 남음)` : ""}`);
+  } catch (e) { console.error(e); draw(); say(`${e.who || "통합 파일"}을 만들지 못했습니다. 원본으로 작업해 주세요.`, "r"); }
 }
 // 크게 보고 맞추는 방법 고르기
 let cur = null;
@@ -180,6 +198,7 @@ addEventListener("drop", async (e) => { e.preventDefault(); const t = e.target.c
 document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.type === "file") { take([...t.files]); t.value = ""; }
+  else if (t.dataset.size) { rows[+t.dataset.size].size = t.value; keep(); draw(); }
   else if (t.dataset.give && t.value !== "") { const x = files[+t.dataset.give]; x.to = +t.value; x.how = "직접 고름"; draw(); }
 });
 document.addEventListener("click", (e) => {

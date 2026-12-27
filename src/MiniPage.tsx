@@ -494,7 +494,7 @@ export default function MiniView() {
               document.body,
             )}
 
-          <aside className="od-out" aria-label="금액과 주문 내용">
+          <aside className="od-out own" aria-label="금액과 주문 내용">
             <div className="od-out-in">
               <h2>금액</h2>
               <div className="mi-price">
@@ -510,7 +510,11 @@ export default function MiniView() {
                   <span>합계</span>
                   <b>{bad ? "—" : won(price.total)}</b>
                 </p>
-                <small>현금가 기준이에요. <b>카드결제 시 부가세 10%가 따로 붙어요.</b> 파일을 확인한 뒤 확정돼요.</small>
+                <small>
+                  <span>현금가 기준이에요.</span>
+                  <b>카드결제 시 부가세 10%가 따로 붙어요.</b>
+                  <span>최종 금액은 파일을 확인한 뒤 확정돼요.</span>
+                </small>
                 <QuoteBox
                   name={name}
                   off={bad}
