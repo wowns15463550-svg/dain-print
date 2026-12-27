@@ -12,7 +12,7 @@ import { createPortal } from "react-dom";
 import { Arrow, Ico } from "./App";
 import { Shell } from "./ServicePage";
 import QuoteBox from "./QuoteBox";
-import { PICS, PIC_LABEL, RECV_IMG, PicRow, artOf, PasteDone, workDayKST } from "./OrderPage";
+import { PICS, PIC_LABEL, RECV_IMG, PicRow, artOf, PasteDone, SAME_AT, workDayKST } from "./OrderPage";
 import { FileGuide, CommonGuide } from "./FileGuide";
 import { CONTACT, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 
@@ -106,12 +106,9 @@ export default function MiniView() {
   const [addr, setAddr] = useState("");
   const [addr2, setAddr2] = useState("");
   const [rcv, setRcv] = useState("");
-  const [dueTime, setDueTime] = useState("상관없음");
-  const [dueTxt, setDueTxt] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [memo, setMemo] = useState("");
-  const [trade, setTrade] = useState(false);
   const [ask, setAsk] = useState(false);
   const [paste, setPaste] = useState(false);
   const [late, setLate] = useState(false);
@@ -212,7 +209,7 @@ export default function MiniView() {
     const recvName = recv.replace(/ \(.*\)$/, "");
     if (recv.startsWith("택배")) L.push("📦📦📦 택배 발송 📦📦📦", "");
     L.push(`[주문·당일 포폴 극소량] ${name || "성함"} · ${phone || "연락처"}`);
-    L.push(`★당일 포폴★ ${wdLabel ? wdLabel + " " : ""}· ${(dueTxt.trim() || dueTime) === "상관없음" ? "받는 시간 상관없음" : (dueTxt.trim() || dueTime) + " 까지"} · ${star(recv.startsWith("택배"), recvName)}`);
+    L.push(`★당일 포폴★ ${wdLabel ? wdLabel + " " : ""}· ${SAME_AT} · ${star(recv.startsWith("택배"), recvName)}`);
     if (recv !== "방문 픽업" && (addr.trim() || addr2.trim())) L.push(`주소: ${[addr.trim(), addr2.trim()].filter(Boolean).join(" ")}`);
     if (recv !== "방문 픽업" && rcv.trim()) L.push(`받는 분: ${rcv.trim()}`);
     const sp: string[] = ["당일 포폴 (극소량) — 11시 전 접수 기준"];
@@ -227,7 +224,6 @@ export default function MiniView() {
     if (kind === "saddle" && pages > SADDLE_SPLIT) sp.push(`중철 ${SADDLE_SPLIT}쪽 초과 (${pages}쪽)`);
     if (inCover) sp.push(`★표지가 내지 파일에 포함 (1p 앞표지 · ${inCover}p 뒤표지, 내지는 2~${inCover - 1}p)`);
     check?.forEach((x) => sp.push(`파일 검사: ${x}`));
-    if (trade) sp.push("📄 거래명세서 필요");
     if (memo.trim()) sp.push(`요청: ${memo.trim()}`);
     L.push("", "⚠️ 특이사항");
     sp.forEach((x) => L.push(`· ${x}`));
@@ -248,7 +244,7 @@ export default function MiniView() {
     if (recv.startsWith("택배")) L.push(`택배비 : ${won(PARCEL_FEE)} 포함`);
     L.push(`금액 : ${won(price.total)} (현금가 기준 · 카드결제 시 부가세 10% 별도)`);
     return L.join("\n");
-  }, [check, inCover, cover, name, phone, dueTime, dueTxt, recv, addr, addr2, rcv, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, trade, price.total, wdLabel]);
+  }, [check, inCover, cover, name, phone, recv, addr, addr2, rcv, size, starW, starH, kind, full, paper, pages, qty, color, side, memo, price.total, wdLabel]);
 
   const copy = async (tag: string) => {
     if (tag === "kakao") sendOrder(text);
@@ -427,18 +423,7 @@ export default function MiniView() {
                   </p>
                 )}
               </div>
-              <div className="od-field">
-                <span className="od-lab">받아야 하는 시간 (오늘)</span>
-                <div className="od-chips">
-                  {["상관없음", "오후 3시", "오후 4시", "오후 5시", "오후 6시", "퇴근 전(7시)"].map((o) => (
-                    <button type="button" key={o} className={dueTime === o && !dueTxt.trim() ? "on" : undefined} onClick={() => { setDueTime(o); setDueTxt(""); }}>
-                      {o}
-                    </button>
-                  ))}
-                </div>
-                <input className="od-in" value={dueTxt} onChange={(e) => setDueTxt(e.target.value.slice(0, 40))} placeholder="직접 적기 (예: 오후 3시 30분)" aria-label="받아야 하는 시간 직접 적기" />
-                <small className="od-hint">당일 인쇄는 <b>오후 3시 이후</b>에 받으실 수 있어요. 오전·점심 출고는 어려워요.</small>
-              </div>
+              <p className="od-day">당일 인쇄는 보통 <b>{SAME_AT}</b>에 받으실 수 있어요.</p>
               <div className="od-row">
                 <label className="od-field">
                   <span className="od-lab">성함 *</span>
@@ -531,14 +516,11 @@ export default function MiniView() {
                   off={bad}
                   memo="당일 인쇄 기준 금액입니다."
                   items={[
-                    { name: `${KINDS.find((k) => k.id === kind)!.name} 책`, spec: `${size === "별사이즈" ? `${starW}×${starH}mm` : `${size} (${SIZE_MM[size]})`} / ${paper} · ${kind === "saddle" ? "양면" : side} · ${color} / ${pages}쪽${kind === "perfect" ? ` / 표지 스노우지 250g ${cover} 무광코팅` : ""}`, qty: `${qty}권`, amount: price.total - (recv.startsWith("택배") ? PARCEL_FEE : 0) },
+                    { name: `${KINDS.find((k) => k.id === kind)!.name} 책`, spec: `${size === "별사이즈" ? `${starW}×${starH}mm` : `${size} (${SIZE_MM[size]})`} / ${paper} · ${kind === "saddle" ? "양면" : side} · ${color}${kind === "perfect" ? ` / 표지 스노우지 250g ${cover} 무광코팅` : ""}`, page: String(pages), qty: `${qty}권`, amount: price.total - (recv.startsWith("택배") ? PARCEL_FEE : 0) },
                     ...(recv.startsWith("택배") ? [{ name: "택배비", spec: "", qty: "1", amount: PARCEL_FEE }] : []),
                   ]}
                 />
               </div>
-              <label className="od-trade">
-                <input type="checkbox" checked={trade} onChange={(e) => setTrade(e.target.checked)} /> 거래명세서도 필요해요
-              </label>
               {errs.map((e) => (
                 <p className="od-warn od-warn-box" key={e}>
                   {e}

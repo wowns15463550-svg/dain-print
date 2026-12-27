@@ -15,8 +15,9 @@ import { perfectPaused, PF_NOTE } from "./pause";
 import { priceOf, won } from "./order-price";
 import { foldedText, openSize } from "./leaflet-price";
 import QuoteBox from "./QuoteBox";
+import { PARCEL_FEE } from "./mini-price";
 import { CONTACT, PAPER_GUIDE, FOLD_NOTE, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
-import { DIRECT, SIDE_BIND, TOP_BIND, PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, CUT_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
+import { DIRECT, SIDE_BIND, TOP_BIND, PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
 
 type Item = { check?: string[]; inCover?: number; file?: string; pic?: string;  key: number; pid: string; vals: Vals };
 
@@ -28,7 +29,7 @@ const newItem = (pid = PRODUCTS[0].id): Item => ({ key: seq++, pid, vals: defaul
 // 한국 시간 기준 오늘 (YYYY-MM-DD)
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 // '당일'로 칠 날: 평일 19시 이후나 주말이면 다음 영업일 (공휴일은 구분 못 함)
-export const SAME_TIMES = ["상관없음", "오후 3시", "오후 4시", "오후 5시", "오후 6시", "퇴근 전(7시)"];
+export const SAME_AT = "오후 5~6시쯤"; // 당일 인쇄를 보통 받는 시간 (2026-12-28 사장님)
 export function workDayKST(): { day: string; shifted: boolean; late: boolean } {
   const k = new Date(Date.now() + 9 * 3600e3);
   let shifted = false;
@@ -97,7 +98,7 @@ function describe(it: Item) {
     case "single":
       r.push(["크기", size], ["용지", join(paperOf(v), v.side)]);
       if (v.coat !== "없음") r.push(["코팅", coatOf(v)]);
-      r.push(["재단", v.cut === CUT_OTHER ? String(v.cut_txt || "").trim() || "그 외 (요청사항 참고)" : String(v.cut)]);
+      r.push(["재단", "재단 함"]);
       r.push(["수량", `${v.qty}장`]);
       break;
     case "card":
@@ -125,8 +126,6 @@ function flags(it: Item): string[] {
   if (v.size === STAR) f.push(`★별사이즈 ${starLabel(v)} (가로×세로)`);
   if (v.paper === OTHER) f.push(`종이 직접 지정: ${paperOf(v)}`);
   if (v.fold === FOLD_OTHER) f.push(`접지 직접 지정: ${String(v.fold_txt || "").trim() || "요청사항 확인"}`);
-  if (v.cut === CUT_OTHER) f.push(`재단 직접 지정: ${String(v.cut_txt || "").trim() || "요청사항 확인"}`);
-  if (v.cut === "재단 안 함") f.push("재단 안 함 (인쇄만)");
   if (v.coat === OTHER) f.push(`코팅 직접 지정: ${coatOf(v)}`);
   if (it.pid === "saddle" && Number(v.pages) % 4 !== 0) f.push(`중철 쪽수 ${v.pages}p — 4의 배수 아님`);
   if (it.pid === "perfect" && v.cover === "양면") f.push("무선 표지 양면");
@@ -176,7 +175,6 @@ export const PICS: Record<string, ReactNode> = {
   "3단 접지": (<><path {...Bl} d="M8 12h16v32H8z" /><path {...W} d="M24 12h16v32H24z" /><path {...G} d="M40 12h16v32H40z" /><path className="ar" d="M12 50h10m-3-3l3 3-3 3M52 50H42m3-3l-3 3 3 3" /></>),
   // ── 재단
   "재단 함": (<><path {...W} d="M16 10h32v36H16z" /><path className="ln" d="M9 10h5M16 3v5M55 10h-5M48 3v5M9 46h5M16 53v-5M55 46h-5M48 53v-5" /><path {...Bl} d="M21 15h22v14H21z" />{lines(21, 43, [35, 40])}</>),
-  "재단 안 함": (<><path {...W} d="M6 6h52v44H6z" /><path {...Bl} d="M16 14h32v28H16z" /><text x="32" y="32" textAnchor="middle">인쇄만</text></>),
   // ── 인쇄 · 면
   흑백: (<circle cx="32" cy="28" r="12" fill="#222" />),
   칼라: (<><path d="M32 28L32 16A12 12 0 0 1 42.4 34Z" style={{ fill: "#E8635A" }} /><path d="M32 28L42.4 34A12 12 0 0 1 21.6 34Z" style={{ fill: "#4C8DF0" }} /><path d="M32 28L21.6 34A12 12 0 0 1 32 16Z" style={{ fill: "#F2C94C" }} /></>),
@@ -673,7 +671,6 @@ export default function OrderView() {
   const [addr2, setAddr2] = useState("");
   const [rcv, setRcv] = useState("");
   const [memo, setMemo] = useState("");
-  const [trade, setTrade] = useState(false); // 거래명세서가 필요한 손님
   const [copied, setCopied] = useState("");
   const [ask, setAsk] = useState<"" | "kakao">("");
   const [paste, setPaste] = useState(false);
@@ -786,13 +783,14 @@ export default function OrderView() {
     const known = list.filter((x) => x && x.amount != null) as { amount: number; note: string }[];
     const notes = Array.from(new Set(list.filter((x) => x && x.note).map((x) => (x as { note: string }).note)));
     const allKnown = list.length > 0 && list.every((x) => x && x.amount != null);
-    const total = known.reduce((a, x) => a + x.amount, 0);
-    return { list, total, any: known.length > 0, allKnown, notes };
-  }, [items, rush]);
+    const parcel = known.length && recv.startsWith("택배") ? PARCEL_FEE : 0; // 택배는 주문 한 건에 한 번
+    const total = known.reduce((a, x) => a + x.amount, 0) + parcel;
+    return { list, total, parcel, any: known.length > 0, allKnown, notes };
+  }, [items, rush, recv]);
   const text = useMemo(() => {
     const L: string[] = [];
     const dd = sameDay ? today : due;
-    const when = dd ? `${dd.slice(5).replace("-", ".")}(${dayName(dd)})${dueTime === "상관없음" ? "" : " " + dueTime}` : "급하지 않음";
+    const when = dd ? `${dd.slice(5).replace("-", ".")}(${dayName(dd)})${rush ? " " + SAME_AT : dueTime === "상관없음" ? "" : " " + dueTime}` : "급하지 않음";
     if (recv.startsWith("택배")) L.push("📦📦📦 택배 발송 📦📦📦", "");
     L.push(`[주문] ${name || "성함"} · ${phone || "연락처"}`);
     L.push(`${rush ? "★당일★ " : ""}${when} · ${recv.startsWith("택배") ? "📦★택배 발송★" : recv.replace(/ \(.*\)$/, "")}`);
@@ -800,9 +798,11 @@ export default function OrderView() {
     if (recv !== "방문 픽업" && rcv.trim()) L.push(`받는 분: ${rcv.trim()}`);
     if (quote.any) {
       L.push("", `💰 예상 금액 : ${won(quote.total)}${quote.allKnown ? "" : " (금액이 나온 품목만)"}${rush ? " · 당일 인쇄 금액" : ""}`);
+      if (quote.parcel) L.push(`   (택배비 ${won(quote.parcel)} 포함)`);
       L.push("   (현금가 기준 · 카드 결제 시 부가세 10% 별도)");
       quote.notes.forEach((n) => L.push(`   ※ ${n}`));
     } else if (quote.notes.length) quote.notes.forEach((n) => L.push("", `💰 ${n}`));
+    if (recv.startsWith("택배") && !quote.any) L.push("", `📦 택배비 ${won(PARCEL_FEE)} 추가`);
     const special: string[] = [];
     if (rush) special.push(shifted && today ? `당일 필요 (${today.slice(5).replace("-", ".")}(${dayName(today)}) 받아야 함 · 영업시간 뒤 접수)` : "당일 필요 (오늘 받아야 함)");
     if (dd) {
@@ -813,7 +813,6 @@ export default function OrderView() {
     items.forEach((it) => it.inCover && special.push(`★표지가 내지 파일에 포함 (1p 앞표지 · ${it.inCover}p 뒤표지, 내지는 2~${it.inCover - 1}p)`));
     items.forEach((it) => it.check?.forEach((x) => special.push(`파일 검사: ${x}`)));
     items.forEach((it, i) => flags(it).forEach((x) => special.push(items.length > 1 ? `${NUM[i] ?? i + 1} ${x}` : x)));
-    if (trade) special.push("📄 거래명세서 필요");
     if (memo.trim()) special.push(`요청: ${memo.trim()}`);
     if (special.length) {
       L.push("", "⚠️ 특이사항");
@@ -828,7 +827,7 @@ export default function OrderView() {
       if (pr && pr.amount != null && items.length > 1) L.push(`금액 : ${won(pr.amount)}`);
     });
     return L.join("\n");
-  }, [items, quote, name, phone, due, sameDay, rush, trade, today, dueTime, recv, addr, addr2, rcv, memo, shifted]);
+  }, [items, quote, name, phone, due, sameDay, rush, today, dueTime, recv, addr, addr2, rcv, memo, shifted]);
 
   const copy = async (tag: string) => {
     if (tag === "kakao") sendOrder(text);
@@ -929,8 +928,7 @@ export default function OrderView() {
                   </span>
                   <span className="od-mode-t">
                     <b>당일 인쇄</b>
-                    <small>금액 20% 추가(최대 5만 원, 명함 제외)</small>
-                    <small>{shifted && today ? `영업시간이 끝나서 ${today.slice(5).replace("-", ".")}(${dayName(today)}) 기준 · 오후 3시 이후` : late ? "원래 11시까지 · 여유가 있으면 가능해요" : "오늘 필요해요 · 오후 3시 이후 받음"}</small>
+                    <small>{shifted && today ? `영업시간이 끝나서 ${today.slice(5).replace("-", ".")}(${dayName(today)}) 기준 · ${SAME_AT} 받음` : late ? "원래 11시까지 · 여유가 있으면 가능해요" : `오늘 필요해요 · ${SAME_AT} 받음`}</small>
                   </span>
                   <em>{shifted ? "다음 영업일" : "오늘 필요"}</em>
                 </button>
@@ -960,32 +958,12 @@ export default function OrderView() {
                   <small className="od-hint">비워 두면 "급하지 않음"으로 보냅니다.</small>
                 </label>
               )}
-              {sameDay && (
-                <div className="od-field">
-                  <span className="od-lab">시간</span>
-                  <div className="od-chips od-chips-time">
-                    {SAME_TIMES.map((o) => (
-                      <button type="button" key={o} className={dueTime === o ? "on" : undefined} onClick={() => setDueTime(o)}>
-                        {o}
-                      </button>
-                    ))}
-                    <input
-                      className="od-in od-time-in"
-                      value={SAME_TIMES.includes(dueTime) ? "" : dueTime}
-                      onChange={(e) => setDueTime(e.target.value.trim() ? e.target.value : "상관없음")}
-                      placeholder="직접 적기 (예: 오후 3시 30분)"
-                      maxLength={40}
-                      aria-label="원하는 시간 직접 적기"
-                    />
-                  </div>
-                  <small className="od-hint">당일 인쇄는 <b>오후 3시 이후</b>에 받으실 수 있어요. 오전·점심 출고는 어려워요.{shifted && today ? ` 지금은 영업시간이 끝나서 ${today.slice(5).replace("-", ".")}(${dayName(today)}) 당일로 접수돼요.` : ""}</small>
-                </div>
-              )}
-              {!sameDay && due && (
+              {rush && <p className="od-day">당일 인쇄는 보통 <b>{SAME_AT}</b>에 받으실 수 있어요.{sameDay && shifted && today ? ` 지금은 영업시간이 끝나서 ${today.slice(5).replace("-", ".")}(${dayName(today)}) 당일로 접수돼요.` : ""}</p>}
+              {!sameDay && due && !rush && (
                 <div className="od-field">
                   <span className="od-lab">시간</span>
                   <div className="od-chips">
-                    {(due === today ? SAME_TIMES : ["상관없음", "오전까지", "오후 5시쯤", "퇴근 전(7시)"]).map((o) => (
+                    {["상관없음", "오전까지", "오후 5시쯤", "퇴근 전(7시)"].map((o) => (
                       <button type="button" key={o} className={dueTime === o ? "on" : undefined} onClick={() => setDueTime(o)}>
                         {o}
                       </button>
@@ -1098,7 +1076,7 @@ export default function OrderView() {
                     </div>
                   </div>
                 )}
-                {recv.startsWith("택배") && <small className="od-hint">발송 후 1~2일 걸리고 하루 더 걸릴 수 있어요. 날짜가 정해진 급한 인쇄물은 퀵을 권합니다.</small>}
+                {recv.startsWith("택배") && <small className="od-hint">택배비 {won(PARCEL_FEE)}이 더해져요. 발송 후 1~2일 걸리고 하루 더 걸릴 수 있어요. 날짜가 정해진 급한 인쇄물은 퀵을 권합니다.</small>}
               </div>
               <div className="od-row">
                 <label className="od-field">
@@ -1183,7 +1161,7 @@ export default function OrderView() {
                   <small>예상 금액{quote.allKnown ? "" : " (금액이 나온 품목만)"}</small>
                   <strong>{won(quote.total)}</strong>
                   <span>현금가 기준 · 카드 결제 시 부가세 10% 별도</span>
-                  {rush && items.some((it, i) => it.pid !== "card" && quote.list[i]?.amount != null) && <span>당일 인쇄 추가금이 들어 있어요</span>}
+                  {quote.parcel > 0 && <span>택배비 {won(quote.parcel)} 포함</span>}
                   {quote.notes.map((n) => (
                     <em key={n}>※ {n}</em>
                   ))}
@@ -1191,16 +1169,13 @@ export default function OrderView() {
                     name={name}
                     off={!!starBad}
                     memo={rush ? "당일 인쇄 기준 금액입니다." : ""}
-                    items={items.map((it, i) => {
+                    items={[...items.map((it, i) => {
                       const d = describe(it), n = /^(수량|권수|부수)$/;
-                      return { name: d.name, spec: d.rows.filter(([k]) => !n.test(k)).map(([k, x]) => (k === "크기" || k === "용지" ? x : `${k} ${x}`)).join(" / ").replace(/★/g, ""), qty: d.rows.find(([k]) => n.test(k))?.[1] ?? "", amount: quote.list[i]?.amount ?? null };
-                    })}
+                      return { name: d.name, spec: d.rows.filter(([k]) => !n.test(k) && k !== "페이지").map(([k, x]) => (k === "크기" || k === "용지" ? x : `${k} ${x}`)).join(" / ").replace(/★/g, ""), page: (d.rows.find(([k]) => k === "페이지")?.[1] ?? "").replace(/\D.*$/, ""), qty: d.rows.find(([k]) => n.test(k))?.[1] ?? "", amount: quote.list[i]?.amount ?? null };
+                    }), ...(quote.parcel ? [{ name: "택배비", spec: "", qty: "1", amount: quote.parcel }] : [])]}
                   />
                 </div>
               )}
-              <label className="od-trade">
-                <input type="checkbox" checked={trade} onChange={(e) => setTrade(e.target.checked)} /> 거래명세서도 필요해요
-              </label>
               <pre className="od-text" onCopy={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>{text}</pre>
               {missing && <p className="od-warn od-warn-box">{!name.trim() ? "성함을 적어 주세요." : phoneBad ? "연락처는 010으로 시작하는 휴대폰 번호 11자리를 적어 주세요. (예: 010-1234-5678)" : "연락처를 적어 주세요. (010으로 시작하는 11자리)"}</p>}
               {!missing && noAddr && <p className="od-warn od-warn-box">{recv.startsWith("택배") ? "택배" : "퀵"}는 받으실 주소가 필요해요. 위에서 '주소 찾기'로 주소를 골라 주세요.</p>}

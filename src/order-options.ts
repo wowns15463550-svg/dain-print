@@ -34,7 +34,6 @@ export type Product = { id: string; name: string; slug?: string; note?: string; 
 
 export const OTHER = "그 외";
 export const FOLD_OTHER = "그 외 접지";
-export const CUT_OTHER = "그 외 재단";
 export const DIRECT = OTHER; // 종이 · 코팅의 "그 외"는 직접 적는 칸이 열림
 export const SIZE_MM: Record<string, [number, number]> = {
   A2: [420, 594], A3: [297, 420], A4: [210, 297], A5: [148, 210], A6: [105, 148],
@@ -240,7 +239,7 @@ export const PRODUCTS: Product[] = [
       { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "양면" },
       { k: "paper", label: "용지", type: "pick", opts: SHEET_PAPERS, def: "스노우지 200g" },
       { k: "coat", label: "코팅", type: "pick", opts: COATS, def: COATS[1], block: sheetCoat, custom: OTHER, hint: "코팅은 190g 이상 스노우지만 가능해요. 랑데뷰 종이는 코팅을 하지 않아요." },
-      { k: "cut", label: "재단", type: "pick", opts: ["재단 함", "재단 안 함", CUT_OTHER], def: "재단 함", pic: true, custom: CUT_OTHER, hint: "재단 함은 고르신 크기대로 깔끔하게 잘라 드려요. 2등분 · 4등분처럼 나눠 자르실 때는 \"그 외 재단\"에 적어 주세요." },
+      { k: "cut", label: "재단", type: "pick", opts: ["재단 함"], def: "재단 함", pic: true, hint: "고르신 크기대로 재단해 드려요. 재단은 항상 들어가요." },
       { k: "qty", label: "수량", type: "num", def: 50, min: 50, step: 1, unit: "장", hint: "50장부터 받아요", minWhy: "낱장 인쇄는 50장부터 주문하실 수 있어요." },
     ],
   },

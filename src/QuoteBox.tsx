@@ -1,7 +1,29 @@
 // 견적서 받기 (주문서 · 극소량 포폴). 손님 기기 안에서 A4 한 장으로 만들어 PDF · 그림으로 저장
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { drawPaper, paperName, saveBlob, toPdf, toPng, type Paper, type PaperItem } from "./paper";
+import type { Paper, PaperItem } from "./paper";
+
+type Tool = { draw: (p: Paper, scale?: number) => Promise<HTMLCanvasElement>; pdf: (p: Paper) => Promise<Blob>; png: (c: HTMLCanvasElement) => Promise<Blob> };
+// 견적서 도구와 글꼴은 처음 누를 때만 받음
+let tool: Promise<Tool> | null = null;
+const load = () =>
+  (tool ||= new Promise<Tool>((ok, no) => {
+    const j = document.createElement("script");
+    j.src = "/paper.js?t=" + Math.floor(Date.now() / 36e5);
+    j.onload = () => ok((window as any).dainPaper);
+    j.onerror = () => ((tool = null), no(new Error("paper")));
+    document.head.appendChild(j);
+  }));
+const nameOf = (p: Paper) => `견적서${p.to.trim() ? " " + p.to.trim().replace(/[\\/:*?"<>|&#']/g, " ").replace(/\s+/g, " ").trim() : ""} ${p.date.slice(5).replace("-", "")}`;
+function saveBlob(b: Blob, name: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(b);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+}
 
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
@@ -23,13 +45,17 @@ function QuoteModal({ items, name, memo, onClose }: { items: PaperItem[]; name: 
   const [vat, setVat] = useState(true);
   const [img, setImg] = useState("");
   const [msg, setMsg] = useState("");
-  const paper: Paper = { kind: "quote", to, date: today(), items, vat, memo, auto: true };
+  const paper: Paper = { to, date: today(), items, vat, memo, auto: true };
   const key = JSON.stringify(paper);
   useEffect(() => {
     let live = true;
     const t = setTimeout(async () => {
-      const cv = await drawPaper(paper);
-      if (live) setImg(cv.toDataURL("image/jpeg", 0.9));
+      try {
+        const cv = await (await load()).draw(paper);
+        if (live) setImg(cv.toDataURL("image/png"));
+      } catch {
+        if (live) setMsg("견적서를 불러오지 못했어요. 인터넷을 확인하고 다시 열어 주세요.");
+      }
     }, 200);
     return () => ((live = false), clearTimeout(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -41,8 +67,8 @@ function QuoteModal({ items, name, memo, onClose }: { items: PaperItem[]; name: 
   }, [onClose]);
   const save = async (pdf: boolean) => {
     try {
-      const cv = await drawPaper(paper);
-      saveBlob(pdf ? await toPdf(cv) : await toPng(cv), paperName(paper) + (pdf ? ".pdf" : ".png"));
+      const t = await load();
+      saveBlob(pdf ? await t.pdf(paper) : await t.png(await t.draw(paper, 4)), nameOf(paper) + (pdf ? ".pdf" : ".png"));
       setMsg("저장했어요. 파일이 안 보이면 위 그림을 꾹 눌러 저장해 주세요.");
     } catch {
       setMsg("저장이 안 됐어요. 위 그림을 꾹 눌러 저장해 주세요.");

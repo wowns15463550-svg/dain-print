@@ -90,6 +90,8 @@ function judge(r) {
     asked = ask.length > 0;
     if (ask.length) yel.push(ask[0].pl.ask + (ask.length > 1 ? ` (${ask.length}쪽)` : ""));
     if (low.length) yel.push(`사진이 작아서 흐릴 수 있어요 (약 ${Math.min(...low.map((g) => g.pl.dpi))}dpi). 원본을 받는 게 좋아요`);
+    if (G.some((g) => g.p.lock)) yel.push("보안이 걸린 PDF라 글자까지 그림(300dpi)으로 바뀌어요. 보안을 푼 파일을 다시 받는 게 좋아요");
+    if (G.some((g) => g.p.note)) yel.push("메모나 입력칸이 있는 PDF예요. 그 글자는 맞춘 파일에서 빠지니 원본과 비교");
     if (other) yel.push(`${other.pl.other}로 만든 파일이에요. ${r.size}가 맞는지 확인`);
     if (auto.length) tip.push([...new Set(auto.map((g) => `${g.pl.ways[g.way].name}: ${g.pl.ways[g.way].say}`))].join(" / "));
     if (G.some((g) => g.pl?.tip)) tip.push(G.find((g) => g.pl?.tip).pl.tip);

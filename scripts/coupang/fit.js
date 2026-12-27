@@ -14,10 +14,13 @@ export async function open(f, kind, max = 40) {
     out.push({ cv, w: bm.width, h: bm.height, img: true }); bm.close();
   } else {
     const m = await pdfjs(), base = "/vendor/pdfjs/", d = await m.getDocument({ data: await f.arrayBuffer(), cMapUrl: base + "cmaps/", cMapPacked: true, standardFontDataUrl: base + "standard_fonts/" }).promise;
+    // 보안이 걸린 파일은 그대로 옮길 수 없어 그림이 되고, 메모 · 입력칸은 옮겨지지 않음 → 알려 줌
+    const lock = new TextDecoder("latin1").decode(await f.arrayBuffer()).includes("/Encrypt");
     for (let i = 1; i <= Math.min(d.numPages, max); i++) {
       const p = await d.getPage(i), v = p.getViewport({ scale: 1 }), s = PX / Math.max(v.width, v.height), vp = p.getViewport({ scale: s }), cv = canvas(vp.width, vp.height);
       await p.render({ canvasContext: cv.getContext("2d"), viewport: vp, background: "#fff" }).promise;
-      out.push({ cv, w: v.width / K, h: v.height / K, pdf: d, i });
+      const note = (await p.getAnnotations().catch(() => [])).some((x) => !["Link", "Popup", "Text"].includes(x.subtype) && !x.hidden && (x.hasAppearance || x.fieldValue || x.subtype === "FreeText"));
+      out.push({ cv, w: v.width / K, h: v.height / K, pdf: d, i, lock, note });
     }
   }
   for (const p of out) look(p);
