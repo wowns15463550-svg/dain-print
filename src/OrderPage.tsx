@@ -13,6 +13,8 @@ import { Shell } from "./ServicePage";
 import { FileGuide, CommonGuide, type GuideKind } from "./FileGuide";
 import { perfectPaused, PF_NOTE } from "./pause";
 import { priceOf, won } from "./order-price";
+import { foldedText, openSize } from "./leaflet-price";
+import QuoteBox from "./QuoteBox";
 import { CONTACT, PAPER_GUIDE, FOLD_NOTE, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 import { DIRECT, SIDE_BIND, TOP_BIND, PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, CUT_OTHER, STAR, starCheck, starLabel, sizeMM, type Field, type Product, type Vals } from "./order-options";
 
@@ -86,8 +88,9 @@ function describe(it: Item) {
       r.push(["크기", size], ["용지", join(paperOf(v), v.side)], ["수량", `${v.qty}장`]);
       break;
     case "sheet":
-      r.push(["크기", size], ["용지", join(paperOf(v), v.side)]);
-      if (v.coat !== "없음") r.push(["코팅", coatOf(v)]);
+      r.push(["크기", v.size === STAR ? `★별사이즈 ${starLabel(v)} (펼친 가로×세로)` : `${v.size} (펼쳤을 때 ${(openSize(v) ?? []).join("×")})`]);
+      if (foldedText(openSize(v), v.fold)) r.push(["접으면", `${foldedText(openSize(v), v.fold)}mm`]);
+      r.push(["용지", join(paperOf(v), v.side)]);
       if (v.fold !== "없음") r.push(["접지", v.fold === FOLD_OTHER ? String(v.fold_txt || "").trim() || "그 외 (요청사항 참고)" : String(v.fold)]);
       r.push(["수량", `${v.qty}장`]);
       break;
@@ -222,6 +225,15 @@ const sizePic = (o: string, all: string[]): ReactNode => {
   }
   return <path {...W} d={`M${32 - w / 2} ${54 - h}h${w}v${h}h${-w}z`} />;
 };
+// 리플렛은 펼쳐서 옆으로 긴 모습으로 (같은 축척)
+const widePic = (o: string, all: string[]): ReactNode => {
+  const m = SIZE_MM[o];
+  if (!m) return sizePic(o, all);
+  const k = 58 / Math.max(...all.map((x) => SIZE_MM[x]?.[1] ?? 0));
+  const w = m[1] * k, h = m[0] * k;
+  return <path {...W} d={`M${32 - w / 2} ${50 - h}h${w}v${h}h${-w}z`} />;
+};
+const wideMM = (o: unknown) => (SIZE_MM[String(o)] ? `${SIZE_MM[String(o)][1]}×${SIZE_MM[String(o)][0]}` : "");
 export const PIC_LABEL: Record<string, string> = {
   가로형: "가로", 세로형: "세로", 없음: "없음",
   "좌철 (옆으로 넘김)": "좌철 (옆으로)", "상철 (위로 넘김)": "상철 (위로)",
@@ -479,7 +491,8 @@ function Ctl({ f, v, set, pid }: { f: Field; v: Vals; pid: string; set: (k: stri
     const off = [...(f.offOf?.(v) ?? []), ...(why ? opts.filter((o) => o !== "없음") : [])];
     const hint = why ?? f.hintOf?.(v) ?? f.hint;
     const tone = (o: string) => (f.k === "color" ? (o === "흑백" ? " bk" : o === "칼라" ? " red" : "") : "");
-    const mm = f.k === "size" && SIZE_MM[String(v[f.k])] ? `${v[f.k]} = ${sizeMM(v[f.k])}mm` : "";
+    const wide = f.k === "size" && pid === "sheet"; // 펼친 가로×세로로 보여 줌
+    const mm = f.k === "size" && SIZE_MM[String(v[f.k])] ? `${v[f.k]} = ${wide ? wideMM(v[f.k]) : sizeMM(v[f.k])}mm` : "";
     return (
       <div className="od-field">
         <span className="od-lab">{f.label}</span>
@@ -488,7 +501,7 @@ function Ctl({ f, v, set, pid }: { f: Field; v: Vals; pid: string; set: (k: stri
             label={f.label}
             value={String(v[f.k])}
             onPick={(o) => set(f.k, o)}
-            items={opts.map((o) => ({ key: o, label: f.k === "fold" && o === "없음" ? "접지 안 함" : (PIC_LABEL[o] ?? o), sub: f.k === "size" ? (o === STAR ? "직접 입력" : sizeMM(o)) : undefined, art: artOf(f.k, o, opts), off: off.includes(o) }))}
+            items={opts.map((o) => ({ key: o, label: f.k === "fold" && o === "없음" ? "접지 안 함" : (PIC_LABEL[o] ?? o), sub: f.k === "size" ? (o === STAR ? "직접 입력" : wide ? wideMM(o) : sizeMM(o)) : undefined, art: wide && o !== STAR ? widePic(o, opts) : artOf(f.k, o, opts), off: off.includes(o) }))}
           />
         ) : (
           <div className="od-chips" role="radiogroup" aria-label={f.label}>
@@ -642,7 +655,6 @@ function fromCheck(it: Item, r: CheckResult): Item {
   if (r.qty && qf?.type === "num") v.qty = Math.max(qf.min, r.qty);
   if (it.pid === "sheet") {
     pick("paper", r.inner);
-    pick("coat", r.coat ? "무광코팅" : "없음");
     pick("side", r.pages > 1 ? "양면" : "단면");
     if (!pick("fold", r.fold) && pick("fold", FOLD_OTHER)) v.fold_txt = r.fold;
   }
@@ -661,6 +673,7 @@ export default function OrderView() {
   const [addr2, setAddr2] = useState("");
   const [rcv, setRcv] = useState("");
   const [memo, setMemo] = useState("");
+  const [trade, setTrade] = useState(false); // 거래명세서가 필요한 손님
   const [copied, setCopied] = useState("");
   const [ask, setAsk] = useState<"" | "kakao">("");
   const [paste, setPaste] = useState(false);
@@ -696,6 +709,19 @@ export default function OrderView() {
           it = fromCheck(newItem(backPid(r)), r);
         }
       } catch {}
+    }
+    // 리플렛 금액 보기에서 고른 값
+    const qs = new URLSearchParams(location.search);
+    if (p && it && !qs.get("check")) {
+      const v = { ...it.vals };
+      for (const f of p.fields) {
+        const x = qs.get(f.k);
+        if (!x) continue;
+        if (f.type === "pick" && f.opts.includes(x)) v[f.k] = x;
+        else if (f.type === "num" && Number(x) >= f.min) v[f.k] = Math.floor(Number(x));
+      }
+      for (const [a, b] of [["w", "size_w"], ["h", "size_h"]]) if (v.size === STAR && Number(qs.get(a)) > 0) v[b] = String(Number(qs.get(a)));
+      it = { ...it, vals: settle(p, v) };
     }
     if (it) setItems([it]);
   }, []);
@@ -753,31 +779,32 @@ export default function OrderView() {
   const fewBad = items.some((it) => FEW.includes(it.pid) && (Number(it.vals.qty) || 0) < 5)
     || items.some((it) => it.pid === "single" && (Number(it.vals.qty) || 0) < 50);
   const starBad = items.map((it) => starCheck(it.pid, it.vals)).find((c) => !c.ok);
-  // 예상 금액 (전단지·명함·포스터만 — 사장님이 공개하기로 한 품목)
+  // 예상 금액 (사장님이 공개하기로 한 품목만). 받는 날이 당일이면 "일반 인쇄"를 골랐어도 당일 금액
+  const rush = sameDay || (!!due && due === today);
   const quote = useMemo(() => {
-    const list = items.map((it) => priceOf(it.pid, it.vals));
+    const list = items.map((it) => priceOf(it.pid, it.vals, rush));
     const known = list.filter((x) => x && x.amount != null) as { amount: number; note: string }[];
     const notes = Array.from(new Set(list.filter((x) => x && x.note).map((x) => (x as { note: string }).note)));
     const allKnown = list.length > 0 && list.every((x) => x && x.amount != null);
     const total = known.reduce((a, x) => a + x.amount, 0);
     return { list, total, any: known.length > 0, allKnown, notes };
-  }, [items]);
+  }, [items, rush]);
   const text = useMemo(() => {
     const L: string[] = [];
     const dd = sameDay ? today : due;
     const when = dd ? `${dd.slice(5).replace("-", ".")}(${dayName(dd)})${dueTime === "상관없음" ? "" : " " + dueTime}` : "급하지 않음";
     if (recv.startsWith("택배")) L.push("📦📦📦 택배 발송 📦📦📦", "");
     L.push(`[주문] ${name || "성함"} · ${phone || "연락처"}`);
-    L.push(`${sameDay ? "★당일★ " : ""}${when} · ${recv.startsWith("택배") ? "📦★택배 발송★" : recv.replace(/ \(.*\)$/, "")}`);
+    L.push(`${rush ? "★당일★ " : ""}${when} · ${recv.startsWith("택배") ? "📦★택배 발송★" : recv.replace(/ \(.*\)$/, "")}`);
     if (recv !== "방문 픽업" && (addr.trim() || addr2.trim())) L.push(`주소: ${[addr.trim(), addr2.trim()].filter(Boolean).join(" ")}`);
     if (recv !== "방문 픽업" && rcv.trim()) L.push(`받는 분: ${rcv.trim()}`);
     if (quote.any) {
-      L.push("", `💰 예상 금액 : ${won(quote.total)}${quote.allKnown ? "" : " (금액이 나온 품목만)"}`);
+      L.push("", `💰 예상 금액 : ${won(quote.total)}${quote.allKnown ? "" : " (금액이 나온 품목만)"}${rush ? " · 당일 인쇄 금액" : ""}`);
       L.push("   (현금가 기준 · 카드 결제 시 부가세 10% 별도)");
       quote.notes.forEach((n) => L.push(`   ※ ${n}`));
     } else if (quote.notes.length) quote.notes.forEach((n) => L.push("", `💰 ${n}`));
     const special: string[] = [];
-    if (sameDay) special.push(shifted && today ? `당일 필요 (${today.slice(5).replace("-", ".")}(${dayName(today)}) 받아야 함 · 영업시간 뒤 접수)` : "당일 필요 (오늘 받아야 함)");
+    if (rush) special.push(shifted && today ? `당일 필요 (${today.slice(5).replace("-", ".")}(${dayName(today)}) 받아야 함 · 영업시간 뒤 접수)` : "당일 필요 (오늘 받아야 함)");
     if (dd) {
       const wd = new Date(dd + "T12:00:00+09:00").getUTCDay();
       if (wd === 0 || wd === 6) special.push("주말 날짜");
@@ -786,6 +813,7 @@ export default function OrderView() {
     items.forEach((it) => it.inCover && special.push(`★표지가 내지 파일에 포함 (1p 앞표지 · ${it.inCover}p 뒤표지, 내지는 2~${it.inCover - 1}p)`));
     items.forEach((it) => it.check?.forEach((x) => special.push(`파일 검사: ${x}`)));
     items.forEach((it, i) => flags(it).forEach((x) => special.push(items.length > 1 ? `${NUM[i] ?? i + 1} ${x}` : x)));
+    if (trade) special.push("📄 거래명세서 필요");
     if (memo.trim()) special.push(`요청: ${memo.trim()}`);
     if (special.length) {
       L.push("", "⚠️ 특이사항");
@@ -800,7 +828,7 @@ export default function OrderView() {
       if (pr && pr.amount != null && items.length > 1) L.push(`금액 : ${won(pr.amount)}`);
     });
     return L.join("\n");
-  }, [items, quote, name, phone, due, sameDay, today, dueTime, recv, addr, addr2, rcv, memo, shifted]);
+  }, [items, quote, name, phone, due, sameDay, rush, trade, today, dueTime, recv, addr, addr2, rcv, memo, shifted]);
 
   const copy = async (tag: string) => {
     if (tag === "kakao") sendOrder(text);
@@ -901,6 +929,7 @@ export default function OrderView() {
                   </span>
                   <span className="od-mode-t">
                     <b>당일 인쇄</b>
+                    <small>금액 20% 추가(최대 5만 원, 명함 제외)</small>
                     <small>{shifted && today ? `영업시간이 끝나서 ${today.slice(5).replace("-", ".")}(${dayName(today)}) 기준 · 오후 3시 이후` : late ? "원래 11시까지 · 여유가 있으면 가능해요" : "오늘 필요해요 · 오후 3시 이후 받음"}</small>
                   </span>
                   <em>{shifted ? "다음 영업일" : "오늘 필요"}</em>
@@ -1026,6 +1055,21 @@ export default function OrderView() {
                   {p.fields.map((f) => (
                     <Ctl key={f.k} f={f} pid={it.pid} v={it.vals} set={(k, x) => upd(it.key, (o) => ({ ...o, vals: settle(p, { ...o.vals, [k]: x }) }))} />
                   ))}
+                  {(() => {
+                    const pr = quote.list[idx];
+                    const f = it.pid === "sheet" ? foldedText(openSize(it.vals), it.vals.fold) : "";
+                    if (!pr) return null;
+                    return (
+                      <div className="od-won" aria-live="polite">
+                        {f && <small>펼치면 {openSize(it.vals)!.join("×")}mm, 접으면 {f}mm</small>}
+                        {pr.amount !== null ? (
+                          <p><span>{rush && it.pid !== "card" ? "당일 인쇄 총 금액" : "총 금액"}</span><b>{won(pr.amount)}</b></p>
+                        ) : (
+                          <p>{pr.note}</p>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {p.slug && (
                     <a className="od-more" href={`/${p.slug}/`} target="_blank" rel="noreferrer">
                       이 품목 안내 보기 <Arrow />
@@ -1139,11 +1183,24 @@ export default function OrderView() {
                   <small>예상 금액{quote.allKnown ? "" : " (금액이 나온 품목만)"}</small>
                   <strong>{won(quote.total)}</strong>
                   <span>현금가 기준 · 카드 결제 시 부가세 10% 별도</span>
+                  {rush && items.some((it, i) => it.pid !== "card" && quote.list[i]?.amount != null) && <span>당일 인쇄 추가금이 들어 있어요</span>}
                   {quote.notes.map((n) => (
                     <em key={n}>※ {n}</em>
                   ))}
+                  <QuoteBox
+                    name={name}
+                    off={!!starBad}
+                    memo={rush ? "당일 인쇄 기준 금액입니다." : ""}
+                    items={items.map((it, i) => {
+                      const d = describe(it), n = /^(수량|권수|부수)$/;
+                      return { name: d.name, spec: d.rows.filter(([k]) => !n.test(k)).map(([k, x]) => (k === "크기" || k === "용지" ? x : `${k} ${x}`)).join(" / ").replace(/★/g, ""), qty: d.rows.find(([k]) => n.test(k))?.[1] ?? "", amount: quote.list[i]?.amount ?? null };
+                    })}
+                  />
                 </div>
               )}
+              <label className="od-trade">
+                <input type="checkbox" checked={trade} onChange={(e) => setTrade(e.target.checked)} /> 거래명세서도 필요해요
+              </label>
               <pre className="od-text" onCopy={(e) => e.preventDefault()} onContextMenu={(e) => e.preventDefault()}>{text}</pre>
               {missing && <p className="od-warn od-warn-box">{!name.trim() ? "성함을 적어 주세요." : phoneBad ? "연락처는 010으로 시작하는 휴대폰 번호 11자리를 적어 주세요. (예: 010-1234-5678)" : "연락처를 적어 주세요. (010으로 시작하는 11자리)"}</p>}
               {!missing && noAddr && <p className="od-warn od-warn-box">{recv.startsWith("택배") ? "택배" : "퀵"}는 받으실 주소가 필요해요. 위에서 '주소 찾기'로 주소를 골라 주세요.</p>}

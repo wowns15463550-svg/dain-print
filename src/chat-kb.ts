@@ -77,11 +77,18 @@ export const INTENTS: Intent[] = [
     links: [L.order, L.kakao],
   },
   {
+    id: "paperwork",
+    chip: "견적서 · 거래명세서",
+    keys: ["견적서", "거래명세서", "거래명세표", "명세서"],
+    a: "견적서는 주문서에서 품목을 고르신 뒤 '견적서 받기'를 누르시면 바로 저장하실 수 있습니다.\n거래명세서는 주문서에서 '거래명세서도 필요해요'를 체크해 주시면 보내 드립니다.",
+    links: [L.order],
+  },
+  {
     id: "price",
     chip: "가격 · 견적",
     keys: ["견적얼마나", "견적언제", "견적시간", "견적은언제", "가격", "얼마", "견적", "비용", "금액", "단가", "요금", "비싸", "저렴"],
-    a: "파일과 사양을 보내 주시면 2시간 안에 견적을 드립니다. 2시간이 지나도 답이 없으면 전화 부탁드립니다.\n견적은 현금가 기준입니다.\n전단지 · 명함 · 포스터는 각 안내 페이지에 금액표가 있습니다.",
-    links: [{ label: "전단지 금액표", href: "/flyer-leaflet/#prices" }, { label: "명함 금액표", href: "/business-card/#prices" }, { label: "포스터 금액표", href: "/poster/#prices" }, L.order, L.kakao, L.tel],
+    a: "파일과 사양을 보내 주시면 2시간 안에 견적을 드립니다. 2시간이 지나도 답이 없으면 전화 부탁드립니다.\n견적은 현금가 기준입니다.\n전단지 · 리플렛 · 명함 · 포스터는 주문서에서 고르시면 총 금액이 바로 나옵니다. 당일 인쇄는 20%(최대 5만 원)가 더해지고, 명함과 극소량 포폴은 표시된 금액 그대로입니다.",
+    links: [{ label: "전단지 금액표", href: "/flyer-leaflet/#prices" }, { label: "리플렛 금액", href: "/flyer-leaflet/#leaflet-price" }, { label: "명함 금액표", href: "/business-card/#prices" }, { label: "포스터 금액표", href: "/poster/#prices" }, L.order, L.kakao, L.tel],
   },
   {
     id: "order",
@@ -220,8 +227,8 @@ export const INTENTS: Intent[] = [
     id: "flyer",
     chip: "전단 · 리플렛",
     keys: ["전단", "리플렛", "리플릿", "접지", "3단", "삼단", "2단", "이단", "홍보물", "찌라시"],
-    a: "전단지·리플렛 가능하십니다. 반접지·3단·4단·N·4단 병풍접지도 가능하십니다.\nA4 3단은 겉면 97·100·100mm, 안쪽 100·100·97mm입니다.",
-    links: [{ label: "전단·리플렛 안내", href: "/flyer-leaflet/" }, L.tpl],
+    a: "전단지·리플렛 가능하십니다. 반접지·3단·4단·N·4단 병풍접지도 가능하십니다.\nA4 3단은 겉면 97·100·100mm, 안쪽 100·100·97mm입니다.\n리플렛은 코팅을 하지 않습니다.",
+    links: [{ label: "리플렛 금액", href: "/flyer-leaflet/#leaflet-price" }, { label: "전단·리플렛 안내", href: "/flyer-leaflet/" }, L.tpl],
   },
   {
     id: "poster",

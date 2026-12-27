@@ -1,4 +1,4 @@
-// 주문서 도우미(/order/)에서 고르는 품목과 사양. 가격은 넣지 않습니다.
+// 주문서 도우미(/order/)에서 고르는 품목과 사양. 금액은 order-price.ts · leaflet-price.ts
 // 사장님 단가 계산기(인쇄 단가 계산기 v4.94)의 선택지를 기준으로 맞췄습니다.
 
 export type Vals = Record<string, string | number | boolean>;
@@ -64,6 +64,7 @@ export const starCheck = (pid: string, v: Vals): { ok: boolean; msg: string } =>
   if (!d) return { ok: false, msg: "가로와 세로를 mm로 적어 주세요." };
   if (!r) return { ok: true, msg: "" };
   if (d[0] > r.max[0] || d[1] > r.max[1]) return { ok: false, msg: `${r.text} 이 크기(${v.size_w}×${v.size_h}mm)는 제작이 어려워요.` };
+  if (pid === "sheet" && Number(v.size_w) > 450) return { ok: false, msg: "접는 쪽(가로)은 450mm까지 접을 수 있어요. 가로와 세로를 확인해 주세요." };
   if (r.min && (d[0] < r.min[0] || d[1] < r.min[1])) return { ok: false, msg: `${r.text} 이 크기(${v.size_w}×${v.size_h}mm)는 너무 작아요.` };
   return { ok: true, msg: "" };
 };
@@ -221,12 +222,11 @@ export const PRODUCTS: Product[] = [
     id: "sheet",
     name: "리플렛 (접지)",
     slug: "postcard-invitation",
-    note: "박(금박 등)은 하지 않아요. 랑데뷰 종이는 코팅을 하지 않고, 미싱 · 귀도리 같은 극소량 후가공은 하지 않아요.",
+    note: "크기는 펼쳤을 때 기준이에요. 접었을 때 A4면 A3, A5면 A4를 골라 주세요. 금액에는 인쇄 · 접지 · 재단이 모두 들어 있어요. 코팅 · 박(금박 등) · 미싱 · 귀도리는 하지 않아요.",
     fields: [
       { k: "size", label: "펼쳤을 때 크기", type: "pick", opts: ["A3", "A4", "A5", "A6", "B4", "B5", "B6", STAR], def: "A4" },
       { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "양면" },
       { k: "paper", label: "용지", type: "pick", opts: SHEET_PAPERS, def: "스노우지 200g" },
-      { k: "coat", label: "코팅", type: "pick", opts: COATS, def: COATS[1], block: sheetCoat, custom: OTHER, hint: "코팅은 190g 이상 스노우지만 가능해요. 랑데뷰 종이는 코팅을 하지 않아요." },
       { k: "fold", label: "접지", type: "pick", opts: ["반접지", "3단 접지", FOLD_OTHER], def: "3단 접지", pic: true, custom: FOLD_OTHER, hint: "펼쳤을 때 가로 450mm 이하만 접지해요. 오시를 넣고 접어 드리고, A4 3단은 97 · 100 · 100mm예요." },
       { k: "qty", label: "수량", type: "num", def: 50, min: 1, step: 1, unit: "장" },
     ],

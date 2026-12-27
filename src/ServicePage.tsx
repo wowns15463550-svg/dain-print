@@ -1,4 +1,5 @@
 // 품목별 페이지 (예: /spring-binding/). 자바스크립트 없이 미리 그린 HTML 그대로 보여줍니다.
+import LeafBox from "./LeafBox";
 import { Arrow, HdrClosed, Ico, Mark, Phone } from "./App";
 import { CONTACT } from "./site-data";
 import { SERVICE_PAGES, TEMPLATES, type ServicePage } from "./service-pages";
@@ -172,6 +173,16 @@ export default function ServiceView({ p }: { p: ServicePage }) {
           </div>
         </section>
 
+        {p.slug === "flyer-leaflet" && (
+          <section className="sp-sec" id="leaflet-price">
+            <div className="wrap">
+              <h2 className="serif sp-h2">리플렛 금액</h2>
+              <p className="sp-small">크기는 펼쳤을 때 기준입니다. 접었을 때 A4면 A3, A5면 A4를 골라 주세요.</p>
+              <div id="leaf-box"><LeafBox /></div>
+              <p className="sp-small">금액은 현금가 기준이고, 파일을 확인한 뒤 확정됩니다. 반접지 · 3단이 아닌 접지는 상담이 필요합니다.</p>
+            </div>
+          </section>
+        )}
         {p.prices && (
           <section className="sp-sec" id="prices">
             <div className="wrap">

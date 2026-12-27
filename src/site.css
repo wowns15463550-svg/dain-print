@@ -1658,3 +1658,48 @@ button.pvc:hover{box-shadow:0 10px 28px rgba(30,75,210,.2)}
 @media (max-width:900px){.ink{max-width:none}}
 @media (max-width:640px){.ink-drop i{width:100%;box-sizing:border-box}}
 .mi-hero .sp-hero-copy{padding-top:clamp(24px,3vw,44px)}
+
+/* 리플렛 금액 · 견적서 (2026-12-28) */
+.lfb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:36px;margin:24px 0 16px;align-items:start}
+.lfb-in{display:grid;gap:20px}
+.lfb-f>span{display:block;margin-bottom:8px;font-size:15px;font-weight:700}
+.lfb input{height:46px;box-sizing:border-box;padding:0 12px;border:1px solid #B8C0CE;border-radius:9px;background:#fff;color:#0C1730;font:600 16px var(--f-sans)}
+.lfb-q input{width:120px}
+.lfb-star{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:-8px;font-size:15px}
+.lfb-star input{width:84px}
+.lfb-out{padding:22px 24px 24px;border-radius:14px;background:#fff;border:1px solid #D5DCEB}
+.dn .lfb-size{margin:0 0 14px;font-size:14.5px;color:#38435A}
+.lfb-out dl{margin:0;display:grid;gap:4px}
+.lfb-out dl div{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.lfb-out dt{font-size:15px;font-weight:600}
+.lfb-out dd{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.lfb-out .rush{color:#C2271B}
+.dn .lfb-inc{margin:10px 0 0;font-size:13.5px;line-height:1.55;color:#4A5568;word-break:keep-all}
+.lfb-out table{width:100%;margin:16px 0 18px;border-collapse:collapse;font-size:14.5px;font-variant-numeric:tabular-nums}
+.lfb-out th,.lfb-out td{padding:8px 6px;border-top:1px solid #E3E8F1;text-align:right;font-weight:500}
+.lfb-out th{font-weight:600;color:#4A5568;font-size:13px}
+.lfb-out th:first-child,.lfb-out td:first-child{text-align:left}
+.lfb-out tr.on td{font-weight:800;background:#EEF3FF}
+.lfb-out .btn{width:100%;justify-content:center;box-sizing:border-box}
+.dn .lfb-no{margin:0 0 18px;font-size:16px;font-weight:600;line-height:1.6;word-break:keep-all}
+@media (max-width:900px){.lfb{grid-template-columns:1fr;gap:22px}.lfb-out{padding:18px 16px 18px}}
+.od-won{margin:18px 0 0;padding:14px 16px;border-radius:12px;background:#EEF3FF}
+.od-won small{display:block;font-size:14px;color:#38435A}
+.dn .od-won p{margin:0;display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:15px;font-weight:600}
+.od-won b{font-size:23px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.od-won+.od-more{margin-top:14px}
+.qb-open{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:44px;margin-top:10px;padding:0 16px;border:1px solid #1E4BD2;border-radius:10px;background:#fff;color:#1E4BD2;font:700 15px var(--f-sans);cursor:pointer}
+.qb-open svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.qb-open:hover{background:#1E4BD2;color:#fff}
+.qb-open:disabled{opacity:.45;cursor:default}
+.od-trade{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14.5px;font-weight:600;cursor:pointer}
+.od-trade input{width:18px;height:18px;accent-color:#1E4BD2}
+.qb-to{display:block;margin:10px 0}
+.qb-to span{display:block;margin-bottom:6px;font-size:14px;font-weight:700}
+.qb-to input{width:100%;box-sizing:border-box}
+.qb-img{margin-top:14px;border:1px solid #D5DCEB;background:#fff;aspect-ratio:210/297}
+.qb-img img{display:block;width:100%}
+.qb-img p{padding:40px 0;text-align:center;color:#5A6478}
+.qb-msg{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:#EEF3FF;font-size:14px;line-height:1.5}
+.qb .od-modal-btn .btn{padding-left:8px;padding-right:8px;white-space:nowrap}
+.pv-won .pv-rush{margin:2px 0 6px;font-size:15px;color:#C2271B}

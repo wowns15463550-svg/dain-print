@@ -2,9 +2,10 @@
 import type { Product } from "./book/checks";
 import { BASE_PAPER, KINDS, PERFECT_CHANGE, SADDLE_ALL, SIZES, miniCheck, miniPrice, type Kind, type MiniIn } from "./mini-price";
 import { priceOf } from "./order-price";
+import { leafPrice, rushFee } from "./leaflet-price";
 
-export type QuoteIn = { product: Product; size: string; W: number; H: number; pages: number; kinds: number; side: "both" | "one"; coverSide: "both" | "one"; inner: string; full: boolean; coat: boolean; qty: number };
-export type Quote = { total: number | null; rows: [string, number][]; why: string; mini: boolean };
+export type QuoteIn = { product: Product; size: string; W: number; H: number; pages: number; kinds: number; side: "both" | "one"; coverSide: "both" | "one"; inner: string; fold?: string; full: boolean; coat: boolean; qty: number };
+export type Quote = { /** 당일 인쇄 총액 (일반과 다를 때만) */ rush?: number; total: number | null; rows: [string, number][]; why: string; mini: boolean };
 export const MINI_MAX = 4;
 export const isBookP = (p: Product) => p === "perfect" || p === "spring" || p === "saddle";
 /** 낱장 파일이 포스터인지 전단지인지 (금액표 · 주문서 품목이 다름) */
@@ -31,7 +32,11 @@ export function quoteOf(q: QuoteIn): Quote {
     p.rows[0][0] = `${KINDS.find((k) => k.id === kind)!.name} ${q.qty}권`;
     return { total: p.total, rows: p.rows, why: "", mini: true };
   }
-  if (q.product === "leaflet") return no("접는 리플렛은 파일을 확인하고 견적을 알려 드려요.");
+  if (q.product === "leaflet") {
+    const leaf = { size: q.size, w: q.W, h: q.H, paper: q.inner, side: q.pages > 1 ? "양면" : "단면", fold: q.fold || "", qty: q.qty };
+    const r = leafPrice(leaf);
+    return r.amount === null ? no(r.note) : { total: r.amount, rush: leafPrice(leaf, true).amount!, rows: [["리플렛", r.amount]], why: "인쇄, 접지, 재단을 모두 더한 금액이에요", mini: false };
+  }
   if (q.product === "card") {
     const r = priceOf("card", { csize: q.size === "명함" ? "90×50 (기본)" : q.size, kinds: q.kinds, qty: q.qty, side: q.side === "one" ? "단면" : "양면" })!;
     return r.amount === null ? no(r.note) : { total: r.amount, rows: [[`명함 ${q.kinds}종 × ${q.qty}장`, r.amount]], why: r.note, mini: false };
@@ -40,7 +45,7 @@ export function quoteOf(q: QuoteIn): Quote {
   const r = priceOf(poster ? "poster" : "flyer", { size: q.size, side: q.side === "both" ? "양면" : "단면", paper: q.inner, coat: q.coat ? "무광코팅" : "없음", kinds: q.kinds, qty: q.qty })!;
   if (r.amount === null) return no(!poster && q.inner !== "스노우지 100g" ? "전단지 금액은 스노우지 100g 기준이에요. 다른 종이는 상담이 필요해요." : r.note);
   const total = poster ? r.amount : r.amount * q.kinds;
-  return { total, rows: [[`${poster ? "포스터" : "전단지"} ${q.size} ${q.side === "both" ? "양면" : "단면"} ${q.kinds > 1 ? q.kinds + "종 × " : ""}${q.qty}장`, total]], why: r.note, mini: false };
+  return { total, rush: total + rushFee(poster ? "poster" : "flyer", total), rows: [[`${poster ? "포스터" : "전단지"} ${q.size} ${q.side === "both" ? "양면" : "단면"} ${q.kinds > 1 ? q.kinds + "종 × " : ""}${q.qty}장`, total]], why: r.note, mini: false };
 }
 
 /** 검사 결과를 어느 주문 페이지로 보낼지: 책 1~4권은 극소량 포폴, 나머지는 주문서 */

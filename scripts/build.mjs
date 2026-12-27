@@ -108,6 +108,11 @@ await esbuild.build({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 
+// 리플렛 금액 보기 (전단지 · 리플렛 페이지)
+await esbuild.build({ ...common, entryPoints: ["src/leaf-client.tsx"], outfile: "dist/leaf.js", platform: "browser", format: "esm", minify: true, target: ["es2019"], define: { "process.env.NODE_ENV": '"production"' } });
+// 견적서 · 거래명세서 (주문 관리)
+await esbuild.build({ ...common, entryPoints: ["src/paper-client.ts"], outfile: "dist/paper.js", platform: "browser", format: "iife", minify: true, target: ["es2019"] });
+
 // 책등 계산기
 await esbuild.build({
   ...common,
@@ -150,6 +155,7 @@ const ver = (f) => createHash("sha1").update(readFileSync(f)).digest("hex").slic
 const JS_V = ver("dist/app.js");
 const ORDER_V = ver("dist/order.js");
 const MINI_V = ver("dist/mini.js");
+const LEAF_V = ver("dist/leaf.js");
 const SPINE_V = ver("dist/spine.js");
 const CHAT_V = ver("dist/chat.js");
 const PV_V = ver("dist/pv/preview.js");
@@ -269,6 +275,7 @@ for (const p of servicePages) {
       desc: p.desc,
       url,
       body: renderService(p.slug),
+      script: p.slug === "flyer-leaflet" ? `/leaf.js?v=${LEAF_V}` : "",
       ld: {
         "@context": "https://schema.org",
         "@graph": [

@@ -804,7 +804,7 @@ function PreviewView() {
       const p = x.at?.pages || [];
       return x.t.replace(/ \(지금.*\)$/, "") + (p.length ? ` (${x.at!.slot === "cover" ? "표지 " : ""}${p.slice(0, 5).join("·")}${p.length > 5 ? ` 외 ${p.length - 5}` : ""}쪽)` : "");
     });
-    const r: CheckResult = { product, size: trim.name, w: Math.round(trim.W), h: Math.round(trim.H), pages: product === "perfect" ? innerN : main.n, side: o.side, coverSide: o.coverSide, top: topE, full: o.paper === "mojo", inner: o.inner, coat: o.coat, fold: o.fold, gray: tone === "gray" || colN === 0, name: main.name, notes, pic: await thumb(), kinds: product === "card" || product === "sheet" ? kindsN : undefined, qty: qtyN, inCover: inCover ? main.n : undefined };
+    const r: CheckResult = { product, size: trim.name, w: Math.round(trim.W), h: Math.round(trim.H), pages: product === "perfect" ? innerN : product === "leaflet" ? leafN : main.n, side: o.side, coverSide: o.coverSide, top: topE, full: o.paper === "mojo", inner: o.inner, coat: o.coat, fold: o.fold, gray: tone === "gray" || colN === 0, name: main.name, notes, pic: await thumb(), kinds: product === "card" || product === "sheet" ? kindsN : undefined, qty: qtyN, inCover: inCover ? main.n : undefined };
     if (embed) return parent.postMessage({ dainCheck: r }, location.origin);
     handOver(r, toMini(r) ? "/portfolio/?check=1" : `/order/?item=${P.slug}&check=1`);
   };
@@ -892,10 +892,11 @@ function PreviewView() {
   const spineT = spineOf(innerS, o.inner);
   const cfS = trim ? coverFile(trim.W, trim.H, spineT, topE).map((x) => (x % 1 ? x.toFixed(1) : String(x))).join("×") : "";
   // 한눈에 보는 요약과 금액
+  const leafN = leaf ? (leaf.one ? 1 : 2) : main?.n ?? 0; // 리플렛에서 인쇄되는 면 수
   const kindsN = main && (product === "card" || product === "sheet") ? Math.ceil(main.n / (o.side === "both" ? 2 : 1)) : 1;
   const step = trim ? stepOf(product, trim.name, trim.W, trim.H) : 1;
   const qtyN = Math.max(step, Math.round(qty / step) * step);
-  const quote = main && trim ? quoteOf({ product, size: trim.name, W: trim.W, H: trim.H, pages: product === "perfect" ? innerN : main.n, kinds: kindsN, side: o.side, coverSide: o.coverSide, inner: o.inner, full: o.paper === "mojo", coat: o.coat, qty: qtyN }) : null;
+  const quote = main && trim ? quoteOf({ product, size: trim.name, W: trim.W, H: trim.H, pages: product === "perfect" ? innerN : product === "leaflet" ? leafN : main.n, kinds: kindsN, side: o.side, coverSide: o.coverSide, inner: o.inner, fold: o.fold, full: o.paper === "mojo", coat: o.coat, qty: qtyN }) : null;
   const colN = info.main.filter((x) => x?.colored).length;
   const inkT = tone === "gray" || (!checking && colN === 0) ? "흑백" : "칼라"; // 한 쪽이라도 칼라면 칼라
   // 사양 (화면 요약과 영상에 같이 씀)
@@ -914,10 +915,10 @@ function PreviewView() {
     } else if (product === "saddle") {
       spec.push(["제본", "중철제본"], ["표지", `${paperName(o.inner)} · 양면 · ${coat}`], ["내지", `${paperName(o.inner)} · 양면 · ${inkT}`], ["쪽수", `표지 포함 ${Math.max(8, Math.ceil(main.n / 4) * 4)}쪽`]);
     } else {
-      const two = product === "leaflet" ? main.n > 1 : o.side === "both" && main.n > 1;
+      const two = product === "leaflet" ? leafN > 1 : o.side === "both" && main.n > 1;
       if (product === "leaflet") spec.push(["접지", o.fold]);
       spec.push(["종이", paperName(o.inner)], ["인쇄", `${two ? "양면" : "단면"} · ${inkT}`]);
-      spec.push(["코팅", product === "card" || !o.coat || !canCoat(o.inner) ? "없음" : "무광"]);
+      if (product !== "leaflet") spec.push(["코팅", product === "card" || !o.coat || !canCoat(o.inner) ? "없음" : "무광"]);
     }
   }
   /** n장 넘겼을 때 왼쪽 · 오른쪽에 보이는 쪽 */
@@ -997,6 +998,7 @@ function PreviewView() {
                   {quote.total !== null ? (
                     <>
                       <strong>{won(quote.total)}</strong>
+                      {quote.rush && <p className="pv-rush">당일 인쇄는 <b>{won(quote.rush)}</b></p>}
                       {quote.rows.length > 1 && <ul>{quote.rows.map(([a, b]) => <li key={a}><span>{a}</span><span>{won(b)}</span></li>)}</ul>}
                       <small>{quote.why ? quote.why + ". " : ""}현금가 기준이고 카드는 부가세 10%가 더해져요.{quote.mini ? ` 택배로 받으시면 ${won(PARCEL_FEE)}이 더해져요.` : " 파일을 확인한 뒤 최종 금액을 알려 드려요."}</small>
                     </>
@@ -1062,7 +1064,7 @@ function PreviewView() {
                   </div>
                 )}
                 {product === "perfect" && !main && <a className="pv-calc" href="/spine/" target="_blank" rel="noopener">파일 만들기 전이라면 책등 계산기 <Arrow /></a>}
-                {product !== "perfect" && product !== "card" && canCoat(o.inner) && <Seg label={product === "saddle" ? "표지 코팅" : "코팅"} v={o.coat ? "y" : "n"} opts={[["n", "없음"], ["y", "무광코팅"]]} on={(v) => set({ coat: v === "y" })} />}
+                {product !== "perfect" && product !== "card" && product !== "leaflet" && canCoat(o.inner) && <Seg label={product === "saddle" ? "표지 코팅" : "코팅"} v={o.coat ? "y" : "n"} opts={[["n", "없음"], ["y", "무광코팅"]]} on={(v) => set({ coat: v === "y" })} />}
                 {product === "leaflet" && <Seg label="접는 방법" v={o.fold} opts={FOLDS.map((x) => [x, x])} on={(v) => set({ fold: v })} />}
                 {canLeaf && <Seg label="파일 한 쪽이 무엇인가요?" v={leaf ? "p" : "s"} opts={[["p", "접은 한 면"], ["s", "펼친 전체"]]} on={(v) => set({ split: v === "p" ? "auto" : "none" })} />}
                 {sizeOpts.length > 0 && (
