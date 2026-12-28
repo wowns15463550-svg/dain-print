@@ -48,6 +48,7 @@ function plain(p, side, frac) {
   }
   return bad / all < 0.0008;
 }
+export const GROW = 1.015; // 재단 여백 때문에 키우는 한도 (사장님 2026-12-28)
 const EDGE = 2.5, LAP = 0.3; // 배경을 늘릴 때 쓰는 가장자리 띠, 이음매가 안 보이게 겹치는 폭 (mm)
 const STD = { A3: [297, 420], A4: [210, 297], A5: [148, 210], A6: [105, 148], B4: [257, 364], B5: [182, 257], B6: [128, 182] };
 /** 이 쪽을 size에 맞추는 방법들 */
@@ -60,22 +61,36 @@ export function plan(p, size) {
   if (!p.img && !p.had && cw >= W + 1 && cw <= W + 14 && ch >= H + 1 && ch <= H + 14 && Math.abs(cw - W - (ch - H)) < 3) { o.ways.fit = { P: box(cw, ch), mx: true, my: true }; o.best = "fit"; return o; }
   // 다른 규격으로 만든 파일 (예: A5 주문에 A4). 재단 여백까지 있으면 그 안쪽 완성선을 맞춤
   if (!p.img) for (const k in STD) { const a = STD[k], m = Math.min(cw, ch), l = Math.max(cw, ch), e = Math.min(m - a[0], l - a[1]); if (k !== size && m >= a[0] - 2 && m <= a[0] + 7 && l >= a[1] - 2 && l <= a[1] + 7 && Math.abs(a[0] / a[1] - S[0] / S[1]) < 0.02) { o.other = k; o.down = a[0] > S[0]; o.pct = Math.round((S[0] / a[0]) * 100); if (e >= 1 && !p.had) { const z = Math.max(S[0] / a[0], S[1] / a[1]); o.ways.fit = { P: box(cw * z, ch * z), mx: true, my: true }; o.best = "fit"; return o; } } }
-  const s = Math.min(W / cw, H / ch), S2 = Math.max(W / cw, H / ch), gx = (W - cw * s) / 2, gy = (H - ch * s) / 2, side = gx > gy, g = Math.max(gx, gy), lose = Math.max(cw * S2 - W, ch * S2 - H) / 2, r = (x) => (x < 1 ? "1" : Math.round(x)), sd = side ? "양옆" : "위아래", ot = side ? "위아래" : "양옆";
-  if (p.img) o.dpi = Math.round((cw / (g <= 1.2 ? W : cw * s)) * 25.4);
-  const cover = { P: box(cw * S2, ch * S2), mx: true, my: true };
-  if (g <= 1.2) { o.ways.fit = cover; o.best = "fit"; }
+  // 완성 크기에 딱 맞춘 뒤 101.5%까지만 키움. 남는 재단 여백은 가장자리를 이어서 채움
+  const r = (x) => (x < 1 ? "1" : Math.round(x)), s = Math.min(W / cw, H / ch), S2 = Math.max(W / cw, H / ch), whole = Math.min(S[0] / Math.min(p.w, p.h), S[1] / Math.max(p.w, p.h)), cap = whole * GROW;
+  const clear = (z) => { const a = (W - cw * z) / 2 > 0.05, b = (H - ch * z) / 2 > 0.05; return (!a || (plain(p, "l", EDGE / (cw * z)) && plain(p, "r", EDGE / (cw * z)))) && (!b || (plain(p, "t", EDGE / (ch * z)) && plain(p, "b", EDGE / (ch * z)))); };
+  const turned = p.had && p.w > p.h !== land && Math.abs(p.w / p.h - 1) > 0.02, grow = { P: box(cw * S2, ch * S2), mx: true, my: true };
+  const seen = (z) => { if (p.img) o.dpi = Math.round(25.4 / z); else if (z > 1.03 && !o.other) o.tip = `작은 파일이라 ${Math.round(z * 100)}%로 키웠어요`; };
+  if (p.had && !turned && s > cap * 1.002) {
+    // 흰 테두리를 잘라 내고 키우면 101.5%보다 커지는 파일
+    const ok = clear(cap), up = Math.round((S2 / whole) * 100), rim = Math.max((1 - p.crop.w) * p.w, (1 - p.crop.h) * p.h) * whole / 2;
+    if (ok) o.ways.extend = { P: box(cw * cap, ch * cap), mx: cw * cap < W ? "pull" : true, my: ch * cap < H ? "pull" : true, name: "배경 이어 붙이기", say: "크기는 그대로, 흰 테두리만 배경으로 채움" };
+    o.ways.keep = { P: box(p.w * cap, p.h * cap), c: { x: 0, y: 0, w: 1, h: 1 }, mx: true, my: true, name: "흰 테두리 그대로", say: `받은 모습 그대로, 흰 테두리 약 ${r(rim)}mm` };
+    o.ways.cover = { ...grow, name: "키워서 채우기", say: `그림이 ${up}%로 커짐` };
+    o.best = ok ? "extend" : "keep"; if (!ok) o.warn = `파일에 흰 테두리가 약 ${r(rim)}mm 있어요. 그대로 둘지 확인`;
+    seen(cap); return o;
+  }
+  const z = turned ? s * GROW : s * Math.max(1, Math.min(GROW, cap / s)), gx = (W - cw * z) / 2, gy = (H - ch * z) / 2, side = gx > gy, g = Math.max(gx, gy), lose = Math.max(cw * S2 - W, ch * S2 - H) / 2, sd = side ? "양옆" : "위아래", ot = side ? "위아래" : "양옆";
+  seen(z);
+  if (g <= 1.4) { o.ways.fit = { P: box(cw * z, ch * z), mx: true, my: true }; o.best = "fit"; }
   else {
-    const ok = side ? plain(p, "l", EDGE / (cw * s)) && plain(p, "r", EDGE / (cw * s)) : plain(p, "t", EDGE / (ch * s)) && plain(p, "b", EDGE / (ch * s));
+    const ok = clear(z), w0 = Math.max(W - cw * s, H - ch * s) / 2;
     o.ways = {
-      extend: { P: box(cw * s, ch * s), mx: side && ok ? "pull" : true, my: !side && ok ? "pull" : true, name: "배경 이어 붙이기", say: `${sd} ${r(g)}mm를 배경으로 채움` + (ok ? "" : ". 그림이 비쳐 보일 수 있음") },
-      cover: { ...cover, name: "꽉 채우기", say: `${ot} ${r(lose)}mm씩 잘림` },
-      contain: { P: box(cw * s, ch * s), mx: !side, my: side, name: "여백 두기", say: `${sd} 흰 여백 ${r(g)}mm` },
-      stretch: { P: box(W, H), mx: true, my: true, name: "늘려 맞추기", say: `${side ? "가로" : "세로"}로 ${Math.max(1, Math.round((S2 / s - 1) * 100))}% 늘어남` },
+      extend: { P: box(cw * z, ch * z), mx: side && ok ? "pull" : true, my: !side && ok ? "pull" : true, name: "배경 이어 붙이기", say: `${sd} ${r(g)}mm를 배경으로 채움` + (ok ? "" : ". 그림이 비쳐 보일 수 있음") },
+      cover: { ...grow, name: "꽉 채우기", say: `${ot} ${r(lose)}mm씩 잘림` },
+      contain: { P: box(cw * s, ch * s), mx: !side, my: side, name: "여백 두기", say: `${sd} 흰 여백 ${r(w0)}mm` },
+      stretch: { P: box(W * GROW, H * GROW), mx: true, my: true, name: "늘려 맞추기", say: `${side ? "가로" : "세로"}로 ${Math.max(1, Math.round((S2 / s - 1) * 100))}% 늘어남` },
     };
-    o.best = ok ? "extend" : lose <= 2.5 ? "cover" : "contain";
-    if (!ok && lose > 2.5) o.ask = `${size}와 비율이 달라요. 어떻게 맞출지 골라 주세요`;
+    o.best = ok ? "extend" : "contain";
+    if (!ok) o.ask = `${size}와 비율이 달라요. 어떻게 맞출지 골라 주세요`;
   }
   if (p.had) o.tip = "파일에 있던 흰 테두리를 잘라 냈어요";
+  if (turned && z / whole > 1.03) o.warn = `큰 종이 가운데에 놓인 그림이라 ${Math.round((z / whole) * 100)}%로 키웠어요. 확인`;
   return o;
 }
 /** 놓을 조각들. 한 방향씩: 가운데(0)는 원래 그림, 바깥(-1, 1)은 거울처럼 뒤집거나(true) 가장자리 띠를 잡아 늘림("pull")
@@ -87,7 +102,7 @@ function axis(m, i, at, len, full) {
 }
 const tiles = (w, pl) => { const o = []; for (const j of w.my ? [-1, 1, 0] : [0]) for (const i of w.mx ? [-1, 1, 0] : [0]) o.push([axis(w.mx, i, w.P.x, w.P.w, pl.W + 2 * B), axis(w.my, j, w.P.y, w.P.h, pl.H + 2 * B)]); return o; };
 export function draw(p, pl, way, px, trim = true) {
-  const w = pl.ways[way], k = px / (pl.H + 2 * B), cv = canvas((pl.W + 2 * B) * k, px), g = cv.getContext("2d"), { P } = w, c = p.crop;
+  const w = pl.ways[way], k = px / (pl.H + 2 * B), cv = canvas((pl.W + 2 * B) * k, px), g = cv.getContext("2d"), { P } = w, c = w.c || p.crop;
   g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.imageSmoothingQuality = "high";
   for (const [X, Y] of tiles(w, pl)) {
     g.save(); g.translate((X.d[0] + (X.f ? X.d[1] : 0)) * k, (Y.d[0] + (Y.f ? Y.d[1] : 0)) * k); g.scale(X.f ? -1 : 1, Y.f ? -1 : 1);
@@ -124,7 +139,7 @@ export async function make(jobs) {
   for (const { items, text, duplex } of jobs) {
     const name = await tag(out, text);
     for (const [n, { f, p, pl, way }] of items.entries()) {
-      const w = pl.ways[way], L = layout(pl, duplex && n % 2), pg = out.addPage([L.PW * K, L.PH * K]), PH = pl.H + 2 * B, PW = pl.W + 2 * B, c = p.crop;
+      const w = pl.ways[way], L = layout(pl, duplex && n % 2), pg = out.addPage([L.PW * K, L.PH * K]), PH = pl.H + 2 * B, PW = pl.W + 2 * B, c = w.c || p.crop;
       pg.setTrimBox(L.x * K, L.y * K, L.aw * K, L.ah * K);
       let got = pics.get(p); if (!got) pics.set(p, (got = await bring(out, src, f, p))); const { ref, base } = got, nm = pg.node.newXObject("P", ref);
       for (const q of L.cells) {
