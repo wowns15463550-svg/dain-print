@@ -17,14 +17,24 @@ const num = (x: unknown, d = 1) => Math.max(d, Math.floor(Number(x) || d));
 
 /** 손님에게 보이는 금액. 당일이면 추가금까지 더한 총액 */
 export function priceOf(pid: string, v: Vals, rush = false): Price | null {
-  if (pid === "sheet") {
+  if (pid === "sheet" || (pid === "postcard" && v.fold !== "없음")) {
     return leafPrice({ size: String(v.size), w: Number(v.size_w) || 0, h: Number(v.size_h) || 0, paper: String(v.paper), side: String(v.side), fold: String(v.fold), qty: num(v.qty) }, rush);
   }
   const p = basePrice(pid, v);
   return p && rush && p.amount !== null ? { ...p, amount: p.amount + rushFee(pid, p.amount) } : p;
 }
 
+/** 양식 · 스테이플 (2026-12-28 사장님): 복사용지 종이 한 장 금액 + 스테이플은 한 부에 200원 */
+export const FORM = { 칼라: { 단면: 120, 양면: 150 }, 흑백: { 단면: 50, 양면: 80 }, staple: 200 };
+/** 한 부에 들어가는 종이 장수 */
+export const formSheets = (v: Vals) => (v.side === "양면" ? Math.ceil(num(v.pages) / 2) : num(v.pages));
+
 function basePrice(pid: string, v: Vals): Price | null {
+  if (pid === "form") {
+    if (!String(v.paper).startsWith("복사용지")) return { amount: null, note: "모조지 양식은 금액 상담이 필요해요" };
+    const one = formSheets(v) * FORM[v.color === "흑백" ? "흑백" : "칼라"][v.side === "양면" ? "양면" : "단면"] + (v.staple ? FORM.staple : 0);
+    return { amount: one * num(v.qty), note: "" };
+  }
   if (pid === "poster") {
     const k = num(v.kinds), q = num(v.qty);
     const duplex = v.side === "양면";

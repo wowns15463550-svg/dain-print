@@ -7,12 +7,13 @@ import PvModal, { PvCard, showPvc } from "./PvModal";
 import { perfectPaused, PF_NOTE } from "./pause";
 import { sendOrder } from "./order-hook";
 import { AddrInput, fmtPhone, phoneOk } from "./AddrInput";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Arrow, Ico } from "./App";
 import { Shell } from "./ServicePage";
+import { dropDraft, loadDraft, saveDraft } from "./draft";
 import QuoteBox from "./QuoteBox";
-import { PICS, PIC_LABEL, RECV_IMG, PicRow, artOf, PasteDone, SAME_AT, workDayKST } from "./OrderPage";
+import { PICS, PIC_LABEL, RECV_IMG, PicRow, artOf, PasteDone, DraftNote, SAME_AT, workDayKST } from "./OrderPage";
 import { FileGuide, CommonGuide } from "./FileGuide";
 import { CONTACT, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
 
@@ -85,6 +86,8 @@ function PaperSelect({ base, others, value, onPick }: { base: string; others: st
     </>
   );
 }
+
+const DRAFT = "dain-mini-draft";
 
 export default function MiniView() {
   const [pv, setPv] = useState(false);
@@ -196,9 +199,37 @@ export default function MiniView() {
     try {
       const r = JSON.parse(sessionStorage.getItem("dain-check") || "null") as CheckResult | null;
       sessionStorage.removeItem("dain-check");
-      if (r) fromCheck(r);
+      if (r) got.current = true, fromCheck(r);
     } catch {}
   }, []);
+
+  // 적던 내용 이어서 쓰기 (손님 기기에만 하루 저장)
+  const [ready, setReady] = useState(false);
+  const [back, setBack] = useState(false);
+  const first = useRef("");
+  const got = useRef(false); // 파일 검사 결과를 받아 들어왔는지
+  const draft = { kind, size, starW, starH, pages, qty, paper, full, cover, color, side, check, doneF, recv, addr, addr2, rcv, name, phone, memo };
+  const snap = JSON.stringify(draft);
+  useEffect(() => {
+    const d = loadDraft<typeof draft>(DRAFT);
+    if (d) {
+      setName(d.name), setPhone(d.phone), setAddr(d.addr), setAddr2(d.addr2), setRcv(d.rcv);
+      setRecv(workDayKST().late && d.recv.startsWith("택배") ? "방문 픽업" : d.recv);
+      if (!got.current && !(perfectPaused() && d.kind === "perfect")) {
+        setKind(d.kind), setSize(d.size), setStarW(d.starW), setStarH(d.starH), setPages(d.pages), setQty(d.qty), setPaper(d.paper), setFull(d.full), setCover(d.cover), setColor(d.color), setSide(d.side);
+        setCheck(d.check), setDoneF(d.doneF), setMemo(d.memo);
+      }
+      setBack(true);
+    }
+    setReady(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    if (!first.current) return void (first.current = snap);
+    if (snap !== first.current) saveDraft(DRAFT, draft, workDayKST().day, { ...draft, doneF: { ...doneF, pic: undefined } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, snap]);
 
   const inCover = check && kind === "perfect" ? doneF.inCover : undefined;
   const text = useMemo(() => {
@@ -291,6 +322,7 @@ export default function MiniView() {
       <section className="sp-sec od">
         <div className="wrap od-grid">
           <div className="od-form">
+            {back && <DraftNote onReset={() => (dropDraft(DRAFT), (location.href = "/portfolio/"))} />}
             <div className="od-card mi-rule">
               <div className="od-card-h">
                 <h2>당일 포폴 안내</h2>

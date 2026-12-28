@@ -21,7 +21,7 @@ const PRODUCTS: { id: Product; name: string; sub: string; slug: string; sizes: s
   { id: "perfect", name: "무선제본", sub: "표지 + 내지", slug: "perfect-binding", sizes: ["A4", "A5", "B5", "B6"] },
   { id: "spring", name: "스프링제본", sub: "PDF 하나", slug: "spring-binding", sizes: ["A4"] },
   { id: "saddle", name: "중철제본", sub: "PDF 하나", slug: "saddle-stitch", sizes: ["A4", "A5", "B5", "B6"] },
-  { id: "leaflet", name: "리플렛", sub: "접는 선 확인", slug: "postcard-invitation", sizes: ["A4", "A3", "A5", "B4", "B5", "B6"] },
+  { id: "leaflet", name: "리플렛", sub: "접는 선 확인", slug: "leaflet", sizes: ["A4", "A3", "A5", "B4", "B5", "B6"] },
   { id: "sheet", name: "포스터 · 전단지", sub: "재단선 확인", slug: "poster", sizes: ["B2", "A2", "B3", "A3", "A4", "A5", "B4", "B5", "B6", "A6"] },
   { id: "card", name: "명함", sub: "앞 · 뒤 확인", slug: "business-card", sizes: ["명함", "90×45", "90×54", "90×90", "90×127", "90×136"] },
 ];
@@ -425,7 +425,7 @@ function PreviewView() {
       if (d && DESKS.some(([k]) => k === d)) setDesk(d);
     } catch {}
     const q = new URLSearchParams(location.search).get("item");
-    const p = PRODUCTS.find((x) => x.id === q || x.slug === q || (q === "flyer-leaflet" ? x.id === "sheet" : false));
+    const p = PRODUCTS.find((x) => x.id === q || x.slug === q || (q === "flyer-leaflet" || q === "postcard-invitation" ? x.id === "sheet" : false));
     if (p) {
       setProduct(p.id);
       prep(p.id);

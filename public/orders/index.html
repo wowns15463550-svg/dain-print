@@ -727,7 +727,7 @@ var IC={
   "흑백":'<circle cx="32" cy="28" r="12" fill="#222" style="stroke:none"/>'
 };
 function ic(n,sm){return IC[n]?'<svg class="ic'+(sm?" s":"")+'" viewBox="0 0 64 56" aria-hidden="true">'+IC[n]+'</svg>':""}
-function itemKey(t){return /무선/.test(t)?"perfect":/스프링/.test(t)?"spring":/중철/.test(t)?"saddle":/전단/.test(t)?"flyer":/리플렛/.test(t)?"sheet":/낱장/.test(t)?"single":/명함/.test(t)?"card":/포스터/.test(t)?"poster":/양식|스테이플/.test(t)?"form":""}
+function itemKey(t){return /무선/.test(t)?"perfect":/스프링/.test(t)?"spring":/중철/.test(t)?"saddle":/전단/.test(t)?"flyer":/리플렛/.test(t)?"sheet":/낱장|엽서/.test(t)?"single":/명함/.test(t)?"card":/포스터/.test(t)?"poster":/양식|스테이플/.test(t)?"form":""}
 function cell(on,t,col){return '<td class="c'+(col?" col":"")+(on?" on":"")+'"><span class="cb">'+(on?"✓":"")+'</span>'+ic(t,1)+t+'</td>'}
 function sizePic(v){
   var m=v.match(/(\d{2,4})\s*[×x]\s*(\d{2,4})/);if(!m)return"";
