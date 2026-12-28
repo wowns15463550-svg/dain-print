@@ -94,6 +94,18 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
+function OrderBtns({ p }: { p: ServicePage }) {
+  return (
+    <>
+      {(p.orders ?? [{ label: "주문하기", href: `/order/?item=${p.slug}` }]).map((o, i) => (
+        <a className={i ? "btn" : "btn btn-accent"} href={o.href} key={o.href}>
+          {o.label} <Arrow />
+        </a>
+      ))}
+    </>
+  );
+}
+
 export default function ServiceView({ p }: { p: ServicePage }) {
   const others = SERVICE_PAGES.filter((o) => o.slug !== p.slug);
   const tpls = TEMPLATES.filter((t) => p.templates?.includes(t.id));
@@ -116,9 +128,7 @@ export default function ServiceView({ p }: { p: ServicePage }) {
               </h1>
               <p className="sp-lead">{p.lead}</p>
               <div className="sp-cta">
-                <a className="btn btn-accent" href={`/order/?item=${p.slug}`}>
-                  주문하기 <Arrow />
-                </a>
+                <OrderBtns p={p} />
               </div>
               <p className="sp-meta">
                 충무로역 7번 출구 도보 3분 · {CONTACT.hours} · {CONTACT.closed}
@@ -315,14 +325,9 @@ export default function ServiceView({ p }: { p: ServicePage }) {
               <b>오전에 주문하시면</b> 파일에 문제가 없을 때 보통 오후 5시쯤 나옵니다. (중철제본 · 접지 작업 제외, 명함은 접수 후 2~3시간) 세금계산서 · 현금영수증은 견적 요청 때 미리 말씀해 주세요.
             </p>
             <div className="sp-cta">
-              <a className="btn btn-accent" href={`/order/?item=${p.slug}`}>
-                주문하기 <Arrow />
-              </a>
+              <OrderBtns p={p} />
               <a className="btn" href={`tel:${tel}`}>
                 <Phone /> {CONTACT.phone}
-              </a>
-              <a className="btn" href={`/order/?item=${p.slug}`}>
-                주문하기 <Arrow />
               </a>
             </div>
           </div>

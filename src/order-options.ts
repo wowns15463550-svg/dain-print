@@ -27,7 +27,7 @@ export type Field =
       // "없음"이 아닌 선택지를 막는 조건. 막히면 이유를 돌려줌
       block?: (v: Vals) => string | null;
     }
-  | { k: string; label: string; type: "num"; def: number; min: number; step: number; unit: string; hint?: string; mult4?: boolean; noSpine?: boolean; maxOf?: (v: Vals) => number; minOf?: (v: Vals) => number; minWhy?: string }
+  | { k: string; label: string; type: "num"; def: number; min: number; step: number; unit: string; hint?: string; mult4?: boolean; noSpine?: boolean; maxOf?: (v: Vals) => number; minWhy?: string }
   | { k: string; label: string; type: "check"; text: string; def: boolean; hint?: string };
 
 export type Product = { id: string; name: string; slug?: string; /** 안내 페이지가 slug와 다를 때 */ guide?: string; note?: string; fields: Field[] };
@@ -53,7 +53,6 @@ const STAR_RULE: Record<string, { max: [number, number]; min?: [number, number];
   saddle: { max: [210, 297], text: "중철제본은 최대 210×297mm(A4)까지 가능해요." },
   flyer: { max: [220, 310], min: [105, 148], text: "전단지 별사이즈는 최소 105×148mm(A6), 최대 220×310mm까지 가능해요." },
   sheet: { max: [305, 455], text: "리플렛은 최대 305×455mm까지 가능해요." },
-  postcard: { max: [305, 455], text: "엽서 · 카드는 최대 305×455mm까지 가능해요." },
   single: { max: [305, 455], text: "낱장 인쇄는 최대 305×455mm까지 가능해요." },
   poster: { max: [510, 740], min: [257, 364], text: "포스터는 최소 257×364mm(B4), 최대 510×740mm(B2)까지 가능해요. 파일은 사방 3mm 여백까지 516×746mm를 넘으면 안 돼요." },
 };
@@ -64,7 +63,7 @@ export const starCheck = (pid: string, v: Vals): { ok: boolean; msg: string } =>
   if (!d) return { ok: false, msg: "가로와 세로를 mm로 적어 주세요." };
   if (!r) return { ok: true, msg: "" };
   if (d[0] > r.max[0] || d[1] > r.max[1]) return { ok: false, msg: `${r.text} 이 크기(${v.size_w}×${v.size_h}mm)는 제작이 어려워요.` };
-  if ((pid === "sheet" || (pid === "postcard" && v.fold !== "없음")) && Number(v.size_w) > 450) return { ok: false, msg: "접는 쪽(가로)은 450mm까지 접을 수 있어요. 가로와 세로를 확인해 주세요." };
+  if (pid === "sheet" && Number(v.size_w) > 450) return { ok: false, msg: "접는 쪽(가로)은 450mm까지 접을 수 있어요. 가로와 세로를 확인해 주세요." };
   if (r.min && (d[0] < r.min[0] || d[1] < r.min[1])) return { ok: false, msg: `${r.text} 이 크기(${v.size_w}×${v.size_h}mm)는 너무 작아요.` };
   return { ok: true, msg: "" };
 };
@@ -160,10 +159,8 @@ const posterWeights = (v: Vals) => {
 
 /** 양식 최소 부수 (2026-12-28 사장님) */
 export const FORM_MIN = 50;
-/** 숫자 칸의 최소값 */
-export const minOf = (f: Extract<Field, { type: "num" }>, v: Vals) => f.minOf?.(v) ?? f.min;
 /** 최소 수량이 안 되면 그 이유 */
-export const tooFew = (p: Product, v: Vals) => p.fields.map((f) => (f.type === "num" && f.minWhy && (Number(v[f.k]) || 0) < minOf(f, v) ? f.minWhy : "")).find(Boolean) || "";
+export const tooFew = (p: Product, v: Vals) => p.fields.map((f) => (f.type === "num" && f.minWhy && (Number(v[f.k]) || 0) < f.min ? f.minWhy : "")).find(Boolean) || "";
 
 export const PRODUCTS: Product[] = [
   {
@@ -227,9 +224,9 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: "sheet",
-    name: "리플렛 (접지)",
+    name: "리플렛 · 청첩장 (접지)",
     guide: "/flyer-leaflet/#leaflet-price",
-    note: "크기는 펼쳤을 때 기준이에요. 접었을 때 A4면 A3, A5면 A4를 골라 주세요. 금액에는 인쇄 · 접지 · 재단이 모두 들어 있어요. 코팅 · 박(금박 등) · 미싱 · 귀도리는 하지 않아요.",
+    note: "접는 리플렛 · 청첩장 · 카드예요. 접지 않는 엽서는 '낱장 · 엽서'를 골라 주세요. 크기는 펼쳤을 때 기준이에요. 접었을 때 A4면 A3, A5면 A4를 골라 주세요. 금액에는 인쇄 · 접지 · 재단이 모두 들어 있어요. 코팅 · 박(금박 등) · 미싱 · 귀도리는 하지 않아요.",
     fields: [
       { k: "size", label: "펼쳤을 때 크기", type: "pick", opts: ["A3", "A4", "A5", "A6", "B4", "B5", "B6", STAR], def: "A4" },
       { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "양면" },
@@ -239,22 +236,9 @@ export const PRODUCTS: Product[] = [
     ],
   },
   {
-    id: "postcard",
-    name: "엽서 · 청첩장",
-    slug: "postcard-invitation",
-    note: "두껍고 결이 고운 랑데뷰로 만들어요. 한 장짜리 엽서는 접지 안 함, 반으로 접는 청첩장 · 카드는 반접지를 골라 주세요. 봉투 제작과 코팅 · 박(금박 등)은 하지 않아요.",
-    fields: [
-      { k: "fold", label: "모양", type: "pick", opts: ["없음", "반접지"], def: "없음", pic: true, hint: "반접지는 오시를 넣고 접어 드려요." },
-      { k: "size", label: "크기", type: "pick", opts: ["A6", "A5", "A4", "B6", "B5", STAR], def: "A6", hintOf: (v) => (v.fold === "없음" ? "A6(105×148mm)가 보통 엽서 크기예요." : "펼쳤을 때 크기로 골라 주세요. 접으면 반이 돼요.") },
-      { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "양면" },
-      { k: "paper", label: "용지", type: "pick", opts: ["랑데뷰 160g", "랑데뷰 190g", "랑데뷰 240g"], def: "랑데뷰 240g" },
-      { k: "qty", label: "수량", type: "num", def: 50, min: 1, minOf: (v) => (v.fold === "없음" ? 50 : 1), step: 1, unit: "장", minWhy: "접지 없는 엽서는 50장부터 주문하실 수 있어요." },
-    ],
-  },
-  {
     id: "single",
-    name: "낱장 인쇄 (재단)",
-    note: "접지 없이 한 장씩 인쇄해 원하시는 크기로 재단해 드려요. 박(금박 등)은 하지 않고, 랑데뷰 종이는 코팅을 하지 않아요.",
+    name: "낱장 · 엽서 (재단)",
+    note: "접지 없는 낱장 · 엽서예요. 반으로 접는 청첩장 · 카드는 '리플렛 · 청첩장'을 골라 주세요. 한 장씩 인쇄해 원하시는 크기로 재단해 드려요. 박(금박 등)은 하지 않고, 랑데뷰 종이는 코팅을 하지 않아요.",
     fields: [
       { k: "size", label: "크기", type: "pick", opts: ["A3", "A4", "A5", "A6", "B4", "B5", "B6", STAR], def: "A4" },
       { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "양면" },
@@ -302,7 +286,7 @@ export const PRODUCTS: Product[] = [
       { k: "size", label: "크기", type: "pick", opts: ["A4"], def: "A4" },
       { k: "color", label: "인쇄", type: "pick", opts: ["칼라", "흑백"], def: "칼라" },
       { k: "side", label: "면", type: "pick", opts: ["단면", "양면"], def: "단면" },
-      { k: "paper", label: "용지", type: "pick", opts: ["복사용지 (무림 M COPY 80g)", "모조 100g"], def: "복사용지 (무림 M COPY 80g)" },
+      { k: "paper", label: "용지", type: "pick", opts: ["복사용지 (무림 M COPY 80g)"], def: "복사용지 (무림 M COPY 80g)" },
       { k: "pages", label: "페이지 수 (한 부당)", type: "num", def: 2, min: 1, step: 1, unit: "쪽" },
       { k: "qty", label: "부수", type: "num", def: 50, min: FORM_MIN, step: 1, unit: "부", hint: `${FORM_MIN}부부터 받아요`, minWhy: `양식은 ${FORM_MIN}부부터 주문하실 수 있어요.` },
       { k: "staple", label: "스테이플", type: "check", text: "왼쪽 위 스테이플", def: true },

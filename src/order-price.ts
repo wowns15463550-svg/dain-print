@@ -17,7 +17,7 @@ const num = (x: unknown, d = 1) => Math.max(d, Math.floor(Number(x) || d));
 
 /** 손님에게 보이는 금액. 당일이면 추가금까지 더한 총액 */
 export function priceOf(pid: string, v: Vals, rush = false): Price | null {
-  if (pid === "sheet" || (pid === "postcard" && v.fold !== "없음")) {
+  if (pid === "sheet") {
     return leafPrice({ size: String(v.size), w: Number(v.size_w) || 0, h: Number(v.size_h) || 0, paper: String(v.paper), side: String(v.side), fold: String(v.fold), qty: num(v.qty) }, rush);
   }
   const p = basePrice(pid, v);
@@ -31,7 +31,6 @@ export const formSheets = (v: Vals) => (v.side === "양면" ? Math.ceil(num(v.pa
 
 function basePrice(pid: string, v: Vals): Price | null {
   if (pid === "form") {
-    if (!String(v.paper).startsWith("복사용지")) return { amount: null, note: "모조지 양식은 금액 상담이 필요해요" };
     const one = formSheets(v) * FORM[v.color === "흑백" ? "흑백" : "칼라"][v.side === "양면" ? "양면" : "단면"] + (v.staple ? FORM.staple : 0);
     return { amount: one * num(v.qty), note: "" };
   }

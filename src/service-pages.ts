@@ -3,6 +3,8 @@
 
 export type ServicePage = {
   slug: string;
+  /** 주문 버튼이 둘 이상일 때 */
+  orders?: { label: string; href: string }[];
   name: string; // 품목 이름 (메인 SERVICES 의 name 과 같게)
   title: string; // 검색 결과 제목
   desc: string; // 검색 결과 설명 (80~120자)
@@ -161,7 +163,7 @@ export const SERVICE_PAGES: ServicePage[] = [
     ],
     prices: {
       title: "양식 금액 (복사용지 80g)",
-      note: "종이 한 장 기준 금액이고, 50부부터 받습니다. 양면은 한 장에 앞뒤 두 쪽이 들어갑니다. 스테이플은 한 부에 200원입니다. 당일 인쇄는 이 금액에 20%(최대 5만 원)가 더해집니다. 모조지는 상담이 필요합니다.",
+      note: "종이 한 장 기준 금액이고, 50부부터 받습니다. 양면은 한 장에 앞뒤 두 쪽이 들어갑니다. 스테이플은 한 부에 200원입니다. 당일 인쇄는 이 금액에 20%(최대 5만 원)가 더해집니다.",
       head: ["종이 한 장", "단면", "양면"],
       rows: [
         ["칼라", "120원", "150원"],
@@ -292,6 +294,10 @@ export const SERVICE_PAGES: ServicePage[] = [
   },
   {
     slug: "postcard-invitation",
+    orders: [
+      { label: "엽서 주문하기", href: "/order/?item=postcard-invitation" },
+      { label: "접는 청첩장 주문하기", href: `/order/?item=sheet&fold=${encodeURIComponent("반접지")}&size=A5&paper=${encodeURIComponent("랑데뷰 240g")}` },
+    ],
     name: "엽서 · 청첩장",
     title: "충무로 엽서 · 청첩장 인쇄 | 다인인쇄소",
     desc: "충무로역 3분, 다인인쇄소 엽서 · 청첩장 인쇄. 두께감 있고 결이 고운 랑데뷰 240g으로 고급스럽게, 필요한 만큼 빠르게 만듭니다.",

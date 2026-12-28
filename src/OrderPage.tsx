@@ -18,7 +18,7 @@ import { foldedText, openSize } from "./leaflet-price";
 import QuoteBox from "./QuoteBox";
 import { PARCEL_FEE } from "./mini-price";
 import { CONTACT, PAPER_GUIDE, FOLD_NOTE, ORDER_INFO, PRINT_NOTES, PRINT_NO_REPRINT, PRODUCT_NOTES } from "./site-data";
-import { DIRECT, SIDE_BIND, TOP_BIND, PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, STAR, starCheck, starLabel, sizeMM, minOf, tooFew, type Field, type Product, type Vals } from "./order-options";
+import { DIRECT, SIDE_BIND, TOP_BIND, PRODUCTS, SLOW_IDS, SIZE_MM, OTHER, FOLD_OTHER, STAR, starCheck, starLabel, sizeMM, tooFew, type Field, type Product, type Vals } from "./order-options";
 
 type Item = { check?: string[]; inCover?: number; file?: string; pic?: string;  key: number; pid: string; vals: Vals };
 
@@ -96,13 +96,6 @@ function describe(it: Item) {
       if (v.fold !== "없음") r.push(["접지", v.fold === FOLD_OTHER ? String(v.fold_txt || "").trim() || "그 외 (요청사항 참고)" : String(v.fold)]);
       r.push(["수량", `${v.qty}장`]);
       break;
-    case "postcard": {
-      const open = openSize(v), f = foldedText(open, v.fold);
-      r.push(["크기", f && v.size !== STAR ? `${v.size} (펼쳤을 때 ${(open ?? []).join("×")})` : size]);
-      if (f) r.push(["접으면", `${f}mm`]);
-      r.push(["용지", join(paperOf(v), v.side)], ["접지", f || v.fold !== "없음" ? String(v.fold) : "접지 안 함"], ["수량", `${v.qty}장`]);
-      break;
-    }
     case "single":
       r.push(["크기", size], ["용지", join(paperOf(v), v.side)]);
       if (v.coat !== "없음") r.push(["코팅", coatOf(v)]);
@@ -200,7 +193,6 @@ export const PICS: Record<string, ReactNode> = {
   "p:saddle": (<><path {...W} d="M6 14l26 5v31l-26-5z" /><path {...Bl} d="M32 19l26-5v31l-26 5z" /><path className="ln" d="M32 19v31" /><circle cx="32" cy="26" r="1.6" fill="#C2544A" /><circle cx="32" cy="42" r="1.6" fill="#C2544A" />{lines(11, 27, [27, 32, 37])}</>),
   "p:flyer": (<><path {...W} d="M14 5h30l6 6v40H14z" /><path {...Bl} d="M19 11h26v16H19z" />{lines(19, 45, [34, 39, 44])}</>),
   "p:sheet": (<><path {...Bl} d="M6 14l17-4v34l-17 4z" /><path {...W} d="M23 10l18 4v34l-18-4z" /><path {...G} d="M41 14l17-4v34l-17 4z" />{lines(27, 37, [22, 28, 34])}</>),
-  "p:postcard": (<><path {...G} d="M18 6h38v26H18z" /><path {...W} d="M6 18h42v30H6z" /><path {...Bl} d="M10 22h16v22H10z" /><path className="ln" d="M38 22h6v7h-6z" />{lines(31, 44, [35, 40])}</>),
   "p:single": (<><path {...G} d="M22 8h32v44H22z" /><path {...W} d="M10 4h32v44H10z" /><path {...Bl} d="M15 10h22v16H15z" />{lines(15, 37, [33, 38, 43])}</>),
   "p:card": (<><path {...W} d="M6 14h50v30H6z" /><path {...Bl} d="M11 20h12v12H11z" />{lines(29, 51, [24, 30, 36])}</>),
   "p:poster": (<><path {...W} d="M14 3h28v50H14z" /><path {...Bl} d="M18 8h20v26H18z" /><text x="28" y="24.5" textAnchor="middle" className="xs" textLength="16" lengthAdjust="spacingAndGlyphs">POSTER</text>{lines(18, 38, [41, 46])}</>),
@@ -246,14 +238,14 @@ export const PIC_LABEL: Record<string, string> = {
   "좌철 (옆으로 넘김)": "좌철 (옆으로)", "상철 (위로 넘김)": "상철 (위로)",
   "택배 (CJ대한통운)": "택배", "퀵 (서울 근교)": "퀵", "복사용지 (무림 M COPY 80g)": "복사용지 80g",
 };
-const PROD_LABEL: Record<string, string> = { perfect: "무선제본", spring: "스프링", saddle: "중철", flyer: "전단지", sheet: "리플렛", postcard: "엽서·청첩장", single: "낱장 인쇄", card: "명함", poster: "포스터", form: "양식·스테이플" };
+const PROD_LABEL: Record<string, string> = { perfect: "무선제본", spring: "스프링", saddle: "중철", flyer: "전단지", sheet: "리플렛·청첩장", single: "낱장·엽서", card: "명함", poster: "포스터", form: "양식·스테이플" };
 const MOCKS: Record<string, { img: string; cap: string }[]> = {
   perfect: [{ img: "assets/mock-book-1.webp", cap: "무선제본 책 — 책등을 풀로 붙인 일반 책 모양" }, { img: "assets/mock-book-2.webp", cap: "펼쳐 읽는 책 · 교재" }, { img: "assets/mock-booklet.webp", cap: "가로형 무선 책자" }],
   spring: [{ img: "assets/mock-spring-1.webp", cap: "검정 스프링 + 무광 반투명 표지" }, { img: "assets/mock-spring-2.webp", cap: "펼쳐 두고 보는 스프링 자료" }, { img: "assets/l-spiral3.webp", cap: "스프링제본 예시" }],
   saddle: [{ img: "assets/mock-saddle.webp", cap: "가운데를 스테이플로 묶은 잡지·소책자" }, { img: "assets/l-saddle.webp", cap: "카탈로그 · 프로그램북" }],
   flyer: [{ img: "assets/mock-flyer-gym.webp", cap: "헬스장 전단지 예시" }, { img: "assets/mock-flyer-pest.webp", cap: "방역 전단지 예시" }, { img: "assets/mock-flyer-salon.webp", cap: "미용실 전단지 예시" }],
   sheet: [{ img: "assets/mock-trifold-1.webp", cap: "3단 접지 리플렛" }, { img: "assets/mock-trifold-2.webp", cap: "3단 리플렛 · 펼친 모습" }, { img: "assets/mock-trifold-3.webp", cap: "접어서 쌓은 리플렛" }, { img: "assets/mock-bifold-1.webp", cap: "반접지 리플렛" }, { img: "assets/mock-bifold-2.webp", cap: "반접지 리플렛 (펼침)" }],
-  postcard: [{ img: "assets/mock-postcard.webp", cap: "엽서" }, { img: "assets/l-invite.webp", cap: "청첩장 · 초대장 예시" }],
+  single: [{ img: "assets/mock-postcard.webp", cap: "엽서" }],
   card: [{ img: "assets/card-dain.webp", cap: "명함 예시" }, { img: "assets/mock-card-1.webp", cap: "검정 명함 예시" }, { img: "assets/mock-card-2.webp", cap: "크래프트 느낌 명함 예시" }, { img: "assets/mock-card-3.webp", cap: "흰 명함 쌓은 모습" }],
   poster: [{ img: "assets/mock-poster-p1.webp", cap: "액자에 넣은 포스터" }, { img: "assets/mock-poster-p2.webp", cap: "큰 포스터 (B2 · A2 · B3)" }, { img: "assets/mock-poster-p3.webp", cap: "벽에 세운 포스터" }],
   form: [{ img: "assets/l-form.webp", cap: "왼쪽 위 스테이플 양식" }],
@@ -406,7 +398,7 @@ function PaperPick({ f, v, set }: { f: Extract<Field, { type: "pick" }>; v: Vals
 
 // 접지 칸 크기 안내 (A3·A4·A5는 사장님 확인값, B4·B5·B6·A6은 3mm 규칙으로 계산한 소수점 값)
 // 주문서 품목 → 파일 검사 페이지(/preview/)의 품목
-const PV_ITEM: Record<string, string> = { perfect: "perfect", spring: "spring", saddle: "saddle", sheet: "leaflet", postcard: "sheet", flyer: "sheet", card: "card", poster: "sheet", single: "sheet", form: "sheet" };
+const PV_ITEM: Record<string, string> = { perfect: "perfect", spring: "spring", saddle: "saddle", sheet: "leaflet", flyer: "sheet", card: "card", poster: "sheet", single: "sheet", form: "sheet" };
 
 const FOLD_PANELS: Record<string, { front: [string, number][]; back: [string, number][] }> = {
   "A4|3단 접지": {
@@ -499,7 +491,7 @@ function Ctl({ f, v, set, pid }: { f: Field; v: Vals; pid: string; set: (k: stri
     const off = [...(f.offOf?.(v) ?? []), ...(why ? opts.filter((o) => o !== "없음") : [])];
     const hint = why ?? f.hintOf?.(v) ?? f.hint;
     const tone = (o: string) => (f.k === "color" ? (o === "흑백" ? " bk" : o === "칼라" ? " red" : "") : "");
-    const wide = f.k === "size" && (pid === "sheet" || (pid === "postcard" && v.fold !== "없음")); // 펼친 가로×세로로 보여 줌
+    const wide = f.k === "size" && pid === "sheet"; // 펼친 가로×세로로 보여 줌
     const mm = f.k === "size" && SIZE_MM[String(v[f.k])] ? `${v[f.k]} = ${wide ? wideMM(v[f.k]) : sizeMM(v[f.k])}mm` : "";
     return (
       <div className="od-field">
@@ -533,7 +525,7 @@ function Ctl({ f, v, set, pid }: { f: Field; v: Vals; pid: string; set: (k: stri
   if (f.type === "num") {
     const n = Number(v[f.k]) || 0;
     const fix = (x: number) => {
-      const lo = minOf(f, v);
+      const lo = f.min;
       let y = Math.max(lo, Math.round(x));
       if (f.maxOf) y = Math.min(f.maxOf(v), y);
       if (f.mult4) y = Math.max(8, Math.round(y / 4) * 4);
@@ -556,7 +548,7 @@ function Ctl({ f, v, set, pid }: { f: Field; v: Vals; pid: string; set: (k: stri
           </button>
         </div>
         {f.mult4 && n % 4 !== 0 && <small className="od-warn">중철은 4의 배수만 가능해요 (8 · 12 · 16 …)</small>}
-        {f.minWhy && n > 0 && n < minOf(f, v) && <small className="od-warn">{f.minWhy}</small>}
+        {f.minWhy && n > 0 && n < f.min && <small className="od-warn">{f.minWhy}</small>}
         {f.maxOf && n > f.maxOf(v) && <small className="od-warn">최대 {f.maxOf(v)}{f.unit}까지 가능해요.</small>}
         {f.hint && <small className="od-hint">{f.hint}</small>}
         {f.k === "pages" && !f.noSpine && "bind" in v && spineMM(v) && <small className="od-spine">세네카(책등) 약 {spineMM(v)}mm · 표지 만들 때 참고</small>}
@@ -660,12 +652,12 @@ function fromCheck(it: Item, r: CheckResult): Item {
       if (r.kinds) v.kinds = r.kinds;
     }
   }
-  if (it.pid === "postcard" || it.pid === "single" || it.pid === "form") {
+  if (it.pid === "single" || it.pid === "form") {
     pick("side", r.side === "both" ? "양면" : "단면");
     pick("paper", r.inner);
   }
   const qf = p.fields.find((y) => y.k === "qty");
-  if (r.qty && qf?.type === "num") v.qty = Math.max(minOf(qf, v), r.qty);
+  if (r.qty && qf?.type === "num") v.qty = Math.max(qf.min, r.qty);
   if (it.pid === "sheet") {
     pick("paper", r.inner);
     pick("side", r.pages > 1 ? "양면" : "단면");
@@ -673,9 +665,6 @@ function fromCheck(it: Item, r: CheckResult): Item {
   }
   return { ...it, vals: v, check: r.notes, file: r.name, pic: r.pic, inCover: r.inCover };
 }
-
-// 엽서 ↔ 접는 카드를 바꾸면 많이 쓰는 크기로 같이 바꿈 (A6 엽서 / 펼쳐서 A5 카드)
-const cardSize = (it: Item, k: string, x: unknown): Vals => (it.pid !== "postcard" || k !== "fold" ? {} : x === "반접지" && it.vals.size === "A6" ? { size: "A5" } : x === "없음" && it.vals.size === "A5" ? { size: "A6" } : {});
 
 type OrderDraft = { items: Item[]; name: string; phone: string; due: string; sameDay: boolean; dueTime: string; recv: string; addr: string; addr2: string; rcv: string; memo: string };
 const DRAFT = "dain-order-draft";
@@ -728,8 +717,10 @@ export default function OrderView() {
     setShifted(w.shifted);
     setLate(w.late);
     const q = new URLSearchParams(location.search).get("item");
-    const p = PRODUCTS.find((x) => x.slug === q || x.id === q);
+    const card = q === "postcard-invitation"; // 엽서 페이지에서 오면 낱장 · 엽서 + 많이 쓰는 엽서 사양
+    const p = card ? prod("single") : PRODUCTS.find((x) => x.slug === q || x.id === q);
     let it = p ? newItem(p.id) : null;
+    if (card && it) it = { ...it, vals: settle(prod("single"), { ...it.vals, size: "A6", paper: "랑데뷰 240g" }) };
     // 파일 검사에서 넘어온 결과
     if (new URLSearchParams(location.search).get("check")) {
       try {
@@ -819,7 +810,7 @@ export default function OrderView() {
     if (wd === 0 || wd === 6) warns.push("주말은 쉽니다. 주말 작업이 꼭 필요하면 미리 상의해 주세요 (협의 시 주말 출근 수당).");
     else if (HOLIDAYS[due]) warns.push(`${HOLIDAYS[due]}(공휴일)은 쉽니다. 꼭 필요하면 미리 상의해 주세요 (협의 시 휴일 출근 수당).`);
     if (due === today) {
-      const slow = items.some((it) => SLOW_IDS.includes(it.pid) || it.pid === "sheet" || (it.pid === "postcard" && it.vals.fold !== "없음"));
+      const slow = items.some((it) => SLOW_IDS.includes(it.pid) || it.pid === "sheet");
       const base = "당일 인쇄는 평일 11시까지 접수된 건만 가능하고, 기기 결함이나 대량 작업이 있을 때는 불가할 수 있어요.\n먼저 전화나 카톡으로 가능 여부를 확인해 주세요.";
       warns.push(
         slow
@@ -1105,11 +1096,11 @@ export default function OrderView() {
                     </div>
                   )}
                   {p.fields.map((f) => (
-                    <Ctl key={f.k} f={f} pid={it.pid} v={it.vals} set={(k, x) => upd(it.key, (o) => ({ ...o, vals: settle(p, { ...o.vals, ...cardSize(o, k, x), [k]: x }) }))} />
+                    <Ctl key={f.k} f={f} pid={it.pid} v={it.vals} set={(k, x) => upd(it.key, (o) => ({ ...o, vals: settle(p, { ...o.vals, [k]: x }) }))} />
                   ))}
                   {(() => {
                     const pr = quote.list[idx];
-                    const f = it.pid === "sheet" || it.pid === "postcard" ? foldedText(openSize(it.vals), it.vals.fold) : "";
+                    const f = it.pid === "sheet" ? foldedText(openSize(it.vals), it.vals.fold) : "";
                     if (!pr) return null;
                     return (
                       <div className="od-won" aria-live="polite">

@@ -33,14 +33,16 @@ function 텔레그램연결() {
   }
   tg_("✅ 다인인쇄소 주문 알림이 연결됐어요.\n새 주문이 오면 여기로 알려 드리고, 아래 버튼으로 완료 처리할 수 있어요.");
 }
-// 아침 9시·오후 3시 정기 알림 예약 (한 번만 실행하면 매일 자동)
+// 아침 9시·오후 3시 정기 알림 + 보낼 시각 알림(1분마다 확인) 예약 (한 번만 실행하면 매일 자동)
 function 알림예약() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (["아침알림", "오후알림"].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
+    if (["아침알림", "오후알림", "보낼시각알림"].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger("아침알림").timeBased().atHour(9).nearMinute(0).everyDays(1).inTimezone("Asia/Seoul").create();
   ScriptApp.newTrigger("오후알림").timeBased().atHour(15).nearMinute(0).everyDays(1).inTimezone("Asia/Seoul").create();
-  tg_("⏰ 정기 알림 예약 완료 — 평일 아침 9시, 오후 3시 (주말·공휴일은 쉼)");
+  ScriptApp.newTrigger("보낼시각알림").timeBased().everyMinutes(1).create();
+  alNext_();
+  tg_("⏰ 알림 예약 완료 — 평일 아침 9시, 오후 3시 (주말·공휴일은 쉼)\n주문 관리에서 정한 '보낼 시각'도 그 시각에 여기로 알려 드려요 (1~2분 차이가 날 수 있어요)");
 }
 function tgApi_(method, payload) {
   var res = UrlFetchApp.fetch("https://api.telegram.org/bot" + TG_TOKEN + "/" + method, { method: "post", payload: payload, muteHttpExceptions: true });
@@ -141,6 +143,47 @@ function 오후알림() {
   T.push("", "끝났으면 아래 버튼으로 완료 처리하세요.");
   tg_(T.join("\n"), doneBtns_(parcel.concat(due)));
 }
+// ── 보낼 시각 알림: 주문 관리에서 정한 시각이 되면 텔레그램으로. 시각은 메모 칸 첫 줄 "⏰ 2026-12-29 15:00"
+// (주문이 아닌 알림은 스크립트 속성 ALS). 1분마다 도는 확인은 다음 시각(ALNEXT)만 보고 끝나서 가벼움
+function alList_() {
+  var s = sh_(), n = s.getLastRow(), o = [];
+  if (n >= 2) s.getRange(2, 1, n - 1, 5).getValues().forEach(function (r) {
+    if (r[3] !== "") return;
+    var m = String(r[4]).match(/^⏰ (\d{4}-\d\d-\d\d) (\d\d:\d\d)/); if (!m) return;
+    var i = info_(r[2], new Date(r[1]));
+    o.push({ id: String(r[0]), t: new Date(m[1] + "T" + m[2] + ":00+09:00").getTime(), at: m[2], order: true, text: KIND_[i.kind] + " · " + i.name + (i.title ? "\n" + i.title : "") + (i.time ? "\n받는 시간 " + i.time : "") + (i.phone ? "\n" + i.phone : "") });
+  });
+  als_().forEach(function (a) { o.push({ id: a.id, t: a.t, at: Utilities.formatDate(new Date(a.t), "Asia/Seoul", "HH:mm"), text: a.n }); });
+  return o;
+}
+function als_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("ALS") || "[]"); } catch (e) { return []; } }
+function alState_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("ALSENT") || "{}"); } catch (e) { return {}; } }
+// 아직 안 보낸 알림 중 가장 빠른 시각. ALSENT = {번호: {t: 보낸 알림 시각, z: 다시 알릴 시각}}
+function alAt_(a, st) { var k = st[a.id]; return k && k.t === a.t ? (k.z || 0) : a.t; }
+function alNext_() {
+  var st = alState_(), cut = Date.now() - 3600e3;
+  var ts = alList_().map(function (a) { return alAt_(a, st); }).filter(function (t) { return t > cut; });
+  PropertiesService.getScriptProperties().setProperty("ALNEXT", String(ts.length ? Math.min.apply(null, ts) : 0));
+}
+function 보낼시각알림() {
+  var props = PropertiesService.getScriptProperties(), nx = Number(props.getProperty("ALNEXT") || 0);
+  if (!nx || nx > Date.now()) return;
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(3000)) return;
+  try {
+    var now = Date.now(), st = alState_(), list = alList_(), keep = {};
+    list.forEach(function (a) {
+      var t = alAt_(a, st);
+      if (t && t <= now && t > now - 3600e3) {
+        tg_("🚨 지금 보내야 해요 (" + a.at + " 알림)\n\n" + a.text + "\n\n▶ " + SITE,
+          a.order ? [[{ text: "✅ 보냈어요 (완료)", callback_data: "d:" + a.id }, { text: "⏱ 10분 뒤 다시", callback_data: "z:" + a.id }]] : [[{ text: "⏱ 10분 뒤 다시", callback_data: "z:" + a.id }]]);
+        st[a.id] = { t: a.t, z: 0 };
+      }
+      if (st[a.id]) keep[a.id] = st[a.id];
+    });
+    props.setProperty("ALSENT", JSON.stringify(keep));
+    alNext_();
+  } finally { lock.releaseLock(); }
+}
 // 텔레그램 버튼을 눌렀을 때 (doPost에서 ?tg=비밀글자 로 들어옴)
 function tgHook_(e) {
   var u = {}; try { u = JSON.parse(e.postData.contents); } catch (er) { return; }
@@ -150,7 +193,13 @@ function tgHook_(e) {
   var q = u.callback_query; if (!q) return;
   var chat = PropertiesService.getScriptProperties().getProperty("TG_CHAT");
   if (!q.message || String(q.message.chat.id) !== chat) { tgApi_("answerCallbackQuery", { callback_query_id: q.id, text: "권한이 없어요" }); return; }
-  var m = String(q.data || "").match(/^([du]):(.+)$/); if (!m) return;
+  var m = String(q.data || "").match(/^([duz]):(.+)$/); if (!m) return;
+  if (m[1] === "z") {
+    var st = alState_(), a = alList_().filter(function (x) { return x.id === m[2]; })[0];
+    if (a) { st[a.id] = { t: a.t, z: Date.now() + 600e3 }; PropertiesService.getScriptProperties().setProperty("ALSENT", JSON.stringify(st)); alNext_(); }
+    tgApi_("answerCallbackQuery", { callback_query_id: q.id, text: a ? "⏱ 10분 뒤에 다시 알려 드릴게요" : "이미 끝났거나 꺼진 알림이에요" });
+    return;
+  }
   var s = sh_(), n = s.getLastRow(), ids = n >= 2 ? s.getRange(2, 1, n - 1, 3).getValues() : [], msg = "주문을 찾지 못했어요 (지워졌을 수 있어요)";
   for (var i = 0; i < ids.length; i++) {
     if (String(ids[i][0]) === m[2]) {
@@ -227,6 +276,11 @@ function doGet(e) {
       }
     }
   }
+  if (p.act === "als") {                                     // 주문이 아닌 보낼 시각 알림
+    var L = []; try { L = JSON.parse(p.v || "[]"); } catch (er) {}
+    PropertiesService.getScriptProperties().setProperty("ALS", JSON.stringify(L.slice(0, 12).map(function (a) { return { id: String(a.id).slice(0, 20), n: String(a.n).slice(0, 40), t: Number(a.t) || 0 }; })));
+  }
+  if (p.act === "als" || p.act === "memo") alNext_();
   var rows = s.getLastRow() < 2 ? [] : s.getRange(2, 1, s.getLastRow() - 1, 6).getValues();
   // 속도 유지: 진행 중인 주문 + 최근 KEEP_DAYS일 안에 완료한 주문만 보냄 (오래된 건 시트에 그대로 남아 있음)
   var cut = Date.now() - KEEP_DAYS * 86400000;
@@ -235,5 +289,5 @@ function doGet(e) {
     var t = Number(r[3]) || new Date(r[1]).getTime();
     return t >= cut;
   });
-  return out_({ ok: true, ver: 2, list: rows.map(function (r) { return { id: String(r[0]), at: new Date(r[1]).getTime(), raw: String(r[2]), done: r[3] !== "", doneAt: Number(r[3]) || 0, memo: String(r[4] || ""), paid: String(r[5] || "") }; }) });
+  return out_({ ok: true, ver: 3, als: als_(), list: rows.map(function (r) { return { id: String(r[0]), at: new Date(r[1]).getTime(), raw: String(r[2]), done: r[3] !== "", doneAt: Number(r[3]) || 0, memo: String(r[4] || ""), paid: String(r[5] || "") }; }) });
 }
