@@ -536,9 +536,16 @@ body.pip .lay{grid-template-columns:1fr}
 .shop button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:12px 16px 10px;font-size:15px;font-weight:600;color:#5b6680;box-shadow:none;width:auto}
 .shop button:hover{color:#16203a}.shop button[aria-pressed=true]{color:#1e4bd2;border-color:#1e4bd2}
 .shop b{margin-left:7px;background:#e8edf9;color:#1e4bd2;border-radius:9px;padding:1px 8px;font-size:13px}.shop b:empty{display:none}
-#cp{display:block;width:100%;height:calc(100vh - 100px);height:calc(100dvh - 100px);border:0}#cp[hidden]{display:none}
+.sub-f{display:block;width:100%;height:calc(100vh - 100px);height:calc(100dvh - 100px);border:0}.sub-f[hidden]{display:none}
 .wrap.cp{padding-bottom:0}.wrap.cp .lay,.wrap.cp #pipbtn{display:none!important}
-body.pip .shop,body.pip #cp{display:none}@media(max-width:700px){.shop{padding:0 8px}}@media print{.shop,#cp{display:none!important}}
+body.pip .shop,body.pip .sub-f{display:none}@media(max-width:700px){.shop{padding:0 8px}}@media print{.shop,.sub-f{display:none!important}}
+
+/* 비밀번호 · 연결 */
+#gate{position:fixed;inset:0;z-index:100000;background:#0e1830;display:flex;align-items:center;justify-content:center;padding:18px}#gate[hidden]{display:none}
+#gate form{width:min(380px,100%);background:#fff;border-radius:10px;padding:30px 26px 26px}#gate h2{margin:0 0 4px;font-size:21px;color:#131b2c}#gate p{margin:0 0 16px;font-size:14.5px;line-height:1.55;color:#566178}#gate p.e{color:#b3261b;font-weight:600}
+#gate input{display:block;width:100%;box-sizing:border-box;height:48px;padding:0 13px;border:1px solid #b9c3d3;border-radius:7px;font-size:17px;background:#fff;color:#131b2c}#gate button{width:100%;height:48px;margin-top:10px;border:0;border-radius:7px;background:#1e4bd2;color:#fff;font-size:16px;font-weight:700;box-shadow:none}#gate button:disabled{opacity:.6}
+#netbar{background:#fff1dc;color:#6b4300;border-bottom:1px solid #f0d6a4;padding:10px 20px;font-size:14.5px;font-weight:600}#netbar[hidden]{display:none}
+@media print{#gate,#netbar{display:none!important}}
 
 /* 보낼 시각 알림 */
 #albar:empty{display:none}#albar{position:sticky;top:0;z-index:50;display:grid;gap:1px;background:#8f1d12}
@@ -582,20 +589,22 @@ body.pip .shop,body.pip #cp{display:none}@media(max-width:700px){.shop{padding:0
 </style>
 </head>
 <body>
+<div id="gate" hidden><form id="gatef"><h2>주문 관리</h2><p id="gatem">비밀번호를 넣어 주세요. 5번 틀리면 잠깁니다.</p><input type="password" id="gatep" autocomplete="current-password" aria-label="비밀번호"><button id="gateb">들어가기</button></form></div>
 <div class="wrap" id="app">
+  <div id="netbar" role="status" hidden>구글 시트와 연결이 안 돼요. 계속 다시 시도하고 있어요. 목록이 비어 보여도 주문이 지워진 것은 아니에요.</div>
   <div id="albar" role="alert"></div>
   <div class="top">
     <h1><span class="logo">D</span>주문 관리<small>다인인쇄소</small></h1>
     <button class="g sm" id="pipbtn" style="display:none">위젯으로 띄우기</button>
     <button class="g sm" id="sndbtn" style="display:none">새 주문 알림 켜기</button>
   </div>
-  <nav class="shop" id="shop"><button type="button" data-shop="web" aria-pressed="true">홈페이지 주문</button><button type="button" data-shop="cp" aria-pressed="false">쿠팡 전단지<b id="cpn"></b></button></nav>
-  <iframe id="cp" title="쿠팡 전단지" hidden></iframe>
+  <nav class="shop" id="shop"><button type="button" data-shop="web" aria-pressed="true">홈페이지 주문</button><button type="button" data-shop="cp" aria-pressed="false">쿠팡 전단지<b id="cpn"></b></button><button type="button" data-shop="sales" aria-pressed="false">매출</button></nav>
+  <iframe id="cp" class="sub-f" title="쿠팡 전단지" hidden></iframe><iframe id="sales" class="sub-f" title="매출" hidden></iframe>
   <div class="pg"><div class="lay"><div class="main"><p class="sub">카톡 주문 글을 붙여넣으면 택배·퀵·방문으로 자동 분류됩니다. 이 기기에만 저장됩니다.</p>
 
   <div class="add">
     <button id="paste">복사한 주문 붙여넣기</button>
-    <button id="bankbtn" class="bankb">입금 내역 올리기 <small>(은행 엑셀)</small></button><input type="file" id="bankf" accept=".xlsx,.csv,.txt" hidden>
+    <button id="bankbtn" class="bankb">입금 내역 올리기 <small>(은행 엑셀)</small></button><input type="file" id="bankf" accept=".xls,.xlsx,.csv" multiple hidden>
     <details style="margin-top:10px"><summary>직접 붙여넣기 (한 번에 여러 건 가능)</summary>
       <textarea id="ta" placeholder="카톡 주문 글을 여기에 붙여넣고 아래 '정리에 추가'를 누르세요"></textarea>
       <div class="row"><button id="addbtn" class="g">정리에 추가</button></div>
@@ -637,7 +646,7 @@ var pipWin=null,WD=["일","월","화","수","목","금","토"];
 function doc(){return pipWin?pipWin.document:document}
 function $(i){return doc().getElementById(i)}
 function all(){return local.concat(srv)}
-function pin(){var p=localStorage.getItem("dain-pin");if(!p){p=prompt("비밀번호(PIN)를 입력하세요");if(p)localStorage.setItem("dain-pin",p)}return p||""}
+function pin(){return localStorage.getItem("dain-pin")||""}
 function toast(t){var e=$("toast");if(!e)return;e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(function(){e.style.display="none"},1800)}
 function copy(t,msg){
   function done(){toast(msg||"복사됐어요")}
@@ -776,7 +785,7 @@ function rowHtml(k,v){
 }
 // 택배 받는 사람 정보(주문 글 + 사장님이 고친 값)
 var fix=load("dain-fix","{}");
-function saveFix(){try{localStorage.setItem("dain-fix",JSON.stringify(fix))}catch(e){}}
+function saveFix(id){if(id){hold["f"+id]=Date.now();if(SV4)call("fix",id,fix[id])}try{localStorage.setItem("dain-fix",JSON.stringify(fix))}catch(e){}}
 function rc(x){
   var f=fix[x.id]||{},raw=x.raw,rm=(raw.match(/^받는 분:\s*(.+)$/m)||[])[1]||"";
   var ph=(rm.match(/0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{4}/)||[])[0]||"",nm=rm.replace(ph,"").replace(/[·,/]/g," ").trim();
@@ -1044,61 +1053,6 @@ function renderCal(){
 }
 
 // ── 입금 내역(은행 엑셀) 읽기 — 이 기기 안에서만 읽음
-function unzip(buf){
-  var u=new Uint8Array(buf),dv=new DataView(buf),files={},i;
-  for(i=u.length-22;i>=0;i--)if(dv.getUint32(i,true)===0x06054b50)break;
-  if(i<0)throw new Error("zip");
-  var n=dv.getUint16(i+10,true),off=dv.getUint32(i+16,true),td=new TextDecoder();
-  for(var k=0;k<n;k++){
-    var m=dv.getUint16(off+10,true),csz=dv.getUint32(off+20,true),nl=dv.getUint16(off+28,true),el=dv.getUint16(off+30,true),cl=dv.getUint16(off+32,true),lo=dv.getUint32(off+42,true);
-    var name=td.decode(u.subarray(off+46,off+46+nl)),ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);
-    files[name]={m:m,data:u.subarray(ds,ds+csz)};off+=46+nl+el+cl;
-  }
-  return files;
-}
-function unz(f){
-  if(!f)return Promise.resolve("");
-  if(f.m===0)return Promise.resolve(new TextDecoder().decode(f.data));
-  return new Response(new Blob([f.data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
-}
-function colIdx(r){var c=(r.match(/^[A-Z]+/)||["A"])[0],n=0;for(var i=0;i<c.length;i++)n=n*26+c.charCodeAt(i)-64;return n-1}
-function readXlsx(buf){
-  var z=unzip(buf),sheet=Object.keys(z).filter(function(n){return/^xl\/worksheets\/sheet\d+\.xml$/.test(n)}).sort()[0];
-  return Promise.all([unz(z["xl/sharedStrings.xml"]),unz(z[sheet])]).then(function(r){
-    var P=new DOMParser(),ss=[];
-    if(r[0])[].forEach.call(P.parseFromString(r[0],"text/xml").getElementsByTagName("si"),function(si){ss.push(si.textContent)});
-    var rows=[];
-    [].forEach.call(P.parseFromString(r[1],"text/xml").getElementsByTagName("row"),function(row){
-      var out=[];
-      [].forEach.call(row.getElementsByTagName("c"),function(c){
-        var t=c.getAttribute("t"),v=c.getElementsByTagName("v")[0],val=v?v.textContent:"";
-        if(t==="s")val=ss[+val]||"";else if(t==="inlineStr")val=c.textContent;
-        out[colIdx(c.getAttribute("r")||"A")]=val;
-      });
-      rows.push(out);
-    });
-    return rows;
-  });
-}
-function bankRows(rows){
-  var hi=-1,ci={};
-  for(var i=0;i<Math.min(rows.length,15);i++){
-    var r=rows[i]||[],ai=-1;
-    r.forEach(function(v,j){if(/입금/.test(v||"")&&!/입금자/.test(v||"")&&ai<0)ai=j});
-    if(ai>=0){hi=i;ci.amt=ai;r.forEach(function(v,j){v=v||"";if(ci.name==null&&/입금자|보낸|거래내역|적요|내용|기재/.test(v))ci.name=j;if(ci.dt==null&&/일시|일자|날짜|시간/.test(v))ci.dt=j});break}
-  }
-  if(hi<0||ci.name==null)return null;
-  var out=[];
-  rows.slice(hi+1).forEach(function(r){
-    var a=Number(String(r[ci.amt]||"").replace(/[^\d.]/g,""))||0;if(a<=0)return;
-    var nm=String(r[ci.name]||"").split(/\s*\(/)[0].trim();if(!nm)return;
-    var t=String(ci.dt!=null?r[ci.dt]||"":"");
-    if(/^\d{4}-\d\d-\d\dT/.test(t))t=t.slice(5,16).replace("T"," ").replace("-",".");
-    else if(/^\d{5}(\.\d+)?$/.test(t)){var dd=new Date(Math.round((+t-25569)*864e5));t=p2(dd.getUTCMonth()+1)+"."+p2(dd.getUTCDate())+" "+p2(dd.getUTCHours())+":"+p2(dd.getUTCMinutes())}
-    out.push({name:nm,amt:a,t:t});
-  });
-  return out;
-}
 function kname(t){return String(t||"").replace(/\s+/g,"").replace(/[^가-힣a-zA-Z0-9]/g,"")}
 function applyBank(deps){
   var ord=all().filter(function(x){return!paid[x.id]&&!(HID[x.id]&&!x.done)}).sort(function(a,b){return b.at-a.at}),ok=0,left=[];
@@ -1109,16 +1063,18 @@ function applyBank(deps){
     var hit=c.filter(function(x){return Number((x.amt||"").replace(/[^\d]/g,""))===d.amt})[0]||c.filter(function(x){return!x.done})[0]||c[0];
     paid[hit.id]={amt:d.amt,ts:Date.now(),by:d.name+" "+(d.t||"")};putPay(hit);ok++;
   });
-  bankLeft=left;saveK("dain-paid",paid);saveK("dain-bankleft",bankLeft);render();
-  toast("입금 "+deps.length+"건 중 "+ok+"건을 주문에 맞췄어요"+(left.length?" · 못 맞춘 "+left.length+"건은 오른쪽 달력 아래":""));
+  left=left.filter(function(d){return d.net});bankLeft=left.concat(bankLeft).slice(0,60);saveK("dain-paid",paid);saveK("dain-bankleft",bankLeft);render();
+  toast("새 입금 "+deps.length+"건 중 "+ok+"건을 주문에 맞췄어요"+(left.length?" · 못 맞춘 "+left.length+"건은 오른쪽 달력 아래":""));
 }
-function readBankFile(f){
-  if(/\.xlsx$/i.test(f.name)){
-    f.arrayBuffer().then(readXlsx).then(function(rows){var d=bankRows(rows);if(!d){toast("입금액·거래내역 칸을 못 찾았어요");return}applyBank(d)}).catch(function(){toast("엑셀을 읽지 못했어요 (.xlsx 파일인지 확인)")});
-  }else{
-    f.text().then(function(t){var rows=t.split(/\r?\n/).map(function(l){return l.split(/\t|,/).map(function(c){return c.replace(/^"|"$/g,"").trim()})});var d=bankRows(rows);if(!d){toast("입금액·거래내역 칸을 못 찾았어요");return}applyBank(d)});
-  }
+// 은행 엑셀은 매출 탭이 읽고(.xls · .xlsx), 새로 들어온 입금만 주문과 맞춤
+function readBank(fs){
+  toast("엑셀을 읽는 중이에요…");
+  window.dainSalesReady().then(function(w){return w.addFiles(fs)}).then(function(r){
+    if(r.add.length)window.dainBank(r.add);
+    else toast(r.dup?"모두 이미 올린 입금이에요 ("+r.dup+"건)":"입금 내역을 찾지 못했어요 (은행 거래내역 엑셀인지 확인)");
+  }).catch(function(){toast("불러오지 못했어요. 인터넷을 확인해 주세요")});
 }
+window.dainBank=function(L){applyBank(L.filter(function(d){return d.c!=="x"}).map(function(d){var t=new Date(d.ts);return{name:d.name.split(/\s*\(/)[0].trim()||d.name,amt:d.amt,net:d.c==="n",t:p2(t.getMonth()+1)+"."+p2(t.getDate())+" "+p2(t.getHours())+":"+p2(t.getMinutes())}}))};
 
 // ── 엑셀(CSV)
 function q(s){return '"'+String(s==null?"":s).replace(/"/g,'""')+'"'}
@@ -1223,7 +1179,7 @@ function findAddr(card,x){
     new daum.Postcode({popupTitle:"주소 찾기",oncomplete:function(d){
       var base=d.userSelectedType==="J"?d.jibunAddress:d.roadAddress,bld=d.userSelectedType!=="J"&&d.buildingName?" ("+d.buildingName+")":"";
       var f=fix[x.id]||(fix[x.id]={}),cur=rc(x);
-      f.n=cur.n;f.p=cur.p;f.m=cur.m;f.z=d.zonecode;f.a=base+bld+" ";saveFix();render();
+      f.n=cur.n;f.p=cur.p;f.m=cur.m;f.z=d.zonecode;f.a=base+bld+" ";saveFix(x.id);render();
       var inp=doc().querySelector('.card[data-id="'+x.id+'"] [data-f="a"]');if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}
       toast("주소 입력됨 — 상세주소를 뒤에 적고 저장");
     }}).open();
@@ -1285,7 +1241,7 @@ function onClick(e){
   if(a==="cn"){copy(x.name,"이름 복사됨");flash(b);return}
   if(a==="cl"){var r=rc(x);copy(r.n+"\n"+r.p+"\n"+(r.z?"("+r.z+") ":"")+r.a,"이름·번호·주소 복사됨")}
   if(a==="fa"){findAddr(c,x);return}
-  if(a==="fs"){var f=fix[x.id]||(fix[x.id]={});c.querySelectorAll("[data-f]").forEach(function(i){f[i.getAttribute("data-f")]=i.value.trim()});saveFix();render();toast("저장했어요");return}
+  if(a==="fs"){var f=fix[x.id]||(fix[x.id]={});c.querySelectorAll("[data-f]").forEach(function(i){f[i.getAttribute("data-f")]=i.value.trim()});saveFix(x.id);render();toast("저장했어요");return}
   if(a==="xl"){cjXlsx();return}
   if(a==="cr")copy(x.raw,"주문 글 복사됨");
   if(a==="pp"){paperPop(x);return}
@@ -1311,7 +1267,7 @@ $("bar").addEventListener("click",onClick);
 $("selbar").addEventListener("click",onClick);
 $("dups").addEventListener("click",onClick);
 $("bankbtn").addEventListener("click",function(){$("bankf").click()});
-$("bankf").addEventListener("change",function(e){var f=e.target.files[0];if(f)readBankFile(f);e.target.value=""});
+$("bankf").addEventListener("change",function(e){var f=[].slice.call(e.target.files);e.target.value="";if(f.length)readBank(f)});
 $("cal").addEventListener("click",function(e){
   var b=e.target.closest("[data-c],[data-day],[data-open]");if(!b)return;
   var c=b.getAttribute("data-c"),d=b.getAttribute("data-day"),o=b.getAttribute("data-open");
@@ -1441,14 +1397,50 @@ function alTick(){
   renderAl();if(D.length)document.title="⏰ 보낼 시각! · "+D[0].n;
 }
 // ── 구글 시트 연결
+// 비밀번호가 맞으면 이 기기에 긴 열쇠(tk)를 받아 두고, 그다음부터는 열쇠만 보냄. legacy = 구글 스크립트가 아직 v6 이하일 때
+var tk=localStorage.getItem("dain-tk")||"",legacy=false,SV4=false,logging=false,fails=0,adding=false,UP={};
+function post(b){b=Object.assign({},b);if(tk&&b.act!=="login")b.tk=tk;return fetch(HOOK,{method:"POST",body:JSON.stringify(b)}).then(function(r){return r.json()})}
+function gate(msg,err){var g=document.getElementById("gate"),m=document.getElementById("gatem");if(!msg){g.hidden=true;return}m.textContent=msg;m.className=err?"e":"";if(g.hidden){g.hidden=false;document.getElementById("gatep").value="";document.getElementById("gatep").focus()}}
+var ASK="비밀번호를 넣어 주세요. 5번 틀리면 잠깁니다.";
+function login(pw){
+  if(logging)return;logging=true;var b=document.getElementById("gateb");b.disabled=true;
+  post({act:"login",pw:pw}).then(function(j){
+    logging=false;b.disabled=false;
+    if(j.ok){tk=j.tk;localStorage.setItem("dain-tk",tk);localStorage.removeItem("dain-pin");legacy=false;gate();sync();if(window.dainSalesWake)window.dainSalesWake();return}
+    if(j.err==="pw"||j.err==="lock"){
+      localStorage.removeItem("dain-pin");document.getElementById("gatep").value="";
+      gate(j.err==="lock"?"5번 틀려서 잠겼어요. 텔레그램으로 온 [잠금 풀기]를 누르거나, 구글 Apps Script에서 '잠금풀기'를 실행한 뒤 다시 넣어 주세요.":"비밀번호가 달라요. "+j.left+"번 더 틀리면 잠깁니다.",true);return}
+    if(!j.err){legacy=true;localStorage.setItem("dain-pin",pw);sync();return}
+    gate("잠시 뒤 다시 해 주세요.",true);
+  }).catch(function(){logging=false;b.disabled=false;netFail();if(!document.getElementById("gate").hidden)gate("인터넷 연결을 확인하고 다시 눌러 주세요.",true)});
+}
+document.getElementById("gatef").onsubmit=function(e){e.preventDefault();var v=document.getElementById("gatep").value.trim();if(v)login(v)};
+function netFail(){fails++;if(fails>1||lastN<0)document.getElementById("netbar").hidden=false}
+function netOk(){fails=0;document.getElementById("netbar").hidden=true}
+function authLost(){tk="";localStorage.removeItem("dain-tk");gate(ASK)}
+window.dainApi=function(b){if(legacy)return Promise.resolve({ok:false,err:"legacy"});if(!tk)return Promise.resolve({ok:false,err:"auth"});return post(b).then(function(j){if(j.err==="auth")authLost();else if(!j.ok&&!j.err)j.err="legacy";return j})};
+window.dainLogout=function(){var go=function(){Object.keys(localStorage).forEach(function(k){if(/^dain-/.test(k)&&!/draft/.test(k))localStorage.removeItem(k)});location.replace("/orders/")};if(tk)post({act:"logout"}).then(go,go);else go()};
 function call(act,id,v,t){
   if(!HOOK)return;
+  if(!legacy){if(tk)post({act:act,id:id,v:v,t:t}).catch(netFail);return}
   fetch(HOOK+"?pin="+encodeURIComponent(pin())+"&act="+act+"&id="+encodeURIComponent(id)+(v!=null?"&v="+encodeURIComponent(v):"")+(t?"&t="+t:"")).catch(function(){});
+}
+// 직접 붙여넣은 주문도 시트에 올려 모든 기기에서 보이게
+function upLocal(){
+  if(adding||!local.length)return;adding=true;var L=local.slice(0,100);
+  post({act:"add",list:L.map(function(x){return{id:x.id,raw:x.raw,at:x.at,done:!!x.done,doneAt:doneTs(x)||0,memo:memo[x.id]||"",paid:paid[x.id]?JSON.stringify(paid[x.id]):""}})}).then(function(j){adding=false;if(!j.ok)return;L.forEach(function(x){UP[x.id]=1;if(seen)seen[x.id]=1});saveK("dain-seen",seen);local=local.filter(function(x){return L.indexOf(x)<0});save();sync()}).catch(function(){adding=false});
 }
 function sync(){
   if(!HOOK)return;
-  fetch(HOOK+"?pin="+encodeURIComponent(pin())).then(function(r){return r.json()}).then(function(j){
-    if(!j.ok){if(j.err==="pin"){localStorage.removeItem("dain-pin");toast("비밀번호가 달라요")}return}
+  if(!tk&&!legacy){if(pin())login(pin());else gate(ASK);return}
+  (legacy?fetch(HOOK+"?pin="+encodeURIComponent(pin())).then(function(r){return r.json()}):post({act:"list"})).then(function(j){
+    netOk();
+    if(!j.ok){
+      if(j.err==="pin"){localStorage.removeItem("dain-pin");legacy=false;gate("비밀번호가 달라요.",true)}
+      else if(j.err==="old"){legacy=false;login(pin())}                 // 스크립트가 새것으로 바뀜
+      else if(j.err==="auth"||!j.err)authLost();
+      return}
+    gate();
     var prev={};srv.forEach(function(x){prev[x.id]=1});
     srv=j.list.map(function(o){var x=parse(o.raw,o.at);x.id=o.id;x.srv=true;x.done=o.done;x.at=o.at;x.doneAt=o.done?(o.doneAt||doneAt[o.id]||o.at):0;return x});
     if(j.ver>=2){SV2=true;var now2=Date.now();
@@ -1460,13 +1452,16 @@ function sync(){
     if(j.ver>=3){var w3=!SV3;SV3=true;
       if(w3&&!(j.als||[]).length&&als.list.length)saveAls();
       else if(!hold.als||Date.now()-hold.als>90000){als.list=j.als||[];saveK("dain-als",als)}}
+    if(j.ver>=4){SV4=true;var F=j.fix||{};
+      Object.keys(F).forEach(function(id){if(!hold["f"+id]||Date.now()-hold["f"+id]>90000)fix[id]=F[id]});
+      srv.forEach(function(x){if(fix[x.id]&&!F[x.id]&&!hold["f"+x.id])saveFix(x.id)});saveFix();upLocal()}
     if(seen===null){seen={};srv.forEach(function(x){seen[x.id]=1});saveK("dain-seen",seen)}
     if(lastN<0)dlCheck(true);
     var n=srv.filter(function(x){return!x.done}).length;
-    var fresh=lastN>=0?srv.filter(function(x){return!x.done&&!prev[x.id]}):[];
+    var fresh=lastN>=0?srv.filter(function(x){return!x.done&&!prev[x.id]&&!UP[x.id]}):[];
     if(fresh.length)newOrderAlert(fresh);
     lastN=n;if(typing())return;render();
-  }).catch(function(){});
+  }).catch(netFail);
 }
 if(HOOK){sndBtn();document.querySelector(".sub").textContent="손님이 카톡 보내기를 누르면 자동으로 들어와요. 택배·퀵·방문으로 정리돼요. (완료 내역은 최근 60일만 불러와요 · 더 오래된 건 구글 시트에 그대로 있어요)";sync();setInterval(sync,30000);window.addEventListener("focus",sync)}
 
@@ -1504,15 +1499,19 @@ render();
 })();
 </script>
 <script>
-/* 쿠팡 전단지 탭: 처음 누를 때만 불러옴 */
+/* 쿠팡 전단지 · 매출 탭: 처음 누를 때만 불러옴 */
 (function(){
-  var app=document.getElementById("app"),f=document.getElementById("cp"),n=document.getElementById("cpn"),B=[].slice.call(document.querySelectorAll("[data-shop]"));
+  var app=document.getElementById("app"),F={cp:document.getElementById("cp"),sales:document.getElementById("sales")},URL={cp:"/orders/coupang.html?in=1",sales:"/orders/sales.html?in=1"},HASH={cp:"#coupang",sales:"#sales"},n=document.getElementById("cpn"),B=[].slice.call(document.querySelectorAll("[data-shop]"));
   function cnt(v){n.textContent=+v?v:""}
+  function boot(k){if(!F[k].getAttribute("src"))F[k].src=URL[k]}
   try{cnt(localStorage.getItem("dain-cp-left"))}catch(e){}
-  window.dainShop=function(k){var c=k==="cp";if(c&&!f.getAttribute("src"))f.src="/orders/coupang.html?in=1";app.classList.toggle("cp",c);f.hidden=!c;B.forEach(function(b){b.setAttribute("aria-pressed",b.dataset.shop===k)});history.replaceState(null,"",c?"#coupang":location.pathname+location.search);if(c)scrollTo(0,0)};
+  window.dainShop=function(k){var c=!!F[k];if(c)boot(k);app.classList.toggle("cp",c);Object.keys(F).forEach(function(x){F[x].hidden=x!==k});B.forEach(function(b){b.setAttribute("aria-pressed",b.dataset.shop===k)});history.replaceState(null,"",c?HASH[k]:location.pathname+location.search);if(c)scrollTo(0,0)};
+  // 매출 화면이 준비되면 그 도구를 돌려줌 (은행 엑셀 읽기에 씀)
+  window.dainSalesReady=function(){boot("sales");return new Promise(function(ok,no){var t=0,i=setInterval(function(){var w=F.sales.contentWindow&&F.sales.contentWindow.dainSales;if(w){clearInterval(i);ok(w)}else if(++t>150){clearInterval(i);no()}},100)})};
+  window.dainSalesWake=function(){var w=F.sales.contentWindow&&F.sales.contentWindow.dainSales;if(w)w.wake()};
   B.forEach(function(b){b.onclick=function(){window.dainShop(b.dataset.shop)}});
   addEventListener("message",function(e){if(e.origin===location.origin&&e.data&&"dainCp" in e.data)cnt(e.data.dainCp)});
-  if(location.hash==="#coupang")window.dainShop("cp");
+  Object.keys(HASH).forEach(function(k){if(location.hash===HASH[k])window.dainShop(k)});
 })();
 </script>
 </body>

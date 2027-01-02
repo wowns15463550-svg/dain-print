@@ -259,6 +259,8 @@ writeFileSync(
 );
 cpSync("src/site.css", "dist/site.css");
 if (existsSync("public")) cpSync("public", "dist", { recursive: true });
+// 매출 탭이 은행 엑셀(.xls)을 읽을 때만 받는 도구
+cpSync("node_modules/xlsx/dist/xlsx.full.min.js", "dist/orders/xlsx.js");
 // 챗봇 파일 확인용 PDF 읽기 도구 (손님이 파일을 올릴 때만 불러옴)
 mkdirSync("dist/vendor/pdfjs", { recursive: true });
 for (const f of ["pdf.min.js", "pdf.worker.min.js"]) cpSync(`node_modules/pdfjs-dist/legacy/build/${f}`, `dist/vendor/pdfjs/${f}`);
